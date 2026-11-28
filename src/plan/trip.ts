@@ -1,0 +1,142 @@
+// Every change to a trip is a pure function here, so the rules can be tested without a screen.
+import type { Booking, ISODate, Place, Trip } from '../types';
+import { tripDays, isISO } from '../dates';
+import { dayWindow, simulateDay, type DaySim } from './schedule';
+import { bookingRange } from '../import/toBookings';
+
+/** Where a place is: 'wish', 'unplaced' or a date. */
+export function whereIs(t: Trip, id: string): string | null {
+  if (t.wishlist.includes(id)) return 'wish';
+  if (t.unplaced.includes(id)) return 'unplaced';
+  for (const [d, ids] of Object.entries(t.days)) if (ids.includes(id)) return d;
+  return null;
+}
+
+const stripBucket = (b: NonNullable<Trip['before']>, id: string): NonNullable<Trip['before']> => ({
+  wishlist: b.wishlist.filter((x) => x !== id),
+  unplaced: b.unplaced.filter((x) => x !== id),
+  days: Object.fromEntries(Object.entries(b.days).map(([d, ids]) => [d, ids.filter((x) => x !== id)])),
+});
+
+const strip = (t: Trip, id: string): Trip => ({
+  ...t,
+  wishlist: t.wishlist.filter((x) => x !== id),
+  unplaced: t.unplaced.filter((x) => x !== id),
+  days: Object.fromEntries(Object.entries(t.days).map(([d, ids]) => [d, ids.filter((x) => x !== id)])),
+  before: t.before ? stripBucket(t.before, id) : undefined,
+});
+
+export function addPlace(t: Trip, p: Place): Trip {
+  if (t.places.some((x) => x.id === p.id)) return whereIs(t, p.id) ? t : { ...t, wishlist: [...t.wishlist, p.id] };
+  return { ...t, places: [...t.places, p], wishlist: [...t.wishlist, p.id], planned: false };
+}
+
+export function removePlace(t: Trip, id: string): Trip {
+  const s = strip(t, id);
+  return { ...s, places: s.places.filter((p) => p.id !== id) };
+}
+
+export function updatePlace(t: Trip, p: Place): Trip {
+  return { ...t, places: t.places.map((x) => (x.id === p.id ? p : x)), planned: false };
+}
+
+/** Move a place to a day (at an index) or to the wishlist. A move to a date outside the trip is refused. */
+export function movePlace(t: Trip, id: string, to: ISODate | 'wish', index?: number): Trip {
+  if (!t.places.some((p) => p.id === id)) return t;
+  if (to !== 'wish' && !tripDays(t.start, t.end).includes(to)) return t;
+  const s = strip(t, id);
+  if (to === 'wish') return { ...s, wishlist: [...s.wishlist, id], planned: false };
+  const list = [...(s.days[to] ?? [])];
+  list.splice(index === undefined ? list.length : Math.max(0, Math.min(index, list.length)), 0, id);
+  return { ...s, days: { ...s.days, [to]: list }, planned: false };
+}
+
+/** Change dates. Places on days that no longer exist go back to the wishlist, never lost. */
+export function setDates(t: Trip, start: ISODate, end: ISODate): Trip {
+  if (!isISO(start) || !isISO(end)) return t;
+  if (end < start) end = start;
+  const keep = new Set(tripDays(start, end));
+  const moved: string[] = []; const days: Record<ISODate, string[]> = {};
+  for (const [d, ids] of Object.entries(t.days)) { if (keep.has(d)) days[d] = ids; else moved.push(...ids); }
+  return {
+    ...t,
+    start,
+    end,
+    days,
+    wishlist: [...t.wishlist, ...moved.filter((id) => !t.wishlist.includes(id))],
+    planned: moved.length ? false : t.planned,
+  };
+}
+
+/** Add bookings, skip ones already here (same kind and reference), stretch the dates to fit. */
+export function addBookings(t: Trip, bs: Booking[]): { trip: Trip; skipped: number; stretched: string[] } {
+  const dupe = (b: Booking) => !!b.ref && t.bookings.some((x) => x.kind === b.kind && x.ref === b.ref);
+  const fresh = bs.filter((b) => !dupe(b));
+  let next: Trip = { ...t, bookings: [...t.bookings, ...fresh] };
+  const r = bookingRange(next.bookings); const stretched: string[] = [];
+  if (r) {
+    let { start, end } = next;
+    if (r[0] < start) { start = r[0]; stretched.push('start'); }
+    if (r[1] > end) { end = r[1]; stretched.push('end'); }
+    if (stretched.length) next = setDates(next, start, end);
+  }
+  return { trip: next, skipped: bs.length - fresh.length, stretched };
+}
+
+export function removeBooking(t: Trip, id: string): Trip { return { ...t, bookings: t.bookings.filter((b) => b.id !== id) }; }
+
+/** Every day of the trip, simulated in its current order. */
+export function simulateTrip(t: Trip, weight: 0 | 1 | 2 = t.weight, allTrain = false): DaySim[] {
+  const byId = new Map(t.places.map((p) => [p.id, p]));
+  return tripDays(t.start, t.end).map((d) => simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), t.base, dayWindow(d, t.bookings), weight, allTrain));
+}
+
+/** The baseline the savings are measured against: the places in their current order
+ * (scheduled days in order, then the wishlist split evenly over the days), every leg by train. */
+export function baselineTrip(trip: Trip): Trip {
+  const t = trip.before ? { ...trip, ...trip.before } : trip;
+  const ds = tripDays(t.start, t.end);
+  const known = new Set(t.places.map((p) => p.id));
+  const days: Record<ISODate, string[]> = Object.fromEntries(ds.map((d) => [d, (t.days[d] ?? []).filter((id) => known.has(id))]));
+  const extra = [...t.wishlist, ...t.unplaced].filter((id) => known.has(id));
+  if (ds.length) {
+    const per = Math.ceil(extra.length / ds.length);
+    ds.forEach((d, i) => days[d].push(...extra.slice(i * per, (i + 1) * per)));
+  }
+  return { ...t, days, wishlist: [], unplaced: [] };
+}
+
+/** Subway passes, adult prices in yen (Tokyo Subway Ticket; check current prices before buying). */
+export const PASSES = [{ hours: 24, yen: 800 }, { hours: 48, yen: 1200 }, { hours: 72, yen: 1500 }];
+
+export interface PassAdvice { payg: number; best: { label: string; yen: number }; save: number }
+/** Pay-as-you-go against one pass on the most expensive run of consecutive days. Per person. */
+export function passAdvice(dailyFares: number[]): PassAdvice {
+  const payg = dailyFares.reduce((s, x) => s + x, 0);
+  let best = { label: 'Pay as you go with an IC card (Suica or PASMO)', yen: payg };
+  for (const p of PASSES) {
+    const n = p.hours / 24;
+    for (let i = 0; i + n <= Math.max(n, dailyFares.length); i++) {
+      const covered = dailyFares.slice(i, i + n).reduce((s, x) => s + x, 0);
+      const total = payg - covered + p.yen;
+      if (total < best.yen) best = { label: `Tokyo Subway ${p.hours}-hour Ticket (¥${p.yen.toLocaleString()})`, yen: total };
+    }
+  }
+  return { payg, best, save: payg - best.yen };
+}
+
+export interface Summary { moveMin: number; yen: number; baseMove: number; baseYen: number; savedMin: number; savedYen: number; walks: number; legs: number; pass: PassAdvice; travellers: number }
+/** Minutes and yen for the whole group against the baseline. The pass only covers subway rides, so it is advice, not counted. */
+export function summarize(t: Trip, weight: 0 | 1 | 2 = t.weight): Summary {
+  const sims = simulateTrip(t, weight);
+  const base = simulateTrip(baselineTrip(t), weight, true);
+  const moveMin = sims.reduce((s, d) => s + d.moveMin, 0), yen = sims.reduce((s, d) => s + d.yen, 0);
+  const baseMove = base.reduce((s, d) => s + d.moveMin, 0), baseYen = base.reduce((s, d) => s + d.yen, 0);
+  const legsAll = sims.flatMap((d) => [...d.rows.map((r) => r.leg), ...(d.back ? [d.back] : [])]);
+  return {
+    moveMin, yen: yen * t.travellers, baseMove, baseYen: baseYen * t.travellers,
+    savedMin: baseMove - moveMin, savedYen: (baseYen - yen) * t.travellers,
+    walks: legsAll.filter((l) => l.walk).length, legs: legsAll.length,
+    pass: passAdvice(sims.map((d) => d.yen)), travellers: t.travellers,
+  };
+}

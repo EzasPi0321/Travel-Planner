@@ -10,3 +10,7 @@ Thumbs.db
 .vscode/
 .idea/
 .claude/settings.local.json
+
+# screenshot runs
+mockups/*/.shots/
+tsconfig.tsbuildinfo
