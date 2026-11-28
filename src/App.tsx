@@ -7,7 +7,8 @@ import { ImportSheet } from './ui/ImportSheet';
 import { AddPlaceSheet } from './ui/AddPlaceSheet';
 import { DirectionsSheet } from './ui/DirectionsSheet';
 import { SettingsSheet, loadGoogleKey, loadKey } from './ui/SettingsSheet';
-import { MapView, type Line, type Pin } from './ui/MapView';
+import { MapView, type Line, type Pin, type ScrubMarker } from './ui/MapView';
+import { interpolateAlongPath, resolveLegGeometry } from './plan/routeGeo';
 import { IBed, ICheck, ICopy, IGear, IMove, INav, IPlane, IPlus, ITrash, IUsers, Spinner } from './ui/icons';
 import { useGroup, readJoinLink, peekGroup, type Session } from './collab/useGroup';
 import { GroupSheet, JoinSheet, Avatar } from './collab/GroupSheet';
@@ -76,6 +77,9 @@ export function App() {
   const [datesOpenMobile, setDatesOpenMobile] = useState(false);
   const [focusDay, setFocusDay] = useState<ISODate | null>(null);
   const [hotPlace, setHotPlace] = useState<string | null>(null);
+  const [scrubMin, setScrubMin] = useState<number | null>(null);
+  const [dragTarget, setDragTarget] = useState<{ id: string; to: ISODate | 'wish'; index?: number } | null>(null);
+  const dragIdRef = useRef<string | null>(null);
   const [addingHotel, setAddingHotel] = useState(false);
   const [hotelForm, setHotelForm] = useState({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
   const [hotelHits, setHotelHits] = useState<PlaceHit[]>([]);
@@ -97,10 +101,11 @@ export function App() {
   }, [group]);
   const defaultServer = typeof window !== 'undefined' ? (window.location.port === '5173' || window.location.port === '4173' ? `${window.location.protocol}//${window.location.hostname}:8787` : window.location.origin) : '';
 
-  const days = tripDays(trip.start, trip.end);
-  const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
-  const sims = useMemo(() => simulateTrip(trip), [trip]);
-  const summary = useMemo(() => (trip.planned ? summarize(trip) : null), [trip]);
+  const viewTrip = useMemo(() => (dragTarget ? movePlace(trip, dragTarget.id, dragTarget.to, dragTarget.index) : trip), [trip, dragTarget]);
+  const days = tripDays(viewTrip.start, viewTrip.end);
+  const byId = useMemo(() => new Map(viewTrip.places.map((p) => [p.id, p])), [viewTrip.places]);
+  const sims = useMemo(() => simulateTrip(viewTrip), [viewTrip]);
+  const summary = useMemo(() => (viewTrip.planned ? summarize(viewTrip) : null), [viewTrip]);
   // the Anthropic SDK loads only for people who saved a key
   const reader = useMemo(() => (apiKey ? async (text: string) => (await import('./import/claude')).aiReader(apiKey)(text) : undefined), [apiKey]);
 
@@ -224,9 +229,18 @@ export function App() {
 
   const onDrop = (to: ISODate | 'wish', index?: number) => (e: DragEvent) => {
     e.preventDefault(); e.stopPropagation();
-    const id = e.dataTransfer.getData('text/place');
+    const id = e.dataTransfer.getData('text/place') || dragIdRef.current;
+    dragIdRef.current = null;
+    setDragTarget(null);
     if (id) update((t) => movePlace(t, id, to, index));
   };
+  const onDragStartId = useCallback((id: string) => { dragIdRef.current = id; }, []);
+  const onDragPreview = useCallback((to: ISODate | 'wish', index?: number) => {
+    const id = dragIdRef.current;
+    if (!id) return;
+    setDragTarget((cur) => (cur?.id === id && cur.to === to && cur.index === index ? cur : { id, to, index }));
+  }, []);
+  const onDragFinish = useCallback(() => { dragIdRef.current = null; setDragTarget(null); }, []);
 
   // ---- map ----
   const pins: Pin[] = [];
@@ -235,7 +249,7 @@ export function App() {
   sims.forEach((s, i) => {
     const c = dayColor(i);
     const dim = !!focusDay && s.date !== focusDay;
-    const ep = dayEndpoints(trip, s.date);
+    const ep = dayEndpoints(viewTrip, s.date);
     dayBasesSeen.set(`${ep.start.name}|${ep.start.lat}|${ep.start.lng}`, ep.start);
     dayBasesSeen.set(`${ep.end.name}|${ep.end.lat}|${ep.end.lng}`, ep.end);
     let prev: LatLng = ep.start;
@@ -246,10 +260,10 @@ export function App() {
     });
     if (s.rows.length && s.back) lines.push({ id: `${s.date}-back`, points: [prev, ep.end], color: c, dashed: s.back.walk, dimmed: dim });
   });
-  for (const id of [...trip.wishlist, ...trip.unplaced]) { const p = byId.get(id); if (p) pins.push({ id, pos: p, color: trip.unplaced.includes(id) ? '#B91C1E' : '#5B6270', text: trip.unplaced.includes(id) ? '!' : '·', label: p.name, kind: 'wish', dimmed: !!focusDay, hot: hotPlace === id }); }
-  const hotelBookings = trip.bookings.filter((b) => b.kind === 'hotel');
+  for (const id of [...viewTrip.wishlist, ...viewTrip.unplaced]) { const p = byId.get(id); if (p) pins.push({ id, pos: p, color: viewTrip.unplaced.includes(id) ? '#B91C1E' : '#5B6270', text: viewTrip.unplaced.includes(id) ? '!' : '·', label: p.name, kind: 'wish', dimmed: !!focusDay, hot: hotPlace === id }); }
+  const hotelBookings = viewTrip.bookings.filter((b) => b.kind === 'hotel');
   const allBases = [...dayBasesSeen.values()];
-  if (!allBases.length) allBases.push(trip.base);
+  if (!allBases.length) allBases.push(viewTrip.base);
   allBases.forEach((b, k) => pins.push({
     id: `_base_${k}`,
     pos: b,
@@ -258,6 +272,44 @@ export function App() {
     label: hotelBookings.length ? `Hotel: ${b.name}` : `Start area: ${b.name}`,
     kind: 'base',
   }));
+
+  // Compute day scrubber bounds and live position along the focused day's route
+  const focusIdx = focusDay ? sims.findIndex((s) => s.date === focusDay) : -1;
+  const focusSim = focusIdx >= 0 ? sims[focusIdx] : null;
+  const scrubInfo = useMemo<{ min: number; max: number; cur: number; marker: ScrubMarker; activePlaceId: string | null } | null>(() => {
+    if (!focusSim || !focusSim.rows.length) return null;
+    const ep = dayEndpoints(viewTrip, focusSim.date);
+    const first = focusSim.rows[0];
+    const min = Math.max(0, first.arrive - first.leg.min);
+    const max = focusSim.backAt || focusSim.rows[focusSim.rows.length - 1].end;
+    const cur = Math.min(max, Math.max(min, scrubMin ?? min));
+    const color = dayColor(focusIdx);
+
+    let prev: LatLng = ep.start;
+    for (const r of focusSim.rows) {
+      const leave = r.arrive - r.leg.min;
+      if (cur <= r.arrive) {
+        const span = Math.max(1, r.arrive - leave);
+        const geo = resolveLegGeometry(prev, r.place, r.leg.walk);
+        const full = [prev, ...geo.points, r.place];
+        const pos = interpolateAlongPath(full, (cur - leave) / span);
+        return { min, max, cur, activePlaceId: r.place.id, marker: { pos, color, label: `${toHM(cur)} · ${r.leg.walk ? 'Walking' : 'On train'} to ${r.place.name}` } };
+      }
+      if (cur <= r.end) {
+        return { min, max, cur, activePlaceId: r.place.id, marker: { pos: r.place, color, label: `${toHM(cur)} · At ${r.place.name}` } };
+      }
+      prev = r.place;
+    }
+    if (focusSim.back) {
+      const last = focusSim.rows[focusSim.rows.length - 1];
+      const span = Math.max(1, focusSim.backAt - last.end);
+      const geo = resolveLegGeometry(last.place, ep.end, focusSim.back.walk);
+      const full = [last.place, ...geo.points, ep.end];
+      const pos = interpolateAlongPath(full, (cur - last.end) / span);
+      return { min, max, cur, activePlaceId: null, marker: { pos, color, label: `${toHM(cur)} · Back to ${ep.end.name}` } };
+    }
+    return null;
+  }, [focusSim, focusIdx, scrubMin, viewTrip]);
   const hotelAdvice = useMemo(() => (hotelBookings.length ? [] : aiHotels ?? localHotelSuggestions(trip)), [hotelBookings.length, aiHotels, trip]);
 
   const askClaudeHotels = async () => {
@@ -397,15 +449,18 @@ export function App() {
               </>
             )}
             {sims.map((s, i) => (
-              <DayBlock key={s.date} sim={s} index={i} trip={trip} planKey={planKey}
+              <DayBlock key={s.date} sim={s} index={i} trip={viewTrip} planKey={planKey}
                 focused={!focusDay || focusDay === s.date}
                 isDaySelected={focusDay === s.date}
-                onToggleDay={(d) => setFocusDay((cur) => (cur === d ? null : d))}
-                hotPlace={hotPlace}
+                onToggleDay={(d) => { setFocusDay((cur) => (cur === d ? null : d)); setScrubMin(null); }}
+                hotPlace={hotPlace ?? scrubInfo?.activePlaceId ?? null}
                 onHot={setHotPlace}
                 onDrop={onDrop}
+                onDragStartId={onDragStartId}
+                onDragPreview={onDragPreview}
+                onDragFinish={onDragFinish}
                 onMove={handleMove}
-                onDir={(to) => setModal({ kind: 'dir', to, base: dayEndpoints(trip, s.date).start })}
+                onDir={(to) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTrip, s.date).start })}
                 onFood={(place, meal, at) => setModal({ kind: 'food', place, meal, at })} />
             ))}
             {outsideBookings.length > 0 && (
@@ -543,7 +598,7 @@ export function App() {
       </aside>
 
       <main className="mapwrap">
-        <MapView pins={pins} lines={lines} googleKey={googleKey || undefined} fitKey={`${trip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
+        <MapView pins={pins} lines={lines} scrub={scrubInfo?.marker ?? null} googleKey={googleKey || undefined} fitKey={`${viewTrip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
           onHover={setHotPlace}
           onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
           onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }} />
@@ -555,15 +610,25 @@ export function App() {
         {sims.some((s) => s.rows.length > 0) && (
           <div className="map-hud" role="group" aria-label="Filter route by day">
             <div className="hud-pills">
-              <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => setFocusDay(null)}>All days</button>
+              <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => { setFocusDay(null); setScrubMin(null); }}>All days</button>
               {sims.map((s, i) => (s.rows.length ? (
                 <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date}
-                  onClick={() => setFocusDay((cur) => (cur === s.date ? null : s.date))}>
+                  onClick={() => { setFocusDay((cur) => (cur === s.date ? null : s.date)); setScrubMin(null); }}>
                   <i style={{ background: dayColor(i) }} />Day {i + 1}
                 </button>
               ) : null))}
             </div>
             <div className="hud-key" aria-hidden>Solid: train · Dotted: walk</div>
+          </div>
+        )}
+        {scrubInfo && !picking && (
+          <div className="scrub-bar">
+            <div className="scrub-top">
+              <b>{toHM(scrubInfo.cur)}</b>
+              <span>{scrubInfo.marker.label.replace(/^\d\d:\d\d · /, '')}</span>
+            </div>
+            <input type="range" aria-label="Scrub day route time" min={scrubInfo.min} max={scrubInfo.max} step={1} value={scrubInfo.cur}
+              onChange={(e) => setScrubMin(Number(e.target.value))} />
           </div>
         )}
       </main>
@@ -633,16 +698,19 @@ interface DayProps {
   hotPlace: string | null;
   onHot: (id: string | null) => void;
   onDrop: (to: ISODate | 'wish', i?: number) => (e: DragEvent) => void;
+  onDragStartId: (id: string) => void;
+  onDragPreview: (to: ISODate | 'wish', i?: number) => void;
+  onDragFinish: () => void;
   onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit') => void;
   onDir: (to: LatLng & { name: string }) => void;
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number) => void;
 }
 
-function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleDay, hotPlace, onHot, onDrop, onMove, onDir, onFood }: DayProps) {
+function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleDay, hotPlace, onHot, onDrop, onDragStartId, onDragPreview, onDragFinish, onMove, onDir, onFood }: DayProps) {
   const [over, setOver] = useState(false);
   const events = trip.bookings.flatMap((b) => localEvents(b).filter((e) => e.date === sim.date).map((e) => ({ b, e })));
   type Item = { at: number; node: ReactNode };
-  const items: Item[] = sim.rows.map((r, j) => ({ at: r.start - 0.1, node: <StopRow key={r.place.id} r={r} j={j} date={sim.date} windowStart={sim.window.start} trip={trip} planKey={planKey} hot={hotPlace === r.place.id} onHot={onHot} onDrop={onDrop} onMove={onMove} onDir={onDir} onFood={onFood} /> }));
+  const items: Item[] = sim.rows.map((r, j) => ({ at: r.start - 0.1, node: <StopRow key={r.place.id} r={r} j={j} date={sim.date} windowStart={sim.window.start} trip={trip} planKey={planKey} hot={hotPlace === r.place.id} onHot={onHot} onDrop={onDrop} onDragStartId={onDragStartId} onDragPreview={onDragPreview} onDragFinish={onDragFinish} onMove={onMove} onDir={onDir} onFood={onFood} /> }));
   events.forEach(({ b, e }, k) => items.push({ at: toMin(e.time), node: (
     <div key={`e${k}`} className="stop bkg">
       <div className="t">{e.time}</div>
@@ -654,7 +722,11 @@ function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleD
   const ep = dayEndpoints(trip, sim.date);
   const movedHotel = ep.start.name !== ep.end.name;
   return (
-    <section className={`day ${over ? 'drop' : ''} ${focused ? '' : 'dim'}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { setOver(false); onDrop(sim.date)(e); }} aria-label={`Day ${index + 1}`}>
+    <section className={`day ${over ? 'drop' : ''} ${focused ? '' : 'dim'}`}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragEnter={() => onDragPreview(sim.date)}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { setOver(false); onDrop(sim.date)(e); }} aria-label={`Day ${index + 1}`}>
       <h3>
         <button type="button" className="day-toggle" aria-pressed={isDaySelected} onClick={() => onToggleDay(sim.date)} title={isDaySelected ? 'Show all days on map' : `Focus Day ${index + 1} on map`}>
           <span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#9CA3AF' }} />
@@ -673,7 +745,7 @@ function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleD
   );
 }
 
-function StopRow({ r, j, date, windowStart, trip, planKey, hot, onHot, onDrop, onMove, onDir, onFood }: { r: Row; j: number; date: ISODate; windowStart: number; trip: Trip; planKey: number; hot: boolean; onHot: (id: string | null) => void } & Pick<DayProps, 'onDrop' | 'onMove' | 'onDir' | 'onFood'>) {
+function StopRow({ r, j, date, windowStart, trip, planKey, hot, onHot, onDrop, onDragStartId, onDragPreview, onDragFinish, onMove, onDir, onFood }: { r: Row; j: number; date: ISODate; windowStart: number; trip: Trip; planKey: number; hot: boolean; onHot: (id: string | null) => void } & Pick<DayProps, 'onDrop' | 'onDragStartId' | 'onDragPreview' | 'onDragFinish' | 'onMove' | 'onDir' | 'onFood'>) {
   const p = r.place;
   const [dragging, setDragging] = useState(false);
   const tags: ReactNode[] = [];
@@ -693,7 +765,9 @@ function StopRow({ r, j, date, windowStart, trip, planKey, hot, onHot, onDrop, o
       <div className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`} key={`${p.id}-${planKey}`} draggable
         onMouseEnter={() => onHot(p.id)}
         onMouseLeave={() => onHot(null)}
-        onDragStart={(e) => { e.dataTransfer.setData('text/place', p.id); e.dataTransfer.effectAllowed = 'move'; setDragging(true); }} onDragEnd={() => setDragging(false)}
+        onDragStart={(e) => { e.dataTransfer.setData('text/place', p.id); e.dataTransfer.effectAllowed = 'move'; onDragStartId(p.id); setDragging(true); }}
+        onDragEnd={() => { setDragging(false); onDragFinish(); }}
+        onDragEnter={(e) => { e.stopPropagation(); onDragPreview(date, j); }}
         onDrop={onDrop(date, j)} onDragOver={(e) => e.preventDefault()}>
         <div className="t">{toHM(r.start)}</div>
         <div><div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{p.dur} min{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div><PlaceSocial placeId={p.id} />{tags.length > 0 && <div className="tags">{tags}</div>}</div>
