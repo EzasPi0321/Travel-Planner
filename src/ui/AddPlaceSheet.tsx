@@ -205,7 +205,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
             </div>
           </div>
           <button type="button" className="linkbtn" style={{ margin: '2px 0 8px 104px', fontSize: 13 }} onClick={() => onPickMode(buildDraft())}>Tap the map to set the position</button>
-          <div className="fr"><span>Open</span><div className="two"><input type="time" aria-label="Opens" value={own.open} onChange={(e) => setOwn({ ...own, open: e.target.value })} /><input type="time" aria-label="Closes" value={own.close} onChange={(e) => setOwn({ ...own, close: e.target.value })} /></div></div>
+          <div className="fr"><span>Open</span><div className="two when"><input type="time" aria-label="Opens" value={own.open} onChange={(e) => setOwn({ ...own, open: e.target.value })} /><input type="time" aria-label="Closes" value={own.close} onChange={(e) => setOwn({ ...own, close: e.target.value })} /></div></div>
           <label className="fr"><span>Minutes there</span><input type="number" min={10} max={600} step={5} value={own.dur} onChange={(e) => setOwn({ ...own, dur: e.target.value })} /></label>
           <div className="fr"><span>Closed on</span>
             <div className="samples" style={{ margin: 0 }}>{DOW.map((d, i) => (
@@ -214,7 +214,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
             ))}</div>
           </div>
           <div className="fr"><span>Ticket time</span>
-            <div className="two">
+            <div className="two when">
               <input type="date" aria-label="Ticket date" value={own.fixedDate} onChange={(e) => setOwn({ ...own, fixedDate: e.target.value })} />
               <input type="time" aria-label="Ticket time" value={own.fixedTime} onChange={(e) => setOwn({ ...own, fixedTime: e.target.value })} />
             </div>

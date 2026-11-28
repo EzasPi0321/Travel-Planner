@@ -63,7 +63,7 @@ export function ImportSheet({ open = true, onClose, onAdd, aiReader, aiName, goo
       open={open}
       narrow={false}
       eyebrow="Import booking"
-      title={res ? (items.length ? 'Check what was found' : 'Nothing to add') : 'Paste a confirmation email'}
+      title={res ? (items.length ? 'Check the details' : 'Nothing to add') : 'Paste a confirmation email'}
       bodyClass={res ? 'sb parse' : 'sb pad'}
       onClose={onClose}
       foot={!res ? (
@@ -175,7 +175,7 @@ function BookingForm({ b, onChange, onRemove }: { b: Parsed; onChange: (b: Parse
   );
   const when = (label: string, f: Field<When>, set: (w: When) => void, orderBad = false) => (
     <div className="fr"><span>{label}</span>
-      <div className="two">
+      <div className="two when">
         <input type="date" aria-label={`${label} date`} className={!f.sure || !isISO(f.value.date) || orderBad ? 'unsure' : ''} value={f.value.date} onChange={(e) => set({ ...f.value, date: e.target.value })} />
         <input type="time" aria-label={`${label} time`} className={!/^([01]\d|2[0-3]):[0-5]\d$/.test(f.value.time) || orderBad ? 'unsure' : ''} value={f.value.time} onChange={(e) => set({ ...f.value, time: e.target.value })} />
       </div>

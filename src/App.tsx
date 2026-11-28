@@ -445,7 +445,7 @@ export function App() {
                 </div>
               </div>
             </Expander>
-            <p className="note">Paste a flight or hotel confirmation email{apiKey ? <>; {AI_MODEL} reads it with your key</> : <>; it is read on this device</>}.</p>
+            <p className="note">Paste a flight or hotel confirmation email. {apiKey ? <>{AI_MODEL} reads it with your key.</> : <>This device reads it and sends nothing.</>}</p>
             {sync ? (
               <div className="card-b" style={{ marginBottom: 12 }}>
                 <div className="sh-sub" style={{ fontWeight: 600, color: 'var(--ink)' }}>Email forwarding active</div>
@@ -502,7 +502,7 @@ export function App() {
         <div className="legend" aria-hidden>
           {sims.map((s, i) => (s.rows.length ? <div key={s.date}><i style={{ background: dayColor(i) }} />{fmtDay(s.date)}</div> : null))}
           {trip.wishlist.length > 0 && <div><i style={{ background: '#6B7280' }} />Wishlist</div>}
-          <div className="note" style={{ marginTop: 4 }}>— train · · · walk</div>
+          <div className="note" style={{ marginTop: 4 }}>Solid: train · Dotted: walk</div>
         </div>
       </main>
 

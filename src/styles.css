@@ -435,6 +435,7 @@ h2:first-child { margin-top: 0; }
   max-height: 90vh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   will-change: transform;
   transition: opacity var(--dur-modal-out) var(--ease-out), transform var(--dur-modal-out) var(--ease-out);
 }
@@ -471,6 +472,8 @@ h2:first-child { margin-top: 0; }
 .fr input:focus, .fr select:focus { border-color: var(--accent); outline: none; }
 .fr input.unsure { border-color: var(--warn-line); background: var(--warn-bg); }
 .fr .two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px; }
+/* date + time: stack on narrow phones so the native time box never clips (09:30 PM) */
+@media (max-width: 440px) { .fr .two.when { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
 .notes { margin: 8px 0 0; padding: 8px 12px; border-radius: var(--r); background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-ink); font-size: 13px; }
 .notes p { margin: 0; }
 .notes p + p { margin-top: 4px; }

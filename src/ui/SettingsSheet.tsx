@@ -126,7 +126,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
           </>
         )}
         {syncMsg && <p className="note">{syncMsg}</p>}
-        <p className="note">Run <code>npm run server</code> to sync desktop, iOS and Android and ingest forwarded emails.</p>
+        <p className="note">Run <code>npm run server</code> to sync your devices. It also reads forwarded emails.</p>
 
         <h2>Claude AI</h2>
         <label className="fr"><span>API key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value.trim())} /></label>
