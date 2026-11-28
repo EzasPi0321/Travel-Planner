@@ -593,3 +593,9 @@ h2:first-child { margin-top: 0; }
     animation-iteration-count: infinite !important;
   }
 }
+
+/* folded and very narrow phones: the native date boxes cannot sit side by side */
+@media (max-width: 340px) {
+  .dates { grid-template-columns: minmax(0, 1fr); }
+  .dates input { min-width: 0; }
+}
