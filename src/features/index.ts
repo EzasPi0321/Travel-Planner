@@ -1,7 +1,7 @@
 // The registry of optional features. App.tsx imports features only from here.
 // To turn one off, set its flag to false. To remove it, delete its folder and its two lines below.
 import { FoodSheet as Food } from './food/FoodSheet';
-import { ExpensesPane as Expenses } from './expenses/ExpensesPane';
+import { ExpensesPane as Expenses, clearWallet } from './expenses/ExpensesPane';
 import { downloadIcs as Ics } from './calendar/ics';
 
 export const FEATURES = {
@@ -13,3 +13,6 @@ export const FEATURES = {
 export const FoodSheet = FEATURES.food ? Food : null;
 export const ExpensesPane = FEATURES.expenses ? Expenses : null;
 export const downloadIcs = FEATURES.calendar ? Ics : null;
+
+/** Clear what features store when the user starts a fresh trip. */
+export function resetFeatures() { clearWallet(); }

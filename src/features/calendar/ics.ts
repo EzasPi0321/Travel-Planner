@@ -25,7 +25,9 @@ export function tripToIcs(t: Trip, now = new Date()): string {
     const m = toMin(e.time);
     add(`${b.id}-${i}`, e.date, m, m + 30, `${b.kind === 'flight' ? 'Flight' : 'Hotel'}: ${e.where}`, e.where, b.ref ? `Reference ${b.ref}` : '');
   });
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Travel Planner//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(t.name)}`, ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
+  // Japan has no daylight saving, so one STANDARD block defines the zone every event names
+  const tz = ['BEGIN:VTIMEZONE', 'TZID:Asia/Tokyo', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0900', 'TZOFFSETTO:+0900', 'TZNAME:JST', 'END:STANDARD', 'END:VTIMEZONE'];
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Travel Planner//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(t.name)}`, ...tz, ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
 }
 
 export function downloadIcs(t: Trip) {

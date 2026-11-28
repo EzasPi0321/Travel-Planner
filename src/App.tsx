@@ -14,7 +14,7 @@ import { AI_MODEL } from './import/model';
 import { autoPlan, applyPlan } from './plan/autoplan';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, simulateTrip, summarize } from './plan/trip';
 import type { DaySim, Row } from './plan/schedule';
-import { FEATURES, FoodSheet, ExpensesPane, downloadIcs } from './features';
+import { FEATURES, FoodSheet, ExpensesPane, downloadIcs, resetFeatures } from './features';
 
 const DAY_COLORS = ['#2F5D8A', '#B3261E', '#3B7D4F', '#8A5A9E', '#B5651D', '#1F7A7A', '#6B4E2E'];
 const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length];
@@ -36,6 +36,7 @@ export function App() {
   const [tall, setTall] = useState(false);
   const [apiKey, setApiKey] = useState(loadKey);
   const [planKey, setPlanKey] = useState(0);
+  const [resets, setResets] = useState(0); // remounts feature panes after Start over, so nothing held in memory survives
 
   const days = tripDays(trip.start, trip.end);
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
@@ -128,7 +129,7 @@ export function App() {
         </div>
 
         {tab === 'money' && ExpensesPane ? (
-          <div className="pane" key="money"><ExpensesPane travellers={trip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? trip.start} /></div>
+          <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={trip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? trip.start} /></div>
         ) : tab === 'plan' ? (
           <div className="pane" key="plan">
             <PlanControls trip={trip} summary={summary} onPlan={() => runPlan(trip.weight)} onUndo={undoPlan}
@@ -182,7 +183,7 @@ export function App() {
         onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); flash(`${p.name} added to the wishlist`); }} />}
       {modal?.kind === 'dir' && <DirectionsSheet to={modal.to} base={trip.base} onClose={() => setModal(null)} />}
       {modal?.kind === 'food' && FoodSheet && <FoodSheet place={modal.place} meal={modal.meal} at={modal.at} onClose={() => setModal(null)} />}
-      {modal?.kind === 'settings' && <SettingsSheet trip={trip} onTrip={update} onKey={setApiKey} onReset={() => { reset(); setBanner(null); }} onClose={() => setModal(null)} />}
+      {modal?.kind === 'settings' && <SettingsSheet trip={trip} onTrip={update} onKey={setApiKey} onReset={() => { reset(); resetFeatures(); setResets((n) => n + 1); setBanner(null); }} onClose={() => setModal(null)} />}
     </div>
   );
 }

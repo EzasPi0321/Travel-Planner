@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { balances, DEFAULT_RATES, fmtYen, fromYen, settle, toYen, type Currency, type Expense, type Wallet } from './money';
 
 const KEY = 'travel-planner.wallet.v1';
+/** Called when the user starts a fresh trip, so old costs do not carry over. */
+export function clearWallet() { try { localStorage.removeItem(KEY); } catch { /* storage blocked */ } }
 function load(n: number): Wallet {
   try {
     const w = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Wallet | null;
@@ -28,6 +30,8 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const ok = draft.what.trim() && Number.isFinite(amount) && amount > 0 && amount < 10_000_000;
   const bal = balances(w);
   const total = w.expenses.reduce((s, e) => s + toYen(e.amount, e.currency, w.rates), 0);
+  // costs that involve a traveller no longer in the trip are not settled; say so instead of hiding them
+  const orphans = w.expenses.filter((e) => e.paidBy >= w.people.length || !e.split.some((i) => i < w.people.length));
   const row = { opacity: 1, animation: 'none' } as const;
 
   const add = () => {
@@ -59,6 +63,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       <button className="btn wide" style={{ marginTop: 8 }} disabled={!ok || !split.length} onClick={add}>Add cost</button>
 
       <h2>Settle up</h2>
+      {orphans.length > 0 && <div className="notes" style={{ marginBottom: 8 }}><p>{orphans.length} cost{orphans.length > 1 ? 's' : ''} ({orphans.map((e) => e.what).join(', ')}) involve a traveller no longer in this trip and {orphans.length > 1 ? 'are' : 'is'} left out of settling. Raise the number of travellers in Settings to include {orphans.length > 1 ? 'them' : 'it'}.</p></div>}
       {settle(bal).length ? settle(bal).map((t, i) => (
         <div key={i} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
           <div className="n">{w.people[t.from]} pays {w.people[t.to]}</div>

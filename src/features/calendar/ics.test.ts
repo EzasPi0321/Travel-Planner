@@ -16,5 +16,6 @@ describe('calendar export', () => {
     expect(ics.split('\r\n').every((l) => l.length <= 75)).toBe(true);
     expect(ics).toMatch(/LOCATION:35\.\d+\\,139\.\d+/);
     expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
+    expect(ics).toContain('BEGIN:VTIMEZONE\r\nTZID:Asia/Tokyo');
   });
 });
