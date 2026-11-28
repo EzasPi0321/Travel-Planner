@@ -15,6 +15,9 @@ import { GroupSheet, JoinSheet, Avatar } from './collab/GroupSheet';
 import { GroupContext, PlaceSocial, TalkSheet } from './features/talk/PlaceTalk';
 import type { SharedState } from './collab/changes';
 import { Expander, useDelayedBusy } from './ui/motion';
+import { SegmentedControl } from './ui/astryx/SegmentedControl';
+import { Tab, TabList } from './ui/astryx/TabList';
+import { MoreMenu, type MoreMenuItem } from './ui/astryx/MoreMenu';
 import { localEvents, newId, resolveHotelPos } from './import/toBookings';
 import { AI_MODEL } from './import/model';
 import { autoPlan, applyPlan } from './plan/autoplan';
@@ -385,11 +388,18 @@ export function App() {
           <div className={`dates desktop-only-dates ${datesOpenMobile ? 'open' : ''}`}>
             <label>Start<input type="date" value={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, e.target.value, t.end < e.target.value ? e.target.value : t.end)); }} /></label>
             <label>End<input type="date" value={trip.end} min={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, t.start, e.target.value)); }} /></label>
-            <div className="seg mobile-pace-dup" style={{ gridColumn: '1 / -1', marginTop: 2 }} role="group" aria-label="Trip pace on mobile">
-              {(['Fastest', 'Balanced', 'Cheapest'] as const).map((l, i) => (
-                <button key={l} type="button" aria-pressed={trip.weight === i} onClick={() => (trip.planned ? runPlan(i as 0 | 1 | 2) : update((t) => ({ ...t, weight: i as 0 | 1 | 2 })))}>{l}</button>
-              ))}
-            </div>
+            <SegmentedControl
+              className="mobile-pace-dup"
+              style={{ gridColumn: '1 / -1', marginTop: 2 }}
+              label="Trip pace on mobile"
+              value={trip.weight}
+              onChange={(w) => (trip.planned ? runPlan(w) : update((t) => ({ ...t, weight: w })))}
+              options={[
+                { value: 0 as const, label: 'Fastest' },
+                { value: 1 as const, label: 'Balanced' },
+                { value: 2 as const, label: 'Cheapest' },
+              ]}
+            />
           </div>
           <Expander open={!!banner}>
             {banner && (
@@ -405,11 +415,11 @@ export function App() {
           </Expander>
           {!saved && <div className="banner"><span>Browser storage blocked — changes will not survive reload</span></div>}
         </div>
-        <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'plan'} onClick={() => setTab('plan')}>Plan</button>
-          <button role="tab" aria-selected={tab === 'bookings'} onClick={() => setTab('bookings')}>Bookings{trip.bookings.length ? <span className="cnt">{trip.bookings.length}</span> : null}</button>
-          {ExpensesPane && <button role="tab" aria-selected={tab === 'money'} onClick={() => setTab('money')}>Money</button>}
-        </div>
+        <TabList label="Trip sections">
+          <Tab selected={tab === 'plan'} onSelect={() => setTab('plan')}>Plan</Tab>
+          <Tab selected={tab === 'bookings'} onSelect={() => setTab('bookings')}>Bookings{trip.bookings.length ? <span className="cnt">{trip.bookings.length}</span> : null}</Tab>
+          {ExpensesPane && <Tab selected={tab === 'money'} onSelect={() => setTab('money')}>Money</Tab>}
+        </TabList>
 
         {tab === 'money' && ExpensesPane ? (
           <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={trip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? trip.start} /></div>
@@ -675,7 +685,6 @@ export function App() {
 }
 
 function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip: Trip; summary: ReturnType<typeof summarize> | null; onPlan: () => void; onUndo: () => void; onWeight: (w: 0 | 1 | 2) => void; onAdd: () => void }) {
-  const labels = ['Fastest', 'Balanced', 'Cheapest'] as const;
   const count = trip.places.length;
   return (
     <div className={`controls ${trip.planned ? 'planned' : ''}`}>
@@ -683,11 +692,16 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip
         <button className={trip.planned ? 'ghost' : 'btn'} data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>{trip.planned ? 'Plan again' : 'Smart Auto-Plan'}</button>
         <button className="ghost" onClick={onAdd} style={{ whiteSpace: 'nowrap' }}><IPlus />Add place</button>
       </div>
-      <div className="seg" role="group" aria-label="Fastest, balanced or cheapest">
-        {labels.map((l, i) => (
-          <button key={l} type="button" aria-pressed={trip.weight === i} onClick={() => onWeight(i as 0 | 1 | 2)}>{l}</button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="Fastest, balanced or cheapest"
+        value={trip.weight}
+        onChange={onWeight}
+        options={[
+          { value: 0 as const, label: 'Fastest' },
+          { value: 1 as const, label: 'Balanced' },
+          { value: 2 as const, label: 'Cheapest' },
+        ]}
+      />
       {summary && (
         <div className="ledger-line">
           <b>{summary.savedMin >= 0 ? hm(summary.savedMin) : `−${hm(-summary.savedMin)}`}</b> and <b>¥{Math.max(0, summary.savedYen).toLocaleString()}</b> saved
@@ -799,18 +813,24 @@ function StopRow({ r, j, date, windowStart, trip, planKey, hot, onHot, onDrop, o
 
 function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: string; onMove: DayProps['onMove'] }) {
   const name = trip.places.find((p) => p.id === id)?.name ?? '';
+  const items: MoreMenuItem[] = [
+    ...tripDays(trip.start, trip.end).map((d, i) => ({
+      id: d,
+      label: `Day ${i + 1} · ${fmtDay(d)}`,
+      disabled: d === here,
+    })),
+    { id: 'wish', label: 'Wishlist', disabled: here === 'wish' },
+    { id: 'edit', label: 'Edit details…', dividerBefore: true },
+    { id: 'remove', label: 'Remove from trip', danger: true, dividerBefore: true },
+  ];
   return (
-    <label className="icon-btn" style={{ position: 'relative' }} title="Move, edit or remove">
-      <IMove />
-      <select aria-label={`Move ${name}`} value="" onChange={(e) => e.target.value && onMove(id, e.target.value as ISODate | 'wish' | 'remove' | 'edit')}
-        style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%' }}>
-        <option value="">Actions for {name}…</option>
-        {tripDays(trip.start, trip.end).map((d, i) => <option key={d} value={d} disabled={d === here}>Day {i + 1} · {fmtDay(d)}</option>)}
-        <option value="wish" disabled={here === 'wish'}>Wishlist</option>
-        <option value="edit">Edit details…</option>
-        <option value="remove">Remove from trip</option>
-      </select>
-    </label>
+    <MoreMenu
+      label={`Move ${name}`}
+      title="Move, edit or remove"
+      icon={<IMove />}
+      items={items}
+      onSelect={(value) => onMove(id, value as ISODate | 'wish' | 'remove' | 'edit')}
+    />
   );
 }
 
