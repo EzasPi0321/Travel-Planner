@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Booking, Place, Trip } from '../types';
 import { autoPlan, applyPlan, checkPlan, poolOf } from './autoplan';
+import { simulateTrip } from './trip';
 import { CATALOGUE } from '../data/places';
 import { addDays, tripDays } from '../dates';
 
@@ -69,9 +70,22 @@ describe('Smart Auto-Plan properties (sampled, 300 trips x 3 weights)', () => {
   it('P5 times within a day only go forward and a day moving time is the sum of its legs', () => {
     for (const t of trips(505)) for (const w of W) expect(rules(t, w).filter((r) => r === 'time went backwards' || r.startsWith('moving time')), `${t.name} w${w}`).toEqual([]);
   });
-  it('P6 Auto-Plan finishes for 40 places over 14 days in under 3 seconds', () => {
+  it('P7 planning an already planned trip again gives the same days', () => {
+    for (const t of trips(707)) for (const w of W) {
+      const once = applyPlan(t, autoPlan(t, w), w);
+      expect(JSON.stringify(autoPlan(once, w).days), `${t.name} w${w}`).toBe(JSON.stringify(once.days));
+    }
+  });
+  it('P8 on the same order of stops, Cheapest never costs more yen than Balanced, and Balanced never more than Fastest', () => {
+    for (const t of trips(808)) {
+      const planned = applyPlan(t, autoPlan(t, 1), 1);
+      const yen = ([0, 1, 2] as const).map((w) => simulateTrip(planned, w).map((d) => d.yen));
+      yen[0].forEach((_, i) => { expect(yen[2][i], `${t.name} day ${i}`).toBeLessThanOrEqual(yen[1][i]); expect(yen[1][i]).toBeLessThanOrEqual(yen[0][i]); });
+    }
+  });
+  it('P6 Auto-Plan finishes for every catalogue place over 14 days in under 3 seconds', () => {
     const start = '2026-12-01', end = addDays(start, 13);
-    const places = CATALOGUE.slice(0, 40).map((p) => ({ ...p }));
+    const places = CATALOGUE.map((p) => ({ ...p }));
     const t: Trip = { version: 1, name: 'big', start, end, travellers: 1, places, days: {}, wishlist: places.map((p) => p.id), unplaced: [], bookings: [], base: { name: 'b', lat: 35.6812, lng: 139.7671 }, weight: 1, planned: false } as Trip;
     const t0 = performance.now();
     const r = autoPlan(t, 1);
