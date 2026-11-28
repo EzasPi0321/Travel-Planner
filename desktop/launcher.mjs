@@ -1,14 +1,17 @@
-// Standalone desktop launcher: serves dist/ on a fixed local port and opens a dedicated app window
-// (Electron if its binary is installed, otherwise Edge/Chrome in --app mode with a dedicated profile).
+// Standalone desktop launcher:
+// 1. Quietly fast-forwards from origin/main (with a short timeout so offline still works).
+// 2. Automatically rebuilds dist/ if HEAD changed or any file in src/ is newer than dist/index.html.
+// 3. Serves dist/ on 127.0.0.1:4179 and opens a dedicated desktop app window.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const distDir = path.join(rootDir, 'dist');
+const stampFile = path.join(rootDir, '.vite', 'desktop-built-head');
 const PORT = 4179;
 const URL = `http://127.0.0.1:${PORT}`;
 
@@ -21,6 +24,60 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.json': 'application/json; charset=utf-8',
 };
+
+function newestMtime(dir) {
+  let max = 0;
+  if (!fs.existsSync(dir)) return 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) max = Math.max(max, newestMtime(full));
+    else max = Math.max(max, fs.statSync(full).mtimeMs);
+  }
+  return max;
+}
+
+function currentHead() {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: rootDir, timeout: 2000, encoding: 'utf8' }).trim();
+  } catch {
+    return '';
+  }
+}
+
+function syncAndRebuildIfNeeded() {
+  // Fast-forward from origin/main when online; ignore failures when offline or working on local changes.
+  try {
+    execFileSync('git', ['pull', '--ff-only', 'origin', 'main'], { cwd: rootDir, timeout: 4500, stdio: 'ignore' });
+  } catch { /* offline or non-ff; keep local state */ }
+
+  const distIndex = path.join(distDir, 'index.html');
+  const head = currentHead();
+  const prevHead = fs.existsSync(stampFile) ? fs.readFileSync(stampFile, 'utf8').trim() : '';
+  const distMtime = fs.existsSync(distIndex) ? fs.statSync(distIndex).mtimeMs : 0;
+  const fileMtime = (rel) => {
+    const p = path.join(rootDir, rel);
+    return fs.existsSync(p) ? fs.statSync(p).mtimeMs : 0;
+  };
+  const srcMtime = Math.max(
+    newestMtime(path.join(rootDir, 'src')),
+    newestMtime(path.join(rootDir, 'public')),
+    fileMtime('index.html'),
+    fileMtime('package.json'),
+    fileMtime('vite.config.ts'),
+  );
+
+  const stale = !distMtime || srcMtime > distMtime || (head && head !== prevHead);
+  if (stale) {
+    const viteBin = path.join(rootDir, 'node_modules', 'vite', 'bin', 'vite.js');
+    if (fs.existsSync(viteBin)) {
+      execFileSync(process.execPath, [viteBin, 'build'], { cwd: rootDir, stdio: 'ignore' });
+    }
+  }
+  if (head) {
+    fs.mkdirSync(path.dirname(stampFile), { recursive: true });
+    fs.writeFileSync(stampFile, head);
+  }
+}
 
 function startStatic() {
   return new Promise((resolve, reject) => {
@@ -36,7 +93,7 @@ function startStatic() {
       fs.createReadStream(file).pipe(res);
     });
     server.on('error', (err) => {
-      if (err && err.code === 'EADDRINUSE') resolve(null); // already serving
+      if (err && err.code === 'EADDRINUSE') resolve(null);
       else reject(err);
     });
     server.listen(PORT, '127.0.0.1', () => resolve(server));
@@ -52,6 +109,8 @@ function findBrowser() {
   ];
   return candidates.find((p) => fs.existsSync(p));
 }
+
+syncAndRebuildIfNeeded();
 
 const electronExe = path.join(__dirname, 'node_modules', 'electron', 'dist', 'electron.exe');
 if (fs.existsSync(electronExe)) {
@@ -73,7 +132,6 @@ if (fs.existsSync(electronExe)) {
       process.exit(0);
     });
   } else {
-    // Fallback: open in default browser and keep server alive
     spawn('cmd', ['/c', 'start', '', URL], { stdio: 'ignore' });
   }
 }
