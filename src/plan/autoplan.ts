@@ -152,13 +152,15 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
       const r = buildDay(d, [...now, p], t.base, windows[d], weight);
       if (r.left.length === 0) { days[d] = r.order.map((x) => x.id); placed = true; break; }
     }
-    if (!placed) unplaced.push({ id: p.id, why: whyNot(p, usable, windows) });
+    if (!placed) unplaced.push({ id: p.id, why: whyNot(p, usable, windows, t.base, weight) });
   }
   return { days, unplaced };
 }
 
-function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>): string {
+function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>, base: LatLng, weight: 0 | 1 | 2): string {
   if (p.fixed) return 'Cannot reach the ticket time from the rest of that day.';
+  const roundTrip = leg(base, p, weight).min + p.dur + leg(p, base, weight).min;
+  if (usable.every((d) => roundTrip > windows[d].end - windows[d].start)) return 'Too far from where you stay to fit in one day.';
   if (usable.every((d) => closedOn(p, d))) return 'Closed on every free day of the trip.';
   if (usable.every((d) => Math.min(closeMin(p), windows[d].end) - Math.max(openMin(p), windows[d].start) < p.dur)) return 'Its opening hours never overlap your free time.';
   return 'No time left on any day. Add a day or remove a stop.';

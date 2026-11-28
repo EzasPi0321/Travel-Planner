@@ -30,7 +30,7 @@ export function App() {
   const { trip, update, saved, reset } = useTrip(seedTrip);
   const [tab, setTab] = useState<'plan' | 'bookings'>('plan');
   const [modal, setModal] = useState<Modal>(null);
-  const [banner, setBanner] = useState<{ text: string; undo?: Trip } | null>(null);
+  const [banner, setBanner] = useState<{ text: string; undo?: Trip; settings?: boolean } | null>(null);
   const [toast, setToast] = useState('');
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [picking, setPicking] = useState(false);
@@ -72,7 +72,9 @@ export function App() {
     const added = bs.length - r.skipped;
     if (added && next.planned) { next = runPlan(next.weight, next); msgs.push('Auto-Plan re-ran around your bookings.'); } else update(() => next);
     if (added && !msgs.length) msgs.push(`Added ${added} booking${added > 1 ? 's' : ''}.`);
-    setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? before : undefined });
+    const hotel = added > 0 && bs.some((b) => b.kind === 'hotel');
+    if (hotel) msgs.push(`Routes start near ${next.base.name}. If your hotel is in another area, set it in`);
+    setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? before : undefined, settings: hotel });
     setTab('plan');
   }
 
@@ -117,7 +119,7 @@ export function App() {
             <label>End<input type="date" value={trip.end} min={trip.start} onChange={(e) => update((t) => setDates(t, t.start, e.target.value))} /></label>
             <div className="nights"><b>{days.length} day{days.length === 1 ? '' : 's'}</b>, {nights} night{nights === 1 ? '' : 's'}</div>
           </div>
-          {banner && <div className="banner"><span>{banner.text}{banner.undo && <> <button className="linkbtn" onClick={() => { update(() => banner.undo!); setBanner(null); }}>Undo</button></>}</span><button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss">×</button></div>}
+          {banner && <div className="banner"><span>{banner.text}{banner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button>.</>}{banner.undo && <> <button className="linkbtn" onClick={() => { update(() => banner.undo!); setBanner(null); }}>Undo</button></>}</span><button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss">×</button></div>}
           {!saved && <div className="banner"><span>This browser is not saving (private mode or storage blocked). Changes will be lost on reload.</span></div>}
         </div>
         <div className="tabs" role="tablist">

@@ -119,6 +119,15 @@ describe('random trips never break a rule (properties, sampled)', () => {
   });
 });
 
+describe('honest reasons (build challenge S3)', () => {
+  it('a place in Kyoto is too far for a day from a Tokyo hotel', () => {
+    const t = addPlace(seedTrip(), { id: 'kyoto', name: 'Fushimi Inari', lat: 34.9671, lng: 135.7727, dur: 90, open: '06:00', close: '18:00' });
+    const r = autoPlan(t);
+    expect(r.unplaced.find((u) => u.id === 'kyoto')?.why).toBe('Too far from where you stay to fit in one day.');
+    expect(checkPlan(t, r)).toEqual([]);
+  });
+});
+
 describe('trip edits', () => {
   const t = seedTrip();
   it('moving keeps each place in exactly one spot', () => {
