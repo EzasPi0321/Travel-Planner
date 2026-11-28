@@ -115,9 +115,9 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
       </> : undefined}>
       {mode === 'search' ? (
         <div className="pad">
-          <div style={{ display: 'flex', gap: 6 }}>
-            <input className="paste" style={{ minHeight: 0, fontFamily: 'var(--serif)', fontSize: 16, flex: 1 }} autoFocus
-              placeholder="Search anywhere in Japan: Kyoto, ramen, Nara, Shibuya…" value={q}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input className="paste" style={{ minHeight: 38, padding: '8px 10px', fontFamily: 'var(--sans)', fontSize: 14, flex: 1 }} autoFocus
+              placeholder="Search Japan: Kyoto, ramen, Nara, Shibuya" value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && runLiveSearch(q)} aria-label="Search places" />
             <button className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
@@ -133,8 +133,8 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
           </div>
 
           {liveHits.length > 0 && (
-            <div style={{ marginTop: 10 }}>
-              <div className="eyebrow">{googleKey ? 'Google Places results' : 'OpenStreetMap Japan results'}</div>
+            <div style={{ marginTop: 12 }}>
+              <div className="sh-sub">{googleKey ? 'Google Places' : 'OpenStreetMap Japan'}</div>
               {liveHits.map((h) => (
                 <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
                   <div className="n">{h.name}<small>{h.subtitle}{h.open ? ` · ${h.open}–${h.close}` : ''}</small></div>
@@ -147,26 +147,25 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
               ))}
             </div>
           )}
-          {searchErr && <p className="note" style={{ color: 'var(--accent)' }}>{searchErr}</p>}
+          {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
 
-          <div style={{ marginTop: 10 }}>
+          <div style={{ marginTop: 12 }}>
             {hits.map((p) => (
               <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
-                <div className="n">{p.name}<small>{p.city ? `${p.city} · ` : ''}{p.area}{p.open ? ` · ${p.open}–${p.close}` : ''}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.fee ? ` · ¥${p.fee.toLocaleString()}` : ' · free'}</small></div>
+                <div className="n">{p.name}<small>{p.city ? `${p.city}, ` : ''}{p.area}{p.open ? ` · ${p.open}–${p.close}` : ''}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.fee ? ` · ¥${p.fee.toLocaleString()}` : ''}</small></div>
                 {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => onAdd({ ...p })}>Add</button>}
               </div>
             ))}
-            {!hits.length && !liveHits.length && <div className="empty">Nothing in the built-in list matches “{q}”. Tap {googleKey ? 'Google Search' : 'Search Japan'} above or add it manually.</div>}
+            {!hits.length && !liveHits.length && <div className="empty">No built-in match for “{q}”. Use {googleKey ? 'Google Search' : 'Search Japan'} or add it manually.</div>}
           </div>
           <button className="ghost" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Add your own place by name, search or map position</button>
-          <p className="note">Built-in hours and closed days are typical values. Check before you go.</p>
         </div>
       ) : (
         <div className="pad">
           {!editing && (
-            <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-              <input className="paste" style={{ minHeight: 0, fontFamily: 'var(--serif)', fontSize: 15, flex: 1 }}
-                placeholder={googleKey ? 'Search Google Places to auto-fill…' : 'Search Japan places to auto-fill…'}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+              <input className="paste" style={{ minHeight: 38, padding: '8px 10px', fontFamily: 'var(--sans)', fontSize: 14, flex: 1 }}
+                placeholder={googleKey ? 'Search Google Places' : 'Search places in Japan'}
                 value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runLiveSearch(q)} />
               <button type="button" className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
                 {searching ? '…' : googleKey ? 'Google Search' : 'Search'}
@@ -175,7 +174,7 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
           )}
           {liveHits.length > 0 && !editing && (
             <div className="card-b" style={{ marginBottom: 10 }}>
-              <div className="eyebrow">Pick a match</div>
+              <div className="sh-sub">Pick a match</div>
               {liveHits.slice(0, 5).map((h) => (
                 <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
                   <div className="n">{h.name}<small>{h.subtitle}</small></div>
@@ -184,7 +183,7 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
               ))}
             </div>
           )}
-          {searchErr && <p className="note" style={{ color: 'var(--accent)' }}>{searchErr}</p>}
+          {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
           <label className="fr" style={{ opacity: 1, animation: 'none' }}><span>Name</span><input value={own.name} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
           <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Position</span>
             <div className="two"><input aria-label="Latitude" inputMode="decimal" value={own.lat} onChange={(e) => setOwn({ ...own, lat: e.target.value })} placeholder="35.68" /><input aria-label="Longitude" inputMode="decimal" value={own.lng} onChange={(e) => setOwn({ ...own, lng: e.target.value })} placeholder="139.76" /></div>

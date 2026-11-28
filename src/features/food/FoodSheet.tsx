@@ -29,24 +29,24 @@ export function spotsNear(p: Place, meal: 'lunch' | 'dinner'): Spot[] {
 export function FoodSheet({ place, meal, at, onClose }: { place: Place; meal: 'lunch' | 'dinner'; at: number; onClose: () => void }) {
   const spots = spotsNear(place, meal);
   return (
-    <Sheet eyebrow={`${meal === 'lunch' ? 'Lunch' : 'Dinner'} near this stop · ${toHM(at)}`} title={`Food near ${place.name}`} onClose={onClose}>
+    <Sheet eyebrow={`${meal === 'lunch' ? 'Lunch' : 'Dinner'} near stop · ${toHM(at)}`} title={`Food near ${place.name}`} onClose={onClose}>
       <div className="pad">
-        <p className="note" style={{ marginTop: 0 }}>Google ratings next to Tabelog scores, where 3.5 and up is top tier. <span className="code">SAMPLE DATA</span> Live ratings come in phase 2.</p>
+        <p className="note" style={{ marginTop: 0 }}>Google ratings beside Tabelog scores (3.5+ is top tier). Sample data — live ratings come in phase 2.</p>
         <div style={{ display: 'grid', gap: 10 }}>
           {spots.map((s) => (
             <article key={s.name} className="card-b" style={{ marginTop: 0, padding: 0, overflow: 'hidden' }}>
-              <div style={{ height: 56, background: `linear-gradient(120deg, hsl(${s.hue} 42% 58%), hsl(${s.hue + 25} 38% 36%))`, display: 'flex', alignItems: 'flex-end', padding: '0 12px 6px', color: '#fff', fontSize: 30, fontFamily: 'var(--serif)' }} aria-hidden>{s.jp.split(' ')[0]}</div>
-              <div style={{ padding: '10px 12px' }}>
-                <b>{s.name}</b> <span className="note">{s.jp} · {s.kind}</span>
+              <div style={{ height: 48, background: `hsl(${s.hue} 38% 42%)`, display: 'flex', alignItems: 'flex-end', padding: '0 12px 6px', color: '#fff', fontSize: 22, fontWeight: 600 }} aria-hidden>{s.jp.split(' ')[0]}</div>
+              <div style={{ padding: '12px' }}>
+                <b>{s.name}</b> <span className="note">{s.jp} ({s.kind})</span>
                 <div style={{ display: 'flex', gap: 8, margin: '8px 0 6px' }}>
-                  <div className="card-b" style={{ flex: 1, margin: 0, padding: '6px 8px' }}><div className="eyebrow">Google</div><b style={{ fontFamily: 'var(--mono)', fontSize: 18 }}>{s.google.toFixed(1)}★</b> <span className="note">{s.reviews.toLocaleString()}</span></div>
-                  <div className="card-b" style={{ flex: 1, margin: 0, padding: '6px 8px', ...(s.tabelog >= 3.5 ? { background: '#fff8dc', borderColor: '#d8b84a' } : {}) }}><div className="eyebrow">Tabelog{s.tabelog >= 3.5 ? ' · top tier' : ''}</div><b style={{ fontFamily: 'var(--mono)', fontSize: 18, color: s.tabelog >= 3.5 ? '#8a5a00' : undefined }}>{s.tabelog.toFixed(2)}</b></div>
+                  <div className="card-b" style={{ flex: 1, margin: 0, padding: '8px', background: 'var(--paper)' }}><div className="sh-sub">Google</div><b style={{ fontSize: 16 }}>{s.google.toFixed(1)}</b> <span className="note">{s.reviews.toLocaleString()} reviews</span></div>
+                  <div className="card-b" style={{ flex: 1, margin: 0, padding: '8px', background: 'var(--paper)', ...(s.tabelog >= 3.5 ? { borderColor: 'var(--warn-line)' } : {}) }}><div className="sh-sub">Tabelog{s.tabelog >= 3.5 ? ' (top tier)' : ''}</div><b style={{ fontSize: 16, color: s.tabelog >= 3.5 ? 'var(--warn-ink)' : undefined }}>{s.tabelog.toFixed(2)}</b></div>
                 </div>
                 <div className="note" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <span>{s.walk} min walk · {meal === 'lunch' ? `lunch ${s.lunch}` : `dinner ${s.dinner}`}</span>
-                  <a href={mapsLink(s, 'walking')} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--blue)' }}>Walk there</a>
+                  <a href={mapsLink(s, 'walking')} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 500 }}>Walk there</a>
                 </div>
-                {meal === 'dinner' && <div className="note" style={{ color: 'var(--warn-ink)', marginTop: 4 }}>Lunch here costs {s.lunch}: the same kitchen for less.</div>}
+                {meal === 'dinner' && <div className="note" style={{ color: 'var(--warn-ink)', marginTop: 4 }}>Lunch here costs {s.lunch}: the same kitchen for less</div>}
               </div>
             </article>
           ))}

@@ -11,7 +11,7 @@ export function Sheet({ title, eyebrow, onClose, children, foot, narrow = true }
       <div className="scrim" onClick={onClose} />
       <section className={`sheet ${narrow ? 'narrow' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : eyebrow}>
         <div className="sh">
-          <div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<b>{title}</b></div>
+          <div>{eyebrow && <div className="sh-sub">{eyebrow}</div>}<b>{title}</b></div>
           <button className="xbtn" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="sb">{children}</div>

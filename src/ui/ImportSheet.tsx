@@ -54,7 +54,7 @@ export function ImportSheet({ onClose, onAdd, aiReader, aiName, googleKey }: Pro
       <section className="sheet" role="dialog" aria-modal="true" aria-label="Import a booking">
         <div className="sh">
           <div>
-            <div className="eyebrow">Import a booking</div>
+            <div className="sh-sub">Import booking</div>
             <b>{res ? (items.length ? 'Check what was found' : 'Nothing to add') : 'Paste a confirmation email'}</b>
           </div>
           <button className="xbtn" onClick={onClose} aria-label="Close">×</button>
@@ -176,7 +176,7 @@ function BookingForm({ b, index, onChange, onRemove }: { b: Parsed; index: numbe
     const setLeg = (i: number, patch: Partial<(typeof b.legs)[0]>) => onChange({ ...b, legs: b.legs.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
     return (
       <div className="card-b">
-        <h4><span className="ic" style={{ background: 'var(--blue)', width: 26, height: 26 }}><IPlane /></span>Flight{b.legs.length > 1 ? 's' : ''}<button className="linkbtn" style={{ marginLeft: 'auto', fontSize: 13 }} onClick={onRemove}>Skip</button></h4>
+        <h4><span className="ic" style={{ background: 'var(--accent)', width: 26, height: 26 }}><IPlane /></span>Flight{b.legs.length > 1 ? 's' : ''}<button className="linkbtn" style={{ marginLeft: 'auto', fontSize: 13 }} onClick={onRemove}>Skip</button></h4>
         {txt('Booking ref', b.ref, setRef)}
         {b.legs.map((l, i) => {
           const orderBad = validWhen(l.depart.value) && validWhen(l.arrive.value) && `${l.arrive.value.date}${l.arrive.value.time}` < `${l.depart.value.date}${l.depart.value.time}`;
@@ -199,7 +199,7 @@ function BookingForm({ b, index, onChange, onRemove }: { b: Parsed; index: numbe
   const hotelOrderBad = validWhen(b.checkIn.value) && validWhen(b.checkOut.value) && b.checkOut.value.date <= b.checkIn.value.date;
   return (
     <div className="card-b">
-      <h4><span className="ic" style={{ background: 'var(--green)', width: 26, height: 26 }}><IBed /></span>Hotel stay<button className="linkbtn" style={{ marginLeft: 'auto', fontSize: 13 }} onClick={onRemove}>Skip</button></h4>
+      <h4><span className="ic" style={{ background: 'var(--ok)', width: 26, height: 26 }}><IBed /></span>Hotel stay<button className="linkbtn" style={{ marginLeft: 'auto', fontSize: 13 }} onClick={onRemove}>Skip</button></h4>
       {txt('Name', b.name, (v) => onChange({ ...b, name: { value: v, sure: true } }))}
       {txt('Confirmation', b.ref, setRef)}
       {when('Check-in', b.checkIn, (w) => onChange({ ...b, checkIn: { ...b.checkIn, value: w, sure: true } }))}

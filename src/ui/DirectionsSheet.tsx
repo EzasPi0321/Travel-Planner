@@ -23,20 +23,20 @@ export function DirectionsSheet({ to, base, onClose }: Props) {
   const modes = [0, 2].map((w) => leg(from.pos, to, w as 0 | 2));
   return (
     <Sheet eyebrow="Directions" title={`To ${to.name}`} onClose={onClose}
-      foot={<a className="btn wide" style={{ textAlign: 'center', textDecoration: 'none', background: 'var(--blue)', boxShadow: '0 2px 0 #1d3d5d' }} href={mapsLink(to)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>}>
+      foot={<a className="btn wide" style={{ textAlign: 'center', textDecoration: 'none' }} href={mapsLink(to)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>}>
       <div className="pad">
         <div className="card-b" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ flex: 1 }}>From <b>{from.name}</b>{!from.real && <span className="note"> (where you stay)</span>}</span>
+          <span style={{ flex: 1 }}>From <b>{from.name}</b>{!from.real && <span className="note"> (hotel base)</span>}</span>
           {!from.real && <button className="linkbtn" onClick={locate}>Use my location</button>}
         </div>
         {msg && <p className="note">{msg}</p>}
         {far ? <p className="note">You are {Math.round(crowKm(from.pos, to))} km away, too far for a city estimate. Google Maps will plan the whole trip.</p> : (
           <div style={{ marginTop: 12 }}>
             {modes.filter((m, i) => i === 0 || m.walk !== modes[0].walk).map((m, i) => (
-              <div key={i} className="stop" style={{ gridTemplateColumns: '34px 1fr auto', alignItems: 'center' }}>
-                <span className="ic" style={{ background: m.walk ? 'var(--green)' : 'var(--blue)' }}>{m.walk ? <IWalk /> : <ITrain />}</span>
-                <div className="n">{m.walk ? 'Walk' : m.mode === 'shinkansen' ? 'Shinkansen / bullet train' : m.mode === 'express' ? 'Express train' : 'Train or subway'}<small>{m.km.toFixed(1)} km by street{m.walk ? '' : m.mode === 'train' ? ', including about 8 min to reach and wait at the station' : ', inter-city rail estimate'}</small></div>
-                <div style={{ fontFamily: 'var(--mono)', textAlign: 'right' }}><b>{m.min} min</b><div className="note">{m.yen ? `about ¥${m.yen}` : 'free'}</div></div>
+              <div key={i} className="stop" style={{ gridTemplateColumns: '32px 1fr auto', alignItems: 'center' }}>
+                <span className="ic" style={{ background: m.walk ? 'var(--ok)' : 'var(--accent)' }}>{m.walk ? <IWalk /> : <ITrain />}</span>
+                <div className="n">{m.walk ? 'Walk' : m.mode === 'shinkansen' ? 'Shinkansen' : m.mode === 'express' ? 'Express train' : 'Train or subway'}<small>{m.km.toFixed(1)} km by street{m.walk ? '' : m.mode === 'train' ? ', includes 8 min station access' : ', inter-city rail estimate'}</small></div>
+                <div style={{ textAlign: 'right' }}><b>{m.min} min</b><div className="note">{m.yen ? `~¥${m.yen}` : 'Free'}</div></div>
               </div>
             ))}
           </div>

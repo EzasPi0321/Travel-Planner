@@ -34,7 +34,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const total = w.expenses.reduce((s, e) => s + toYen(e.amount, e.currency, w.rates), 0);
   // costs that involve a traveller no longer in the trip are not settled; say so instead of hiding them
   const orphans = w.expenses.filter((e) => e.paidBy >= w.people.length || e.split.some((i) => i >= w.people.length));
-  const row = { opacity: 1, animation: 'none' } as const;
+  const row = undefined;
 
   const add = () => {
     if (!ok) return;
@@ -45,9 +45,15 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
 
   return (
     <div className="pad">
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-        <div className="card-b" style={{ margin: 0 }}><div className="eyebrow">Spent so far</div><b style={{ fontFamily: 'var(--mono)', fontSize: 20 }}>{fmtYen(total)}</b><div className="note">about A${fromYen(total, 'AUD', w.rates).toFixed(2)}</div></div>
-        <div className="card-b" style={{ margin: 0 }}><div className="eyebrow">Each, if even</div><b style={{ fontFamily: 'var(--mono)', fontSize: 20 }}>{fmtYen(total / Math.max(1, w.people.length))}</b><div className="note">{w.people.length} traveller{w.people.length > 1 ? 's' : ''}</div></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingBottom: 12, borderBottom: '1px solid var(--line)' }}>
+        <div>
+          <div className="note">Total spent</div>
+          <b style={{ fontSize: 24, fontWeight: 600 }}>{fmtYen(total)}</b>
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <div className="note">{w.people.length} traveller{w.people.length > 1 ? 's' : ''}</div>
+          <div className="note"><b>{fmtYen(total / Math.max(1, w.people.length))}</b> each (A${fromYen(total, 'AUD', w.rates).toFixed(2)} total)</div>
+        </div>
       </div>
 
       <h2>Add a cost</h2>
@@ -62,32 +68,32 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
           <button key={i} className="chip" aria-pressed={on} style={on ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
             onClick={() => { const next = on ? split.filter((x) => x !== i) : [...split, i].sort(); setDraft({ ...draft, split: next.length === w.people.length ? [] : next }); }}>{p}</button>); })}
       </div></div>
-      <button className="btn wide" style={{ marginTop: 8 }} disabled={!ok || !split.length} onClick={add}>Add cost</button>
+      <button className="btn wide" style={{ marginTop: 12 }} disabled={!ok || !split.length} onClick={add}>Add cost</button>
 
       <h2>Settle up</h2>
       {orphans.length > 0 && <div className="notes" style={{ marginBottom: 8 }}><p>{orphans.length} cost{orphans.length > 1 ? 's' : ''} ({orphans.map((e) => e.what).join(', ')}) involve a traveller no longer in this trip and {orphans.length > 1 ? 'are' : 'is'} left out of settling. Raise the number of travellers in Settings to include {orphans.length > 1 ? 'them' : 'it'}.</p></div>}
       {settle(bal).length ? settle(bal).map((t, i) => (
         <div key={i} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
           <div className="n">{w.people[t.from]} pays {w.people[t.to]}</div>
-          <div style={{ fontFamily: 'var(--mono)', textAlign: 'right' }}><b>{fmtYen(t.yen)}</b><div className="note">A${fromYen(t.yen, 'AUD', w.rates).toFixed(2)}</div></div>
+          <div style={{ textAlign: 'right' }}><b>{fmtYen(t.yen)}</b><div className="note">A${fromYen(t.yen, 'AUD', w.rates).toFixed(2)}</div></div>
         </div>
-      )) : <div className="empty">{w.expenses.length ? 'Everyone is even.' : 'Nothing to settle yet.'}</div>}
+      )) : <div className="empty">{w.expenses.length ? 'Everyone is even' : 'Nothing to settle yet'}</div>}
 
       <h2>Costs</h2>
       {w.expenses.length ? w.expenses.map((e) => (
         <div key={e.id} className="stop" style={{ gridTemplateColumns: '1fr auto auto' }}>
           <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === w.people.length ? 'between everyone' : e.split.map((i) => w.people[i]).join(', ')}</small></div>
-          <div style={{ fontFamily: 'var(--mono)', textAlign: 'right' }}>{e.currency === 'JPY' ? fmtYen(e.amount) : `${e.currency} ${e.amount.toFixed(2)}`}{e.currency !== 'JPY' && <div className="note">{fmtYen(toYen(e.amount, e.currency, w.rates))}</div>}</div>
+          <div style={{ textAlign: 'right' }}>{e.currency === 'JPY' ? fmtYen(e.amount) : `${e.currency} ${e.amount.toFixed(2)}`}{e.currency !== 'JPY' && <div className="note">{fmtYen(toYen(e.amount, e.currency, w.rates))}</div>}</div>
           <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => setW({ ...w, expenses: w.expenses.filter((x) => x.id !== e.id) })}>×</button>
         </div>
-      )) : <div className="empty">No costs yet.</div>}
+      )) : <div className="empty">No costs logged</div>}
 
       <h2>Names and rates</h2>
       {w.people.map((p, i) => <label key={i} className="fr" style={row}><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}
       {(['AUD', 'USD'] as Currency[]).map((c) => (
         <label key={c} className="fr" style={row}><span>1 {c} =</span><input type="number" min={1} step={0.1} value={w.rates[c]} onChange={(e) => setW({ ...w, rates: { ...w.rates, [c]: Math.max(0.01, +e.target.value || DEFAULT_RATES[c]) } })} /></label>
       ))}
-      <p className="note">Rates are yours to set (yen per unit); the defaults are rough. Splits are in whole yen and always add up.</p>
+      <p className="note">Rates are editable (yen per unit). Splits round to whole yen and always sum to zero.</p>
     </div>
   );
 }
