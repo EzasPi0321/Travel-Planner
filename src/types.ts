@@ -56,6 +56,8 @@ export interface Trip {
   wishlist: string[];
   /** place ids Auto-Plan could not fit */
   unplaced: string[];
+  /** why Auto-Plan could not fit each unplaced place */
+  unplacedWhy?: Record<string, string>;
   bookings: Booking[];
   /** where you sleep; routes start and end here */
   base: LatLng & { name: string };
