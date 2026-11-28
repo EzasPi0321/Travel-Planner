@@ -1,0 +1,8 @@
+FAIL plan-time-sums: the check went red on the seeded defect (src/plan/schedule.ts: 53s/moveMin += l.min;/moveMin += l.min + 1;/)
+seeded defect in src/plan/schedule.ts: 53s/moveMin += l.min;/moveMin += l.min + 1;/
+command: npx vitest run src/plan/properties.test.ts -t "P5"
+   × Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P5 times within a day only go forward and a day moving time is the sum of its legs 11ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/plan/properties.test.ts > Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P5 times within a day only go forward and a day moving time is the sum of its legs
+AssertionError: t0 w0: expected [ …(2) ] to deeply equal []
+      Tests  1 failed | 5 skipped (6)

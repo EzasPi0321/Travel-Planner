@@ -1,0 +1,9 @@
+FAIL email-reader: the check went red when 12-hour PM times were no longer converted
+seeded defect in src/import/parse.ts: 99s/if (ap === 'pm' \&\& h !== 12) h += 12;//
+command: npx vitest run src/import/parse.test.ts src/import/claude.test.ts
+   × dates and times > rejects impossible dates and times 5ms
+   × flight emails > reads US wording with 12-hour times and dates on other lines 1ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/import/parse.test.ts > dates and times > rejects impossible dates and times
+ FAIL  src/import/parse.test.ts > flight emails > reads US wording with 12-hour times and dates on other lines
+      Tests  2 failed | 15 passed (17)

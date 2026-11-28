@@ -1,0 +1,8 @@
+FAIL plan-hours: the check went red on the seeded defect (src/plan/autoplan.ts: 90s/if (end > closeMin(p)) continue;/\/\/ closing-time check removed/)
+seeded defect in src/plan/autoplan.ts: 90s/if (end > closeMin(p)) continue;/\/\/ closing-time check removed/
+command: npx vitest run src/plan/properties.test.ts -t "P3"
+   × Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P3 every visit fits its opening hours, its ticket time and the free part of the day 16ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/plan/properties.test.ts > Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P3 every visit fits its opening hours, its ticket time and the free part of the day
+AssertionError: t0 w0: expected [ 'too-late' ] to deeply equal []
+      Tests  1 failed | 5 skipped (6)

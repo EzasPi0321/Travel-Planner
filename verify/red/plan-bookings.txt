@@ -1,0 +1,8 @@
+FAIL plan-bookings: the check went red on the seeded defect (src/plan/autoplan.ts: 216s/planned: true, before };/planned: true, before, bookings: [] };/)
+seeded defect in src/plan/autoplan.ts: 216s/planned: true, before };/planned: true, before, bookings: [] };/
+command: npx vitest run src/plan/properties.test.ts -t "P4"
+   × Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P4 Auto-Plan never changes or moves a booking 21ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/plan/properties.test.ts > Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P4 Auto-Plan never changes or moves a booking
+AssertionError: t1 w0: expected '[]' to be '[{"id":"f","kind":"flight","title":"f…' // Object.is equality
+      Tests  1 failed | 5 skipped (6)

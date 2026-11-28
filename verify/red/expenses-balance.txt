@@ -1,0 +1,9 @@
+FAIL expenses-balance: the check went red when shares() dropped the leftover yen
+seeded defect in src/features/expenses/money.ts: shares() drops the leftover yen
+command: npx vitest run src/features/expenses/money.test.ts
+   × expenses, worked by hand > splits 1,000 yen three ways as 334 + 333 + 333 5ms
+   × expenses, worked by hand > balances always sum to zero and settling clears them 1ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/features/expenses/money.test.ts > expenses, worked by hand > splits 1,000 yen three ways as 334 + 333 + 333
+ FAIL  src/features/expenses/money.test.ts > expenses, worked by hand > balances always sum to zero and settling clears them
+      Tests  2 failed | 4 passed (6)

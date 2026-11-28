@@ -1,0 +1,8 @@
+FAIL plan-closed-days: the check went red on the seeded defect (src/plan/autoplan.ts: 82s/if (closedOn(p, date)) continue;/\/\/ closed-day check removed/)
+seeded defect in src/plan/autoplan.ts: 82s/if (closedOn(p, date)) continue;/\/\/ closed-day check removed/
+command: npx vitest run src/plan/properties.test.ts -t "P2"
+   × Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P2 no place is ever planned on a weekday it is closed 72ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/plan/properties.test.ts > Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P2 no place is ever planned on a weekday it is closed
+AssertionError: t7 w0: expected [ 'closed' ] to deeply equal []
+      Tests  1 failed | 5 skipped (6)

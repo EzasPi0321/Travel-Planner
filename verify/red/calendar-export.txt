@@ -1,0 +1,7 @@
+FAIL calendar-export: the check went red when the VTIMEZONE block was dropped
+seeded defect in src/features/calendar/ics.ts: 29s/'BEGIN:VTIMEZONE', //
+command: npx vitest run src/features/calendar/ics.test.ts
+   × calendar export > uses CRLF line ends, folds long lines and escapes commas 5ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/features/calendar/ics.test.ts > calendar export > uses CRLF line ends, folds long lines and escapes commas
+      Tests  1 failed | 1 passed (2)

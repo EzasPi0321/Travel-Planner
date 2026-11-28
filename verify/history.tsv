@@ -1,0 +1,53 @@
+ts	id	event	commit	hash	note	result
+2026-11-28T10:57:00Z	plan-no-loss	add	64ae000	adcacf8dbbb68fc6	After Auto-Plan every place that was in the wishlist, on a day or in the did-not-fit list is in exactly one of a day or the did-not-fit list	unchecked
+2026-11-28T10:57:00Z	plan-closed-days	add	64ae000	adcacf8dbbb68fc6	Auto-Plan never puts a place on a day of the week it is closed	unchecked
+2026-11-28T10:57:01Z	plan-hours	add	64ae000	adcacf8dbbb68fc6	Every planned visit starts at or after opening (or at its ticket time on its ticket day) and ends by closing, and the day ends back at the hotel within the free time left by flights	unchecked
+2026-11-28T10:57:01Z	plan-bookings	add	64ae000	adcacf8dbbb68fc6	Auto-Plan never changes, moves or removes a booking, and does not mutate the trip it is given	unchecked
+2026-11-28T10:57:01Z	plan-time-sums	add	64ae000	adcacf8dbbb68fc6	Within a planned day start times never go backwards, and the day's moving time equals the sum of its legs	unchecked
+2026-11-28T10:57:02Z	plan-finishes	add	64ae000	adcacf8dbbb68fc6	Auto-Plan returns for 40 places over 14 days in under 3 seconds, under the assumption that travel times are finite	unchecked
+2026-11-28T10:57:02Z	expenses-balance	add	64ae000	0f61d013782d697e	Shared-cost balances always sum to zero yen and settling them leaves everyone at zero	unchecked
+2026-11-28T10:57:03Z	plan-no-loss	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.3 s	holds
+2026-11-28T10:57:08Z	plan-closed-days	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.2 s	holds
+2026-11-28T10:57:13Z	plan-hours	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.3 s	holds
+2026-11-28T10:57:19Z	plan-bookings	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.3 s	holds
+2026-11-28T10:57:24Z	plan-time-sums	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.4 s	holds
+2026-11-28T10:57:29Z	plan-finishes	run	64ae000	adcacf8dbbb68fc6	exit 0, 3.7 s	holds
+2026-11-28T10:57:33Z	expenses-balance	run	64ae000	0f61d013782d697e	exit 0, 3.7 s	holds
+2026-11-28T10:57:52Z	plan-no-loss	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.3 s	holds
+2026-11-28T10:57:57Z	plan-closed-days	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.2 s	holds
+2026-11-28T10:58:02Z	plan-hours	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.2 s	holds
+2026-11-28T10:58:07Z	plan-bookings	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.2 s	holds
+2026-11-28T10:58:12Z	plan-time-sums	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.4 s	holds
+2026-11-28T10:58:18Z	plan-finishes	run	64ae000	adcacf8dbbb68fc6	exit 0, 3.8 s	holds
+2026-11-28T10:58:22Z	expenses-balance	run	64ae000	0f61d013782d697e	exit 0, 3.7 s	holds
+2026-11-28T10:59:03Z	trip-edits	add	64ae000	9756fc30adbdd4be	Moving, adding, removing places and changing dates keep every place in exactly one spot and never move a place to a date outside the trip	unchecked
+2026-11-28T10:59:03Z	email-reader	add	64ae000	101c7c3362e29f6d	The email readers return dates and 24-hour times exactly as the email states them, mark guessed fields unsure, and add nothing from an email with no booking	unchecked
+2026-11-28T10:59:03Z	calendar-export	add	64ae000	282e079471534034	The calendar file has one event per planned stop in Tokyo time, defines that time zone, and keeps every line within 75 characters	unchecked
+2026-11-28T10:59:04Z	plan-no-loss	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.3 s	holds
+2026-11-28T10:59:09Z	plan-closed-days	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.2 s	holds
+2026-11-28T10:59:14Z	plan-hours	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.2 s	holds
+2026-11-28T10:59:19Z	plan-bookings	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.2 s	holds
+2026-11-28T10:59:25Z	plan-time-sums	run	64ae000	adcacf8dbbb68fc6	exit 0, 5.3 s	holds
+2026-11-28T10:59:30Z	plan-finishes	run	64ae000	adcacf8dbbb68fc6	exit 0, 3.8 s	holds
+2026-11-28T10:59:34Z	expenses-balance	run	64ae000	0f61d013782d697e	exit 0, 3.8 s	holds
+2026-11-28T10:59:38Z	trip-edits	run	64ae000	9756fc30adbdd4be	exit 0, 3.8 s	holds
+2026-11-28T10:59:41Z	email-reader	run	64ae000	101c7c3362e29f6d	exit 0, 3.9 s	holds
+2026-11-28T10:59:45Z	calendar-export	run	64ae000	282e079471534034	exit 0, 3.8 s	holds
+2026-11-28T10:59:56Z	waived-src-app-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-ui-addplacesheet-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-ui-directionssheet-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-ui-importsheet-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-ui-mapview-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-ui-settingssheet-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-ui-sheet-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-ui-icons-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-ui-motion-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-features-expenses-expensespane-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-features-food-foodsheet-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-features-index-ts	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:56Z	waived-src-main-tsx	waive	64ae000		Screens, layout and wiring: they render state and call the covered functions in src/plan, src/import and src/features; their behaviour is checked by the screen runs (100x shots), not by a stated property	waived
+2026-11-28T10:59:57Z	waived-src-types-ts	waive	64ae000		Types, a model name and static data: no logic to state	waived
+2026-11-28T10:59:57Z	waived-src-import-model-ts	waive	64ae000		Types, a model name and static data: no logic to state	waived
+2026-11-28T10:59:57Z	waived-src-data-places-ts	waive	64ae000		Types, a model name and static data: no logic to state	waived
+2026-11-28T10:59:57Z	waived-src-data-seed-ts	waive	64ae000		Types, a model name and static data: no logic to state	waived
+2026-11-28T10:59:58Z	waived-public-sw-js	waive	64ae000		Offline cache glue; its one promise (the app reloads and plans offline) is checked end to end by .100x/offline-check.mjs	waived
