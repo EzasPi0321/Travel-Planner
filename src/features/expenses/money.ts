@@ -18,11 +18,10 @@ export function shares(yen: number, n: number): number[] {
 export function balances(w: Wallet): number[] {
   const b = w.people.map(() => 0);
   for (const e of w.expenses) {
-    const who = e.split.filter((i) => i >= 0 && i < w.people.length);
-    if (!who.length || e.paidBy < 0 || e.paidBy >= w.people.length) continue;
+    if (e.paidBy < 0 || e.paidBy >= w.people.length || !e.split.length || e.split.some((i) => i < 0 || i >= w.people.length)) continue;
     const yen = toYen(e.amount, e.currency, w.rates);
     b[e.paidBy] += yen;
-    shares(yen, who.length).forEach((s, k) => { b[who[k]] -= s; });
+    shares(yen, e.split.length).forEach((s, k) => { b[e.split[k]] -= s; });
   }
   return b;
 }

@@ -28,4 +28,7 @@ describe('expenses, worked by hand', () => {
   it('ignores an expense nobody shares instead of losing money', () => {
     expect(balances(w([e(500, 'JPY', 0, [])]))).toEqual([0, 0, 0]);
   });
+  it('ignores an expense involving a removed traveller instead of shifting their share', () => {
+    expect(balances(w([e(1000, 'JPY', 0, [0, 2])], ['Alex', 'Sam']))).toEqual([0, 0]);
+  });
 });

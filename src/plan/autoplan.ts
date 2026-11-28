@@ -79,9 +79,10 @@ export function buildDay(date: ISODate, cands: Place[], base: LatLng, w: Window,
       if (closedOn(p, date)) continue;
       const ft = fixedTime(p);
       if (p.fixed && ft === null) continue;
+      if (ft !== null && ft < openMin(p)) continue;
       const arrive = t + leg(at, p, weight).min;
       if (ft !== null && arrive > ft) continue;
-      const start = Math.max(arrive, openMin(p), ft ?? 0);
+      const start = ft !== null ? ft : Math.max(arrive, openMin(p));
       const end = start + p.dur;
       if (end > closeMin(p)) continue;
       if (end + leg(p, base, weight).min > w.end) continue;
@@ -158,7 +159,17 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
 }
 
 function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>, base: LatLng, weight: 0 | 1 | 2): string {
-  if (p.fixed) return 'Cannot reach the ticket time from the rest of that day.';
+  if (p.fixed) {
+    const d = p.fixed.date;
+    const ft = toMin(p.fixed.time);
+    if (!usable.includes(d)) return 'Your ticket date has no free time.';
+    if (closedOn(p, d)) return 'Closed on the day of your ticket.';
+    if (ft < openMin(p)) return 'Your ticket time is before it opens.';
+    if (ft + p.dur > closeMin(p)) return 'Closes before your ticket visit finishes.';
+    if (windows[d].start + leg(base, p, weight).min > ft) return 'Too early for that day after your flight.';
+    if (ft + p.dur + leg(p, base, weight).min > windows[d].end) return 'Your ticket finishes too late for that day.';
+    return 'Cannot reach the ticket time from the rest of that day.';
+  }
   const roundTrip = leg(base, p, weight).min + p.dur + leg(p, base, weight).min;
   if (usable.every((d) => roundTrip > windows[d].end - windows[d].start)) return 'Too far from where you stay to fit in one day.';
   if (usable.every((d) => closedOn(p, d))) return 'Closed on every free day of the trip.';

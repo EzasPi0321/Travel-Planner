@@ -12,11 +12,18 @@ export function whereIs(t: Trip, id: string): string | null {
   return null;
 }
 
+const stripBucket = (b: NonNullable<Trip['before']>, id: string): NonNullable<Trip['before']> => ({
+  wishlist: b.wishlist.filter((x) => x !== id),
+  unplaced: b.unplaced.filter((x) => x !== id),
+  days: Object.fromEntries(Object.entries(b.days).map(([d, ids]) => [d, ids.filter((x) => x !== id)])),
+});
+
 const strip = (t: Trip, id: string): Trip => ({
   ...t,
   wishlist: t.wishlist.filter((x) => x !== id),
   unplaced: t.unplaced.filter((x) => x !== id),
   days: Object.fromEntries(Object.entries(t.days).map(([d, ids]) => [d, ids.filter((x) => x !== id)])),
+  before: t.before ? stripBucket(t.before, id) : undefined,
 });
 
 export function addPlace(t: Trip, p: Place): Trip {
@@ -51,7 +58,14 @@ export function setDates(t: Trip, start: ISODate, end: ISODate): Trip {
   const keep = new Set(tripDays(start, end));
   const moved: string[] = []; const days: Record<ISODate, string[]> = {};
   for (const [d, ids] of Object.entries(t.days)) { if (keep.has(d)) days[d] = ids; else moved.push(...ids); }
-  return { ...t, start, end, days, wishlist: [...t.wishlist, ...moved.filter((id) => !t.wishlist.includes(id))] };
+  return {
+    ...t,
+    start,
+    end,
+    days,
+    wishlist: [...t.wishlist, ...moved.filter((id) => !t.wishlist.includes(id))],
+    planned: moved.length ? false : t.planned,
+  };
 }
 
 /** Add bookings, skip ones already here (same kind and reference), stretch the dates to fit. */

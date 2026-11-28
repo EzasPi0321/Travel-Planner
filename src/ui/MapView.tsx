@@ -45,7 +45,7 @@ export function MapView({ pins, lines, onPick, onPin, fitKey }: Props) {
         <Polyline key={l.id} positions={l.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: l.color, weight: l.dashed ? 3 : 4, opacity: 0.85, dashArray: l.dashed ? '2 8' : undefined, lineCap: 'round' }} />
       ))}
       {pins.map((p) => (
-        <Marker key={p.id} position={[p.pos.lat, p.pos.lng]} icon={icons.get(p.id)!} eventHandlers={{ click: () => onPin?.(p.id) }}>
+        <Marker key={p.id} position={[p.pos.lat, p.pos.lng]} icon={icons.get(p.id)!} interactive={!onPick} eventHandlers={onPick ? undefined : { click: () => onPin?.(p.id) }}>
           <Tooltip direction="right" offset={[12, 0]} opacity={0.95}>{p.label}</Tooltip>
         </Marker>
       ))}

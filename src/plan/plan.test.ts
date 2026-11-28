@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Booking, Place, Trip } from '../types';
 import { autoPlan, checkPlan, poolOf, applyPlan } from './autoplan';
 import { simulateDay, dayWindow } from './schedule';
-import { addBookings, addPlace, movePlace, passAdvice, setDates, summarize, removePlace } from './trip';
+import { addBookings, addPlace, movePlace, passAdvice, setDates, summarize, removePlace, updatePlace } from './trip';
 import { leg, mapsLink } from './geo';
 import { seedTrip } from '../data/seed';
 import { CATALOGUE } from '../data/places';
@@ -143,11 +143,15 @@ describe('trip edits', () => {
     expect(x.wishlist).toContain('tower');
     expect(poolOf(x)).toHaveLength(poolOf(t).length);
   });
-  it('adding a place twice does not duplicate it; removing takes it out everywhere', () => {
+  it('adding a place twice does not duplicate it; removing takes it out everywhere including undo state', () => {
     const p = CATALOGUE.find((c) => c.id === 'ghibli')!;
     const x = addPlace(addPlace(t, p), p);
     expect(x.wishlist.filter((id) => id === 'ghibli')).toHaveLength(1);
-    expect(poolOf(removePlace(x, 'ghibli'))).not.toContain('ghibli');
+    const planned = applyPlan(x, autoPlan(x), 1);
+    const removed = removePlace(planned, 'ghibli');
+    expect(poolOf(removed)).not.toContain('ghibli');
+    expect(removed.before?.wishlist).not.toContain('ghibli');
+    expect(Object.values(removed.before?.days ?? {}).flat()).not.toContain('ghibli');
   });
   it('bookings stretch the dates and skip duplicates', () => {
     const b: Booking = { id: 'h', kind: 'hotel', title: 'H', ref: 'R1', events: [{ type: 'checkin', date: '2026-12-06', time: '15:00', where: 'H' }, { type: 'checkout', date: '2026-12-10', time: '11:00', where: 'H' }] };
@@ -173,5 +177,89 @@ describe('pass advice', () => {
 describe('directions link', () => {
   it('starts from the phone (no origin) and goes to the place by transit', () => {
     expect(mapsLink({ lat: 35.7148, lng: 139.7967 })).toBe('https://www.google.com/maps/dir/?api=1&destination=35.7148%2C139.7967&travelmode=transit');
+  });
+});
+
+describe('must-not-break properties ledger', () => {
+  it('rejects a timed ticket before opening hours in both autoPlan and checkPlan', () => {
+    const p = place('early', 0.005, { open: '10:00', close: '18:00', fixed: { date: '2026-12-07', time: '09:30' } });
+    const t = blank({ places: [p], wishlist: ['early'] });
+    const r = autoPlan(t);
+    expect(r.days['2026-12-07']).toEqual([]);
+    expect(r.unplaced).toEqual([{ id: 'early', why: 'Your ticket time is before it opens.' }]);
+    expect(checkPlan(t, r)).toEqual([]);
+    expect(checkPlan(t, { days: { '2026-12-07': ['early'] }, unplaced: [] }).map((v) => v.rule)).toContain('before-open');
+  });
+
+  it('gives an accurate reason when a timed ticket falls on a closed day', () => {
+    const p = place('mon-closed', 0.005, { closedDays: [1], fixed: { date: '2026-12-07', time: '11:00' } });
+    const t = blank({ places: [p], wishlist: ['mon-closed'] });
+    const r = autoPlan(t);
+    expect(r.unplaced).toEqual([{ id: 'mon-closed', why: 'Closed on the day of your ticket.' }]);
+    expect(checkPlan(t, r)).toEqual([]);
+  });
+
+  it('first stop of the day does not wait outside at 09:00 for an opening/ticket time', () => {
+    const t = seedTrip();
+    const s = simulateDay('2026-12-07', [t.places.find((p) => p.id === 'teamlab')!], t.base, { start: 9 * 60, end: 21 * 60 }, 1);
+    expect(s.rows[0].start).toBe(10 * 60 + 30);
+    expect(s.rows[0].wait).toBe(0);
+    expect(s.rows[0].arrive).toBe(10 * 60 + 30);
+  });
+
+  it('updatePlace preserves position and updates details without losing places', () => {
+    const t = movePlace(seedTrip(), 'tower', '2026-12-08');
+    const updated = updatePlace(t, { ...t.places.find((p) => p.id === 'tower')!, dur: 90 });
+    expect(updated.days['2026-12-08']).toContain('tower');
+    expect(updated.places.find((p) => p.id === 'tower')?.dur).toBe(90);
+    expect(poolOf(updated)).toHaveLength(poolOf(t).length);
+  });
+
+  it('preserves bookings and partitions places across random transition sequences', () => {
+    let seed = 98765;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    let t = seedTrip();
+    const booking: Booking = { id: 'b1', kind: 'hotel', title: 'Hotel', ref: 'H1', events: [{ type: 'checkin', date: '2026-12-07', time: '15:00', where: 'Hotel' }] };
+    t = addBookings(t, [booking]).trip;
+    for (let step = 0; step < 80; step++) {
+      const ds = tripDays(t.start, t.end);
+      const op = Math.floor(rnd() * 5);
+      if (op === 0 && t.places.length > 0) {
+        const p = t.places[Math.floor(rnd() * t.places.length)];
+        const target = rnd() < 0.3 ? 'wish' : ds[Math.floor(rnd() * ds.length)];
+        t = movePlace(t, p.id, target);
+      } else if (op === 1) {
+        const cand = CATALOGUE[Math.floor(rnd() * CATALOGUE.length)];
+        t = addPlace(t, { ...cand });
+      } else if (op === 2 && t.places.length > 3) {
+        const p = t.places[Math.floor(rnd() * t.places.length)];
+        t = removePlace(t, p.id);
+      } else if (op === 3) {
+        const end = `2026-12-${String(7 + Math.floor(rnd() * 6)).padStart(2, '0')}`;
+        t = setDates(t, '2026-12-07', end);
+      } else {
+        const w = Math.floor(rnd() * 3) as 0 | 1 | 2;
+        const beforeBookings = t.bookings;
+        const r = autoPlan(t, w);
+        expect(checkPlan(t, r, w)).toEqual([]);
+        t = applyPlan(t, r, w);
+        expect(t.bookings).toEqual(beforeBookings);
+        expect(t.wishlist).toEqual([]);
+      }
+      expect(poolOf(t).length).toBe(t.places.length);
+    }
+  });
+
+  it('liveness: finishes in under 500ms for 60 places and 14 days', () => {
+    const places: Place[] = Array.from({ length: 60 }, (_, i) => {
+      const c = CATALOGUE[i % CATALOGUE.length];
+      return { ...c, id: `p-${i}`, name: `${c.name} ${i}`, lat: c.lat + (i % 5) * 0.002, lng: c.lng + Math.floor(i / 5) * 0.002 };
+    });
+    const t = blank({ start: '2026-12-01', end: '2026-12-14', places, wishlist: places.map((p) => p.id) });
+    const t0 = performance.now();
+    const r = autoPlan(t, 1);
+    const dt = performance.now() - t0;
+    expect(dt).toBeLessThan(500);
+    expect(checkPlan(t, r, 1)).toEqual([]);
   });
 });

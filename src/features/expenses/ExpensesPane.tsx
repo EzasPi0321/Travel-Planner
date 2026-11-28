@@ -25,20 +25,22 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { /* storage blocked */ } }, [w]);
   const [draft, setDraft] = useState({ what: '', amount: '', currency: 'JPY' as Currency, paidBy: 0, split: [] as number[] });
   const everyone = w.people.map((_, i) => i);
-  const split = draft.split.length ? draft.split : everyone;
+  const paidBy = draft.paidBy < w.people.length ? draft.paidBy : 0;
+  const rawSplit = draft.split.filter((i) => i < w.people.length);
+  const split = rawSplit.length ? rawSplit : everyone;
   const amount = parseFloat(draft.amount);
   const ok = draft.what.trim() && Number.isFinite(amount) && amount > 0 && amount < 10_000_000;
   const bal = balances(w);
   const total = w.expenses.reduce((s, e) => s + toYen(e.amount, e.currency, w.rates), 0);
   // costs that involve a traveller no longer in the trip are not settled; say so instead of hiding them
-  const orphans = w.expenses.filter((e) => e.paidBy >= w.people.length || !e.split.some((i) => i < w.people.length));
+  const orphans = w.expenses.filter((e) => e.paidBy >= w.people.length || e.split.some((i) => i >= w.people.length));
   const row = { opacity: 1, animation: 'none' } as const;
 
   const add = () => {
     if (!ok) return;
-    const ex: Expense = { id: `x-${Date.now().toString(36)}`, what: draft.what.trim(), amount, currency: draft.currency, paidBy: draft.paidBy, split, date: today };
+    const ex: Expense = { id: `x-${Date.now().toString(36)}`, what: draft.what.trim(), amount, currency: draft.currency, paidBy, split, date: today };
     setW({ ...w, expenses: [ex, ...w.expenses] });
-    setDraft({ ...draft, what: '', amount: '' });
+    setDraft({ ...draft, what: '', amount: '', paidBy });
   };
 
   return (
@@ -54,7 +56,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
         <input inputMode="decimal" aria-label="Amount" value={draft.amount} placeholder="4800" onChange={(e) => setDraft({ ...draft, amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && add()} />
         <select aria-label="Currency" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value as Currency })}><option>JPY</option><option>AUD</option><option>USD</option></select>
       </div></div>
-      <label className="fr" style={row}><span>Paid by</span><select value={draft.paidBy} onChange={(e) => setDraft({ ...draft, paidBy: +e.target.value })}>{w.people.map((p, i) => <option key={i} value={i}>{p}</option>)}</select></label>
+      <label className="fr" style={row}><span>Paid by</span><select value={paidBy} onChange={(e) => setDraft({ ...draft, paidBy: +e.target.value })}>{w.people.map((p, i) => <option key={i} value={i}>{p}</option>)}</select></label>
       <div className="fr" style={row}><span>Split with</span><div className="samples" style={{ margin: 0 }}>
         {w.people.map((p, i) => { const on = split.includes(i); return (
           <button key={i} className="chip" aria-pressed={on} style={on ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}

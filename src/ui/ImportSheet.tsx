@@ -41,7 +41,7 @@ export function ImportSheet({ onClose, onAdd, aiReader, aiName }: Props) {
   function onFile(f: File | undefined) {
     if (!f) return;
     if (f.size > 500_000) { setErr('That file is over 500 KB. Paste the email text instead.'); return; }
-    f.text().then((t) => { setText(t); read(t); });
+    f.text().then((t) => { setText(t); read(t); }).catch(() => setErr('Could not read that file.'));
   }
 
   const marks = useMemo(() => collectMarks(items), [items]);
@@ -91,7 +91,7 @@ export function ImportSheet({ onClose, onAdd, aiReader, aiName }: Props) {
             <>
               <button className="btn" disabled={!items.length || bad} onClick={() => onAdd(items.map(toBooking))}>{items.length > 1 ? `Add ${items.length} bookings` : 'Add to trip'}</button>
               <button className="ghost" onClick={() => { setRes(null); setItems([]); }}>Paste another</button>
-              {bad && <span className="note">Fix the dates marked in amber first.</span>}
+              {bad && <span className="note">Check the highlighted dates: arrival must be after departure, and check-out after check-in.</span>}
             </>
           )}
         </div>
@@ -145,11 +145,11 @@ function BookingForm({ b, index, onChange, onRemove }: { b: Parsed; index: numbe
   const txt = (label: string, f: Field<string> | null, set: (v: string) => void) => (
     <label className="fr" style={delay()}><span>{label}</span><input className={f && !f.sure ? 'unsure' : ''} value={f?.value ?? ''} onChange={(e) => set(e.target.value)} /></label>
   );
-  const when = (label: string, f: Field<When>, set: (w: When) => void) => (
+  const when = (label: string, f: Field<When>, set: (w: When) => void, orderBad = false) => (
     <div className="fr" style={delay()}><span>{label}</span>
       <div className="two">
-        <input type="date" aria-label={`${label} date`} className={!f.sure || !isISO(f.value.date) ? 'unsure' : ''} value={f.value.date} onChange={(e) => set({ ...f.value, date: e.target.value })} />
-        <input type="time" aria-label={`${label} time`} value={f.value.time} onChange={(e) => set({ ...f.value, time: e.target.value })} />
+        <input type="date" aria-label={`${label} date`} className={!f.sure || !isISO(f.value.date) || orderBad ? 'unsure' : ''} value={f.value.date} onChange={(e) => set({ ...f.value, date: e.target.value })} />
+        <input type="time" aria-label={`${label} time`} className={!/^([01]\d|2[0-3]):[0-5]\d$/.test(f.value.time) || orderBad ? 'unsure' : ''} value={f.value.time} onChange={(e) => set({ ...f.value, time: e.target.value })} />
       </div>
     </div>
   );
@@ -160,28 +160,32 @@ function BookingForm({ b, index, onChange, onRemove }: { b: Parsed; index: numbe
       <div className="card-b">
         <h4><span className="ic" style={{ background: 'var(--blue)', width: 26, height: 26 }}><IPlane /></span>Flight{b.legs.length > 1 ? 's' : ''}<button className="linkbtn" style={{ marginLeft: 'auto', fontSize: 13 }} onClick={onRemove}>Skip</button></h4>
         {txt('Booking ref', b.ref, setRef)}
-        {b.legs.map((l, i) => (
-          <div key={i} style={{ borderTop: i ? '1px dotted var(--line)' : 0, marginTop: i ? 6 : 0, paddingTop: i ? 6 : 0 }}>
-            {txt('Flight', l.flightNo, (v) => setLeg(i, { flightNo: { ...l.flightNo, value: v, sure: true } }))}
-            <div className="fr" style={delay()}><span>Route</span><div className="two">
-              <input aria-label="From airport" className={!l.from.sure ? 'unsure' : ''} value={l.from.value} onChange={(e) => setLeg(i, { from: { value: e.target.value.toUpperCase(), sure: true } })} />
-              <input aria-label="To airport" className={!l.to.sure ? 'unsure' : ''} value={l.to.value} onChange={(e) => setLeg(i, { to: { value: e.target.value.toUpperCase(), sure: true } })} />
-            </div></div>
-            {when('Departs', l.depart, (w) => setLeg(i, { depart: { ...l.depart, value: w, sure: true } }))}
-            {when('Arrives', l.arrive, (w) => setLeg(i, { arrive: { ...l.arrive, value: w, sure: true } }))}
-          </div>
-        ))}
+        {b.legs.map((l, i) => {
+          const orderBad = validWhen(l.depart.value) && validWhen(l.arrive.value) && `${l.arrive.value.date}${l.arrive.value.time}` < `${l.depart.value.date}${l.depart.value.time}`;
+          return (
+            <div key={i} style={{ borderTop: i ? '1px dotted var(--line)' : 0, marginTop: i ? 6 : 0, paddingTop: i ? 6 : 0 }}>
+              {txt('Flight', l.flightNo, (v) => setLeg(i, { flightNo: { ...l.flightNo, value: v, sure: true } }))}
+              <div className="fr" style={delay()}><span>Route</span><div className="two">
+                <input aria-label="From airport" className={!l.from.sure ? 'unsure' : ''} value={l.from.value} onChange={(e) => setLeg(i, { from: { value: e.target.value.toUpperCase(), sure: true } })} />
+                <input aria-label="To airport" className={!l.to.sure ? 'unsure' : ''} value={l.to.value} onChange={(e) => setLeg(i, { to: { value: e.target.value.toUpperCase(), sure: true } })} />
+              </div></div>
+              {when('Departs', l.depart, (w) => setLeg(i, { depart: { ...l.depart, value: w, sure: true } }))}
+              {when('Arrives', l.arrive, (w) => setLeg(i, { arrive: { ...l.arrive, value: w, sure: true } }), orderBad)}
+            </div>
+          );
+        })}
         {b.price && <div className="note" style={{ marginTop: 6 }}>Price {b.price.value}</div>}
       </div>
     );
   }
+  const hotelOrderBad = validWhen(b.checkIn.value) && validWhen(b.checkOut.value) && b.checkOut.value.date <= b.checkIn.value.date;
   return (
     <div className="card-b">
       <h4><span className="ic" style={{ background: 'var(--green)', width: 26, height: 26 }}><IBed /></span>Hotel stay<button className="linkbtn" style={{ marginLeft: 'auto', fontSize: 13 }} onClick={onRemove}>Skip</button></h4>
       {txt('Name', b.name, (v) => onChange({ ...b, name: { value: v, sure: true } }))}
       {txt('Confirmation', b.ref, setRef)}
       {when('Check-in', b.checkIn, (w) => onChange({ ...b, checkIn: { ...b.checkIn, value: w, sure: true } }))}
-      {when('Check-out', b.checkOut, (w) => onChange({ ...b, checkOut: { ...b.checkOut, value: w, sure: true } }))}
+      {when('Check-out', b.checkOut, (w) => onChange({ ...b, checkOut: { ...b.checkOut, value: w, sure: true } }), hotelOrderBad)}
       {b.price && <div className="note" style={{ marginTop: 6 }}>Price {b.price.value}</div>}
     </div>
   );

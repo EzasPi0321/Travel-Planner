@@ -28,7 +28,7 @@ export const openMin = (p: Place) => (p.open ? toMin(p.open) : 0);
 export const closeMin = (p: Place) => (p.close ? toMin(p.close) : 24 * 60);
 export const closedOn = (p: Place, date: ISODate) => !!p.closedDays?.includes(weekday(date));
 
-export type Problem = 'closed' | 'too-late' | 'wrong-day' | 'over-time';
+export type Problem = 'closed' | 'too-late' | 'before-open' | 'wrong-day' | 'over-time';
 export interface Row { place: Place; leg: Leg; arrive: number; start: number; end: number; wait: number; problems: Problem[] }
 export interface DaySim { date: ISODate; rows: Row[]; back: Leg | null; backAt: number; moveMin: number; yen: number; window: Window; ok: boolean }
 
@@ -38,14 +38,17 @@ export function simulateDay(date: ISODate, places: Place[], base: LatLng, w: Win
   const rows: Row[] = [];
   for (const p of places) {
     const l = leg(at, p, weight, allTrain);
-    const arrive = t + l.min;
-    let start = Math.max(arrive, openMin(p));
-    if (p.fixed && p.fixed.date === date) start = Math.max(arrive, toMin(p.fixed.time));
-    const end = start + p.dur;
+    let arrive = t + l.min;
+    const isFixedToday = !!(p.fixed && p.fixed.date === date);
+    let start = isFixedToday ? Math.max(arrive, toMin(p.fixed!.time)) : Math.max(arrive, openMin(p));
     const problems: Problem[] = [];
     if (closedOn(p, date)) problems.push('closed');
-    if (end > closeMin(p)) problems.push('too-late');
     if (p.fixed && (p.fixed.date !== date || arrive > toMin(p.fixed.time))) problems.push('wrong-day');
+    if (isFixedToday && start < openMin(p)) problems.push('before-open');
+    // For the very first stop of the day, leave base later instead of waiting outside before opening/ticket time.
+    if (rows.length === 0 && start > arrive) arrive = start;
+    const end = start + p.dur;
+    if (end > closeMin(p)) problems.push('too-late');
     rows.push({ place: p, leg: l, arrive, start, end, wait: start - arrive, problems });
     moveMin += l.min; yen += l.yen; t = end; at = p;
   }
