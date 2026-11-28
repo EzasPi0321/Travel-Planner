@@ -30,16 +30,6 @@ export function DatePoll({ start, end, meId, members, places = [], poll, onVote,
   }, [start, offsetDays, windowSize]);
   const visibleSet = useMemo(() => new Set(windowDates), [windowDates]);
 
-  const counts = useMemo(() => {
-    const map = new Map<ISODate, number>();
-    for (const dates of Object.values(poll)) {
-      for (const d of new Set(dates)) {
-        if (visibleSet.has(d)) map.set(d, (map.get(d) ?? 0) + 1);
-      }
-    }
-    return map;
-  }, [poll, visibleSet]);
-
   const offscreenNotes = useMemo(() => {
     const out: string[] = [];
     for (const m of members) {
@@ -84,13 +74,15 @@ export function DatePoll({ start, end, meId, members, places = [], poll, onVote,
         {windowDates.map((d) => {
           const on = mine.has(d);
           const inTrip = d >= start && d <= end;
-          const c = counts.get(d) ?? 0;
+          const freeNames = members.filter((m) => (poll[m.id] ?? []).includes(d)).map((m) => m.name);
+          const c = freeNames.length;
           return (
             <button
               key={d}
               type="button"
               className={`chip ${on ? 'on' : ''}`}
               aria-pressed={on}
+              title={c > 0 ? `Free: ${freeNames.join(', ')}` : undefined}
               style={on
                 ? { background: 'var(--accent)', color: 'var(--paper)', borderColor: 'var(--accent)' }
                 : inTrip ? { borderColor: 'var(--accent)' } : undefined}

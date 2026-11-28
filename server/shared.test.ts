@@ -178,4 +178,19 @@ describe('the server under friends who overlap, lie or send junk (review round 1
       expect(got429).toBe(true);
     });
   });
+
+  it('S11 spoofed fly-client-ip cannot bypass rate limits outside Fly', async () => {
+    await withServer(async (url) => {
+      let got429 = false;
+      for (let i = 0; i < 35; i++) {
+        const r = await fetch(`${url}/api/shared`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'fly-client-ip': `10.9.0.${i}` },
+          body: '{}',
+        });
+        if (r.status === 429) { got429 = true; break; }
+      }
+      expect(got429).toBe(true);
+    });
+  });
 });

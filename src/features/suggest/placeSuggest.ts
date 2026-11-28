@@ -82,6 +82,8 @@ Return ONLY a JSON array of objects with fields: name, city, area, lat (number i
     if (knownNames.has(normName)) continue;
     if (!inJapan(checked.data.lat, checked.data.lng)) continue;
     if (checked.data.open && checked.data.close && checked.data.open >= checked.data.close) continue;
+    const tooClose = [...CATALOGUE, ...trip.places, ...out].some((p) => crowKm(p, checked.data) < 0.15);
+    if (tooClose) continue;
     knownNames.add(normName);
     out.push(checked.data);
     if (out.length >= 4) break;

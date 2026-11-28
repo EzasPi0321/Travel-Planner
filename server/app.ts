@@ -33,9 +33,10 @@ function json(res: ServerResponse, status: number, body: unknown) {
 }
 
 const MAX_TRIPS = 500;
+const STALE_TRIP_MS = 30 * 24 * 3600_000;
 const buckets = new Map<string, { count: number; resetAt: number }>();
 function rateOk(req: IncomingMessage, key: string, max: number, windowMs: number): boolean {
-  const flyIp = req.headers['fly-client-ip'];
+  const flyIp = process.env.FLY_APP_NAME ? req.headers['fly-client-ip'] : undefined;
   const rawIp = typeof flyIp === 'string' && flyIp.trim()
     ? flyIp.trim()
     : (process.env.TRUST_PROXY === '1' && typeof req.headers['x-forwarded-for'] === 'string'
@@ -51,6 +52,13 @@ function rateOk(req: IncomingMessage, key: string, max: number, windowMs: number
   if (cur.count >= max) return false;
   cur.count++;
   return true;
+}
+
+function hasRoom(store: TripStore): boolean {
+  const all = store.all();
+  if (all.length < MAX_TRIPS) return true;
+  const cutoff = Date.now() - STALE_TRIP_MS;
+  return all.some((r) => Date.parse(r.updatedAt) < cutoff);
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -110,7 +118,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
       // ---- shared trips: a change log applied in arrival order ----
       if (req.method === 'POST' && path === '/api/shared') {
         if (!rateOk(req, 'create', 30, 3600_000)) return json(res, 429, { error: 'Too many trips created from this address. Try again later.' });
-        if (store.all().length >= MAX_TRIPS) return json(res, 503, { error: 'Trip limit reached on this server' });
+        if (!hasRoom(store)) return json(res, 503, { error: 'Trip limit reached on this server' });
         const body = JSON.parse(await readBody(req) || '{}') as { trip?: Trip; member?: Member };
         if (!body.trip || body.trip.version !== 1) return json(res, 400, { error: 'Missing valid trip' });
         if (!validMember(body.member)) return json(res, 400, { error: 'Pick a name (up to 40 characters) and a colour' });

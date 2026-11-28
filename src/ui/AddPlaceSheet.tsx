@@ -196,7 +196,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               {aiSugErr && <p className="note" style={{ color: 'var(--err)', margin: '4px 0' }}>{aiSugErr}</p>}
               {(aiSugs ?? curatedSugs).map((p) => (
                 <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
-                  <div className="n">{p.name}<small>{p.city ? `${p.city}, ` : ''}{p.area}{p.open ? ` · ${p.open}–${p.close}` : ''}</small></div>
+                  <div className="n">{p.name}<small>{aiSugs ? 'Claude pick · check hours · ' : ''}{p.city ? `${p.city}, ` : ''}{p.area}{p.open ? ` · ${p.open}–${p.close}` : ''}</small></div>
                   {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => onAdd({ ...p })}>Add</button>}
                 </div>
               ))}

@@ -166,9 +166,17 @@ export function App() {
     const before = seenVersion.current;
     seenVersion.current = v;
     if (before === null || v <= before) return;
-    const adds = group.state.recent.slice(-(v - before)).filter((e) => e.author !== group.me.id && e.author !== 'email' && e.change.kind === 'addPlace');
+    const recentSlice = group.state.recent.slice(-(v - before)).filter((e) => e.author !== group.me.id && e.author !== 'email');
+    const adds = recentSlice.filter((e) => e.change.kind === 'addPlace');
     const last = adds[adds.length - 1];
-    if (!last || last.change.kind !== 'addPlace') return;
+    if (!last || last.change.kind !== 'addPlace') {
+      const dateChange = [...recentSlice].reverse().find((e) => e.change.kind === 'setDates');
+      if (dateChange && dateChange.change.kind === 'setDates') {
+        const who = group.state.members.find((m) => m.id === dateChange.author)?.name ?? 'A friend';
+        flash(`${who} moved the trip to ${fmtDay(dateChange.change.start)} – ${fmtDay(dateChange.change.end)}`);
+      }
+      return;
+    }
     const who = group.state.members.find((m) => m.id === last.author)?.name ?? 'A friend';
     const id = last.change.place.id;
     flash(adds.length === 1 ? `${who} added ${last.change.place.name}` : `${who} added ${adds.length} places`);
@@ -795,9 +803,13 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd, onCopyIt
             : `IC card ~¥${summary.pass.payg.toLocaleString()}`}
           {' · '}
           <button className="linkbtn" onClick={onUndo}>Undo Auto-Plan</button>
-          {downloadIcs && <> · <button className="linkbtn" onClick={() => downloadIcs?.(trip)}>Calendar (.ics)</button></>}
-          {onCopyItinerary && <> · <button className="linkbtn" onClick={onCopyItinerary}>Copy itinerary</button></>}
-          {downloadItinerary && <> · <button className="linkbtn" onClick={() => downloadItinerary?.(trip)}>Save (.md)</button></>}
+        </div>
+      )}
+      {Object.values(trip.days).some((d) => d.length > 0) && (downloadIcs || onCopyItinerary || downloadItinerary) && (
+        <div className="ledger-line">
+          {downloadIcs && <button className="linkbtn" onClick={() => downloadIcs?.(trip)}>Calendar (.ics)</button>}
+          {onCopyItinerary && <>{downloadIcs ? ' · ' : ''}<button className="linkbtn" onClick={onCopyItinerary}>Copy itinerary</button></>}
+          {downloadItinerary && <>{(downloadIcs || onCopyItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => downloadItinerary?.(trip)}>Save (.md)</button></>}
         </div>
       )}
     </div>
@@ -852,7 +864,7 @@ function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleD
         </button>
         <span className="meta">
           {sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}` : ''}
-          {routeInfo && <> · <a className="linkbtn" href={routeInfo.url} target="_blank" rel="noopener noreferrer" title={routeInfo.truncated ? `First 9 stops shown (${routeInfo.truncated} omitted by Google Maps limit)` : 'Open day route in Google Maps'}>{routeInfo.truncated ? 'Route (9)' : 'Route'}</a></>}
+          {routeInfo && <> · <a className="linkbtn" href={routeInfo.url} target="_blank" rel="noopener noreferrer" title={routeInfo.truncated ? `Walking order (first 9 stops; ${routeInfo.truncated} omitted by Google Maps). Google Maps cannot draw transit with waypoints.` : 'Walking order in Google Maps (Google Maps cannot draw transit with waypoints; tap a stop for transit)'}>{routeInfo.truncated ? 'Route (walk · 9)' : 'Route (walk)'}</a></>}
         </span>
       </h3>
       {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start.name} to ${ep.end.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}

@@ -74,7 +74,7 @@ h2 { font-size: 15px; font-weight: 600; margin: 20px 0 8px; text-wrap: balance; 
 h2:first-child { margin-top: 0; }
 .note, .banner { text-wrap: pretty; }
 
-.dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; }
 .dates label { font-size: 11.5px; color: var(--mute); display: flex; align-items: center; gap: 6px; }
 .dates input {
   width: 100%;
