@@ -1,0 +1,5 @@
+FAIL trip-storage: the check went red when loadTrip's shape check was removed
+command: npx vitest run src/store.test.ts
+   × saving and loading a trip > corrupt, missing or wrong-version data falls back to the starter trip instead of crashing 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 2 passed (3)

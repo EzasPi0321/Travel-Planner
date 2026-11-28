@@ -27,3 +27,4 @@ waived-src-import-model-ts	waived	Types, a model name and static data: no logic 
 waived-src-data-places-ts	waived	Types, a model name and static data: no logic to state	src/data/places.ts	8b9efe924790ac96				waived	2026-11-28T10:59:57Z	64ae000	
 waived-src-data-seed-ts	waived	Types, a model name and static data: no logic to state	src/data/seed.ts	6e82727a7e951399				waived	2026-11-28T10:59:57Z	64ae000	
 waived-public-sw-js	waived	Offline cache glue; its one promise (the app reloads and plans offline) is checked end to end by .100x/offline-check.mjs	public/sw.js	548c29615732a86e				waived	2026-11-28T10:59:58Z	64ae000	
+trip-storage	postcondition	A saved trip loads back unchanged, and corrupt, missing or wrong-version data loads the starter trip instead of crashing	src/store.ts,src/store.test.ts	3c9bb01b912115ac	npx vitest run src/store.test.ts	sampled	verify/red/trip-storage.txt	holds	2026-11-28T11:00:26Z	c90c2d2	3c9bb01b912115ac

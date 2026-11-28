@@ -51,3 +51,5 @@ ts	id	event	commit	hash	note	result
 2026-11-28T10:59:57Z	waived-src-data-places-ts	waive	64ae000		Types, a model name and static data: no logic to state	waived
 2026-11-28T10:59:57Z	waived-src-data-seed-ts	waive	64ae000		Types, a model name and static data: no logic to state	waived
 2026-11-28T10:59:58Z	waived-public-sw-js	waive	64ae000		Offline cache glue; its one promise (the app reloads and plans offline) is checked end to end by .100x/offline-check.mjs	waived
+2026-11-28T11:00:26Z	trip-storage	add	c90c2d2	3c9bb01b912115ac	A saved trip loads back unchanged, and corrupt, missing or wrong-version data loads the starter trip instead of crashing	unchecked
+2026-11-28T11:00:26Z	trip-storage	run	c90c2d2	3c9bb01b912115ac	exit 0, 3.7 s	holds
