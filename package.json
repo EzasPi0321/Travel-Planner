@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "server": "tsx server/index.ts",
-    "desktop": "npm run build && npm --prefix desktop start",
+    "desktop": "npm run build && node desktop/launcher.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b"
   },
