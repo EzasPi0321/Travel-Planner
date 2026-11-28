@@ -33,7 +33,7 @@ Set `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY` and `EXPO_PUBLIC_GOOGLE_MAPS_IOS_KEY` 
 ```
 npm run server
 ```
-Starts the sync API and `POST /api/inbound` email webhook on `http://localhost:8787`. Connect in **Settings → Sync & email forwarding** to share trips across Desktop, iOS and Android and ingest forwarded confirmation emails.
+Starts the sync API and `POST /api/inbound` email webhook on `http://127.0.0.1:8787`, reachable only from this computer. Set `HOST=0.0.0.0` to sync phones on your Wi-Fi, and `INBOUND_SECRET` to make the email webhook require an `x-inbound-secret` header. Trip codes are long and random because knowing one gives access to that trip. Connect in **Settings → Sync & email forwarding** to share trips across Desktop, iOS and Android and ingest forwarded confirmation emails.
 
 ## What it does
 

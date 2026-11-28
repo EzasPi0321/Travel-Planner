@@ -10,6 +10,8 @@ export interface ServerOptions {
   store: TripStore;
   emailDomain?: string;
   aiRead?: (text: string) => Promise<ReturnType<typeof parseEmail>>;
+  /** when set, POST /api/inbound must send it in the x-inbound-secret header (set the same value in your mail provider's webhook) */
+  inboundSecret?: string;
 }
 
 function json(res: ServerResponse, status: number, body: unknown) {
@@ -44,7 +46,13 @@ function mergeBookings(base: Trip, incoming: Booking[]): Trip {
   return addBookings(base, incoming).trip;
 }
 
-export function createHandler({ store, emailDomain = 'trips.app', aiRead }: ServerOptions) {
+/** 20 characters from a-z0-9: about 103 random bits, too many to guess or enumerate. */
+export function newTripCode(): string {
+  const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  return Array.from(randomBytes(20), (b) => abc[b % abc.length]).join('');
+}
+
+export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret }: ServerOptions) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     if (req.method === 'OPTIONS') return json(res, 204, {});
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -58,7 +66,9 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead }: Serv
       if (req.method === 'POST' && path === '/api/trips') {
         const body = JSON.parse(await readBody(req) || '{}') as { trip?: Trip; id?: string };
         if (!body.trip || body.trip.version !== 1) return json(res, 400, { error: 'Missing valid trip' });
-        const id = (body.id && /^[a-z0-9]{4,24}$/i.test(body.id) ? body.id : randomBytes(4).toString('hex')).toLowerCase();
+        // The trip code is the key to the trip, so only the server makes it, from ~103 random bits; client-chosen codes are ignored.
+        void body.id;
+        const id = newTripCode();
         const existing = store.get(id);
         const rec: StoredTrip = existing ?? {
           id,
@@ -90,6 +100,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead }: Serv
 
       // Standard inbound email webhook: accepts Postmark, Mailgun, Resend, Cloudflare Worker, or { to, subject, text }
       if (req.method === 'POST' && path === '/api/inbound') {
+        if (inboundSecret && req.headers['x-inbound-secret'] !== inboundSecret) return json(res, 401, { error: 'Missing or wrong inbound secret' });
         const raw = await readBody(req);
         const payload = JSON.parse(raw || '{}') as Record<string, unknown>;
         const to = String(

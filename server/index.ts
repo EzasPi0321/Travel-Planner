@@ -9,14 +9,19 @@ const emailDomain = process.env.EMAIL_DOMAIN ?? 'trips.app';
 const dbPath = resolve(process.env.DATA_FILE ?? './server/data/trips.json');
 const store = createFileStore(dbPath);
 const anthropicKey = process.env.ANTHROPIC_API_KEY;
+// Only this computer can reach the server unless HOST says otherwise (for example HOST=0.0.0.0 to sync phones on your Wi-Fi).
+const host = process.env.HOST ?? '127.0.0.1';
+const inboundSecret = process.env.INBOUND_SECRET || undefined;
 
 const server = createServer(createHandler({
   store,
   emailDomain,
   aiRead: anthropicKey ? aiReader(anthropicKey) : undefined,
+  inboundSecret,
 }));
 
-server.listen(port, () => {
-  console.log(`Travel Planner sync & email webhook listening on http://localhost:${port}`);
+server.listen(port, host, () => {
+  console.log(`Travel Planner sync & email webhook listening on http://${host}:${port}`);
+  if (!inboundSecret) console.log('No INBOUND_SECRET set: anyone who knows a trip's forwarding address can add bookings to it.');
   console.log(`Forwarding domain: *@${emailDomain} (POST /api/inbound)`);
 });

@@ -16,6 +16,29 @@ async function withServer(fn: (baseUrl: string) => Promise<void>) {
   }
 }
 
+describe('access (review round 1, F2)', () => {
+  it('trip codes are made by the server, 20 characters, and a client-chosen code is ignored', async () => {
+    await withServer(async (url) => {
+      const a = await fetch(`${url}/api/trips`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trip: seedTrip(), id: 'abcd' }) }).then((r) => r.json());
+      expect(a.id).toMatch(/^[a-z0-9]{20}$/);
+      expect(a.id).not.toBe('abcd');
+      const b = await fetch(`${url}/api/trips`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trip: seedTrip(), id: a.id }) }).then((r) => r.json());
+      expect(b.id).not.toBe(a.id); // posting someone else's code does not return their trip
+    });
+  });
+  it('with an inbound secret set, a forwarded email without it is refused', async () => {
+    const srv = createServer(createHandler({ store: createMemoryStore(), emailDomain: 'trips.app', inboundSecret: 's3cret' }));
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    try {
+      const t = await fetch(`${url}/api/trips`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trip: seedTrip() }) }).then((r) => r.json());
+      const body = JSON.stringify({ to: t.inboundEmail, subject: 'Your flight', text: FLIGHT_SOUTHERN_CROSS });
+      expect((await fetch(`${url}/api/inbound`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status).toBe(401);
+      expect((await fetch(`${url}/api/inbound`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-inbound-secret': 's3cret' }, body })).status).toBe(200);
+    } finally { await new Promise<void>((r) => srv.close(() => r())); }
+  });
+});
+
 describe('sync & inbound email forwarding server', () => {
   it('extracts trip id from forwarding address', () => {
     expect(extractTripId('trip-ab12cd34@trips.app')).toBe('ab12cd34');

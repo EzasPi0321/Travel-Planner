@@ -90,3 +90,7 @@ ts	id	event	commit	hash	note	result
 2026-11-28T11:05:07Z	plan-stable	sync	b5e8e4c	54f4dded66aa53c9	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds
 2026-11-28T11:05:07Z	plan-cheaper	run	b5e8e4c	7ac38807b065dcd4	exit 0, 4.4 s	holds
 2026-11-28T11:05:12Z	plan-cheaper	sync	b5e8e4c	7ac38807b065dcd4	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds
+2026-11-28T11:10:30Z	email-reader	run	20eac14	5fd705d4ed0f3367	exit 0, 3.9 s	holds
+2026-11-28T11:10:35Z	email-reader	sync	20eac14	5fd705d4ed0f3367	F3: findHotelName accepts 'thanks for booking' and keeps two capitalised words after the hotel word; dates and times untouched; new test on the Sakura Hotel Jimbocho email; reran green	holds
+2026-11-28T11:10:35Z	trip-storage	run	20eac14	765581ee50e885c7	exit 0, 3.7 s	holds
+2026-11-28T11:10:39Z	trip-storage	sync	20eac14	765581ee50e885c7	F1: useTrip now loads a trip saved by another tab (storage event) and skips the echo save; loadTrip and saveTrip unchanged; two-tab browser probe keeps plan and import; reran green	holds

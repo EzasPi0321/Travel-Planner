@@ -109,6 +109,15 @@ describe('emails written differently (core challenge S2 to S4)', () => {
   });
 });
 
+describe('hotel names (review round 1, F3)', () => {
+  it('keeps the words after "Hotel" in a name', () => {
+    const t = `Subject: Your stay is confirmed - Sakura Hotel Jimbocho\n\nThanks for booking Sakura Hotel Jimbocho.\nConfirmation code: SKR88812\nCheck-in: Friday, December 11, 2026 after 3:00 PM\nCheck-out: Monday, December 14, 2026 before 10:00 AM`;
+    const h = hotel(t);
+    expect(h.name.value).toBe('Sakura Hotel Jimbocho');
+    expect([h.checkIn.value, h.checkOut.value]).toEqual([{ date: '2026-12-11', time: '15:00' }, { date: '2026-12-14', time: '10:00' }]);
+  });
+});
+
 describe('control', () => {
   it('finds nothing in a newsletter and says so', () => {
     const r = parseEmail(E.NEWSLETTER, TODAY);

@@ -29,11 +29,25 @@ export function clearSaved() { try { safeStorage()?.removeItem(KEY); } catch { /
 export function useTrip(seed: () => Trip) {
   const [trip, setTrip] = useState<Trip>(() => loadTrip(seed));
   const first = useRef(true);
+  const fromOtherTab = useRef(false);
   const [saved, setSaved] = useState(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
+    // a trip that just arrived from another tab is already saved; writing it back would only echo
+    if (fromOtherTab.current) { fromOtherTab.current = false; return; }
     setSaved(saveTrip(trip));
   }, [trip]);
+  // Another tab saved: show its trip here too, so this tab's next save cannot erase that change.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== KEY || e.newValue == null) return;
+      const raw = e.newValue;
+      fromOtherTab.current = true;
+      setTrip(loadTrip(seed, { getItem: () => raw }));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [seed]);
   const update = useCallback((f: (t: Trip) => Trip) => setTrip((t) => f(t)), []);
   return { trip, update, saved, reset: () => { clearSaved(); setTrip(seed()); } };
 }

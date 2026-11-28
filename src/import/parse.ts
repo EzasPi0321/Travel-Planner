@@ -218,8 +218,9 @@ function parseProseFlights(text: string, yearHint: YearHint): ParsedLeg[] {
 const HOTEL_WORD = /(Hotel|Ryokan|Inn|Hostel|Resort|Lodge|Guesthouse|Guest House|Apartments?|Suites)/;
 function findHotelName(text: string): Field<string> | null {
   const pats = [
-    new RegExp(`(?:stay at|booking at|reservation at|staying at)[ \\t]+([A-Z][^\\n,!.(<]*?)(?=[ \\t]+is\\b|[\\n,!.(<]|$)`, 'm'),
-    new RegExp(`((?:${HOTEL_WORD.source})[ \\t]+[A-Z][\\w'-]*(?:[ \\t]+[A-Z][\\w'-]*){0,4}|[A-Z][\\w'-]*(?:[ \\t]+[A-Z][\\w'-]*){0,3}[ \\t]+${HOTEL_WORD.source})`),
+    new RegExp(`(?:stay at|booking at|reservation at|staying at|thanks for booking|thank you for booking|you booked)[ \\t]+([A-Z][^\\n,!.(<]*?)(?=[ \\t]+is\\b|[\\n,!.(<]|$)`, 'mi'),
+    // a name around the hotel word, keeping up to two capitalised words after it ("Sakura Hotel Jimbocho")
+    new RegExp(`((?:${HOTEL_WORD.source})[ \\t]+[A-Z][\\w'-]*(?:[ \\t]+[A-Z][\\w'-]*){0,4}|[A-Z][\\w'-]*(?:[ \\t]+[A-Z][\\w'-]*){0,3}[ \\t]+${HOTEL_WORD.source}(?:[ \\t]+[A-Z][\\w'-]*){0,2})`),
   ];
   for (let i = 0; i < pats.length; i++) {
     const m = pats[i].exec(text);
