@@ -89,9 +89,11 @@ function VectorMapView({
   const pickRef = useRef(onPick);
   const pinRef = useRef(onPin);
   const hoverRef = useRef(onHover);
+  const fallbackRef = useRef(onFallback);
   pickRef.current = onPick;
   pinRef.current = onPin;
   hoverRef.current = onHover;
+  fallbackRef.current = onFallback;
   const lastFitRef = useRef('');
   const [ready, setReady] = useState(false);
 
@@ -107,14 +109,14 @@ function VectorMapView({
         attributionControl: false,
       });
     } catch {
-      onFallback();
+      fallbackRef.current();
       return;
     }
     mapRef.current = map;
 
     map.on('error', (e: maplibregl.ErrorEvent) => {
       const msg = String(e.error?.message ?? '').toLowerCase();
-      if (msg.includes('webgl') || msg.includes('worker')) onFallback();
+      if (msg.includes('webgl') || msg.includes('worker')) fallbackRef.current();
     });
 
     map.on('load', () => {
@@ -191,7 +193,7 @@ function VectorMapView({
       mapRef.current = null;
       setReady(false);
     };
-  }, [onFallback]);
+  }, []);
 
   // Sync route GeoJSON, transfer stations, markers & bounds
   useEffect(() => {
@@ -235,6 +237,7 @@ function VectorMapView({
       const el = document.createElement('div');
       el.className = `pin ${p.kind === 'base' ? 'base' : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}`;
       el.style.background = p.color;
+      el.style.opacity = p.dimmed ? '0.24' : '1';
       el.style.cursor = onPick ? 'crosshair' : 'pointer';
       el.textContent = p.text;
       el.title = p.label;
@@ -259,7 +262,7 @@ function VectorMapView({
         const bounds = new maplibregl.LngLatBounds();
         pts.forEach((p) => bounds.extend([p.pos.lng, p.pos.lat]));
         map.fitBounds(bounds, {
-          padding: portraitMobile ? { top: 56, bottom: 72, left: 32, right: 32 } : 48,
+          padding: portraitMobile ? { top: 48, bottom: 24, left: 28, right: 28 } : 48,
           maxZoom: 14,
           duration: 380,
         });

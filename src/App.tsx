@@ -663,7 +663,7 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip
   return (
     <div className="controls">
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>{trip.planned ? 'Plan again' : 'Smart Auto-Plan'}</button>
+        <button className={trip.planned ? 'ghost' : 'btn'} data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>{trip.planned ? 'Plan again' : 'Smart Auto-Plan'}</button>
         <button className="ghost" onClick={onAdd} style={{ whiteSpace: 'nowrap' }}><IPlus />Add place</button>
       </div>
       <div className="seg" role="group" aria-label="Fastest, balanced or cheapest">

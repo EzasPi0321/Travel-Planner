@@ -8,6 +8,9 @@ export interface Station extends LatLng {
 export const STATIONS: Station[] = [
   // Tokyo core & Yamanote / Metro hubs
   { id: 'tokyo', name: 'Tokyo', lat: 35.6812, lng: 139.7671 },
+  { id: 'kanda', name: 'Kanda', lat: 35.6917, lng: 139.7709 },
+  { id: 'ochanomizu', name: 'Ochanomizu', lat: 35.6996, lng: 139.7652 },
+  { id: 'yotsuya', name: 'Yotsuya', lat: 35.6860, lng: 139.7302 },
   { id: 'otemachi', name: 'Otemachi', lat: 35.6848, lng: 139.7661 },
   { id: 'ginza', name: 'Ginza', lat: 35.6719, lng: 139.7650 },
   { id: 'tsukiji', name: 'Tsukiji', lat: 35.6675, lng: 139.7728 },
@@ -69,7 +72,9 @@ const EDGES: [string, string][] = [
   ['tokyo', 'otemachi'], ['otemachi', 'nihombashi'], ['nihombashi', 'monzen'], ['monzen', 'toyosu'],
   ['tokyo', 'ginza'], ['ginza', 'tsukiji'], ['tsukiji', 'toyosu'], ['ginza', 'shimbashi'],
   ['shimbashi', 'akabanebashi'], ['akabanebashi', 'roppongi'], ['roppongi', 'shibuya'],
-  ['shibuya', 'omotesando'], ['omotesando', 'ginza'], ['shinjuku', 'otemachi'],
+  ['shibuya', 'omotesando'], ['omotesando', 'ginza'],
+  ['tokyo', 'kanda'], ['kanda', 'ochanomizu'], ['ochanomizu', 'yotsuya'], ['yotsuya', 'shinjuku'],
+  ['kanda', 'akihabara'],
   ['ueno', 'asakusa'], ['asakusa', 'oshiage'], ['akihabara', 'asakusa'],
   ['tokyo', 'maihama'], ['toyosu', 'maihama'], ['shinjuku', 'mitaka'],
   // Kanto regional & Shinkansen

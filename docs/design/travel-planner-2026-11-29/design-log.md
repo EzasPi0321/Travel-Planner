@@ -36,3 +36,11 @@
   4. Removed badge borders from static metadata (`Ticket ...`, `Open today`, `Wait ...`), keeping pill borders strictly for interactive actions (`Lunch nearby`, `Dinner nearby`) and warnings, and formatted first leg as `10:10 -> 10:30` tabular telemetry.
   5. Added portrait safe-area padding (`paddingTopLeft: [24, 54]`, `paddingBottomRight: [24, 58]`) in `Fit` so mobile/tablet pins stay clear of `.map-hud` and the bottom sheet.
   6. Replaced the 4-way move icon (`IMove`) with a clean vertical three-dot menu glyph.
+
+## 4. Critique Round 2 (Fresh Critic) & Fixes Verified
+- **Critic Scores:** Interaction `5.0 / 10`, Visuals & Graphics `6.0 / 10`, Average `5.5 / 10`.
+- **Critical Bugs & Fixes Verified (`14` test files / `94` tests passed, `0` console errors across `360`–`1440`):**
+  1. **Fixed MapLibre teardown on state change:** Stabilized `onFallback` via `fallbackRef` in `src/ui/MapView.tsx` so scrubbing/hovering never recreates the MapLibre GL instance (`scrubDot` now renders reliably, inactive days stay cleanly dimmed at `0.24` / `0.16`).
+  2. **Mobile/tablet safe-area map height:** Adjusted mobile portrait `.mapwrap` to `33dvh` (`src/styles.css`) + `fitBounds` padding `{ top: 48, bottom: 24, left: 28, right: 28 }` so all pins frame cleanly above the bottom sheet on `390×844` and `768×1024`.
+  3. **Stronger vector cartography contrast & Chuo rail geometry:** Deepened Tokyo Bay/Sumida water (`#CFE0F5`), Imperial Palace/parks (`#DCEAD9`), and rail corridors (`#64748B`), raised ward label padding (`12`), and added `Kanda`, `Ochanomizu`, and `Yotsuya` corridor stations (`src/data/railGraph.ts`) so routes curve naturally around the Imperial Palace.
+  4. **Calmed post-plan CTA dominance:** Demoted `Plan again` to `.ghost` once a trip is planned so the telemetry summary and timetable rail lead.

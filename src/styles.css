@@ -667,7 +667,7 @@ h2:first-child { margin-top: 0; }
 @media (max-width: 820px) and (orientation: portrait) {
   body { overflow: hidden; }
   .app { display: block; position: relative; height: 100dvh; }
-  .mapwrap { position: absolute; inset: 0 0 auto 0; height: 38dvh; }
+  .mapwrap { position: absolute; inset: 0 0 auto 0; height: 33dvh; }
   .side {
     position: absolute;
     left: 0;
