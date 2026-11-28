@@ -17,6 +17,7 @@ import { mapsLink } from '../src/plan/geo';
 import { parseEmail } from '../src/import/parse';
 import { toBooking, localEvents, newId } from '../src/import/toBookings';
 import { searchJapanPlaces, type PlaceHit } from '../src/search/placesSearch';
+import { localHotelSuggestions } from '../src/import/hotelSearch';
 import { balances, DEFAULT_RATES, fmtYen, settle, toYen, type Currency, type Wallet } from '../src/features/expenses/money';
 
 const TRIP_KEY = 'travel-planner.mobile.trip.v1';
@@ -347,6 +348,22 @@ export default function App() {
                 </View>
               )}
 
+              {trip.bookings.filter((b) => b.kind === 'hotel').length === 0 && (
+                <View style={st.card}>
+                  <Text style={st.cardTitle}>No hotel booked — find stays for your activities</Text>
+                  {localHotelSuggestions(trip).map((s, idx) => (
+                    <View key={idx} style={{ marginTop: 8 }}>
+                      <Text style={st.stopName}>{s.hotelIdea} ({fmtDay(s.checkIn)}–{fmtDay(s.checkOut)})</Text>
+                      <Text style={st.note}>{s.why}</Text>
+                      <View style={[st.row, { marginTop: 4, marginBottom: 0 }]}>
+                        <Pressable style={st.chip} onPress={() => Linking.openURL(s.bookingUrl)}><Text style={st.chipText}>Booking.com ↗</Text></Pressable>
+                        <Pressable style={st.chip} onPress={() => Linking.openURL(s.tripUrl)}><Text style={st.chipText}>Trip.com ↗</Text></Pressable>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
               {sims.map((s, i) => (
                 <View key={s.date} style={st.section}>
                   <Text style={st.dayTitle}>● Day {i + 1} · {fmtDay(s.date)} ({hm(s.moveMin)})</Text>
@@ -355,7 +372,7 @@ export default function App() {
                       <Text style={st.time}>{toHM(r.start)}</Text>
                       <View style={{ flex: 1 }}>
                         <Text style={st.stopName}>{r.place.name}</Text>
-                        <Text style={st.note}>{r.leg.walk ? 'walk' : 'train'} {r.leg.min}m · {r.place.dur}m visit</Text>
+                        <Text style={st.note}>{r.leg.mode} {r.leg.min}m · {r.place.dur}m visit</Text>
                       </View>
                       <Pressable style={st.chip} onPress={() => Linking.openURL(mapsLink(r.place))}><Text style={st.chipText}>Go</Text></Pressable>
                       <Pressable style={st.chip} onPress={() => movePrompt(r.place.id, r.place.name)}><Text style={st.chipText}>•••</Text></Pressable>

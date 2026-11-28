@@ -12,13 +12,13 @@ export function crowKm(a: LatLng, b: LatLng): number {
 export const DETOUR = 1.3;
 export const streetKm = (a: LatLng, b: LatLng) => crowKm(a, b) * DETOUR;
 
-/** Estimates, not timetables. Walking 4.8 km/h. Train: urban subway up to 25 km, regional/Shinkansen beyond. */
+/** Estimates, not timetables. Walking 4.8 km/h. Train: urban subway up to 25 km, suburban 25-40 km, express/Shinkansen over 40 km. */
 export const walkMin = (a: LatLng, b: LatLng) => Math.max(1, Math.round(streetKm(a, b) * 12.5));
 export function trainMin(a: LatLng, b: LatLng): number {
   const k = streetKm(a, b);
   if (k <= 25) return Math.round(8 + k * 2.2);
-  if (k <= 80) return Math.round(63 + (k - 25) * 0.9);
-  return Math.round(112.5 + (k - 80) * 0.52);
+  if (k <= 40) return Math.round(63 + (k - 25) * 0.7);
+  return Math.round(73.5 + (k - 40) * 0.25);
 }
 
 /** IC-card fare estimate in yen per adult, by distance band (Tokyo Metro is ¥180 to ¥330). */
@@ -29,11 +29,12 @@ export function fare(a: LatLng, b: LatLng): number {
 
 /** Walk when it is at least as fast as the train, or when it is short enough for the chosen weight. Never walk over 40 min. */
 export const WALK_UP_TO = [0, 15, 28] as const; // fastest, balanced, cheapest
-export interface Leg { walk: boolean; min: number; yen: number; km: number }
+export interface Leg { walk: boolean; mode: 'walk' | 'train' | 'express' | 'shinkansen'; min: number; yen: number; km: number }
 export function leg(a: LatLng, b: LatLng, weight: 0 | 1 | 2, allTrain = false): Leg {
   const w = walkMin(a, b), t = trainMin(a, b), km = +streetKm(a, b).toFixed(2);
-  if (!allTrain && w <= 40 && (w <= t || w <= WALK_UP_TO[weight])) return { walk: true, min: w, yen: 0, km };
-  return { walk: false, min: t, yen: fare(a, b), km };
+  if (!allTrain && w <= 40 && (w <= t || w <= WALK_UP_TO[weight])) return { walk: true, mode: 'walk', min: w, yen: 0, km };
+  const mode = km > 120 ? 'shinkansen' : km > 40 ? 'express' : 'train';
+  return { walk: false, mode, min: t, yen: fare(a, b), km };
 }
 
 /** Google Maps directions that start from the phone's own location (origin left out on purpose). */

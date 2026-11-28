@@ -17,6 +17,7 @@ import { dayEndpoints, type BasePoint, type DaySim, type Row } from './plan/sche
 import { FEATURES, FoodSheet, ExpensesPane, downloadIcs, resetFeatures } from './features';
 import { loadSync, pullSyncedTrip, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import { searchJapanPlaces, type PlaceHit } from './search/placesSearch';
+import { localHotelSuggestions, type HotelSuggestion } from './import/hotelSearch';
 
 const DAY_COLORS = ['#2F5D8A', '#B3261E', '#3B7D4F', '#8A5A9E', '#B5651D', '#1F7A7A', '#6B4E2E'];
 const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length];
@@ -45,6 +46,9 @@ export function App() {
   const [hotelForm, setHotelForm] = useState({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
   const [hotelHits, setHotelHits] = useState<PlaceHit[]>([]);
   const [hotelBusy, setHotelBusy] = useState(false);
+  const [aiHotels, setAiHotels] = useState<HotelSuggestion[] | null>(null);
+  const [aiHotelBusy, setAiHotelBusy] = useState(false);
+  const [aiHotelErr, setAiHotelErr] = useState('');
   const pullingRef = useRef(false);
 
   const days = tripDays(trip.start, trip.end);
@@ -133,6 +137,21 @@ export function App() {
 
   const nights = Math.max(0, days.length - 1);
   const hotelBookings = trip.bookings.filter((b) => b.kind === 'hotel');
+  const hotelAdvice = useMemo(() => (hotelBookings.length ? [] : aiHotels ?? localHotelSuggestions(trip)), [hotelBookings.length, aiHotels, trip]);
+
+  const askClaudeHotels = async () => {
+    if (!apiKey) { setModal({ kind: 'settings' }); return; }
+    setAiHotelBusy(true); setAiHotelErr('');
+    try {
+      const { aiHotelSuggestions } = await import('./import/hotelAdvisor');
+      const res = await aiHotelSuggestions(apiKey, trip);
+      setAiHotels(res);
+    } catch (e) {
+      setAiHotelErr((e as Error).message);
+    } finally {
+      setAiHotelBusy(false);
+    }
+  };
 
   const outsideBookings = useMemo(
     () => trip.bookings.flatMap((b) => localEvents(b).filter((e) => !days.includes(e.date)).map((e) => ({ b, e }))),
@@ -181,6 +200,42 @@ export function App() {
           <div className="pane" key="plan">
             <PlanControls trip={trip} summary={summary} onPlan={() => runPlan(trip.weight)} onUndo={undoPlan}
               onWeight={(w) => (trip.planned ? runPlan(w) : update((t) => ({ ...t, weight: w })))} onAdd={() => setModal({ kind: 'add', picked: null })} />
+            {hotelBookings.length === 0 && (
+              <section className="day" aria-label="Hotel suggestions">
+                <div className="card-b" style={{ marginTop: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div>
+                      <div className="eyebrow">No hotel booked yet</div>
+                      <b>Where to stay for your activities</b>
+                    </div>
+                    <button className="chip" style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }} disabled={aiHotelBusy} onClick={askClaudeHotels}>
+                      {aiHotelBusy ? 'Asking Claude…' : apiKey ? 'Ask Claude for hotels' : 'Link Claude key for AI picks'}
+                    </button>
+                  </div>
+                  <p className="note" style={{ margin: '6px 0' }}>
+                    {aiHotels ? `Claude suggestions (${AI_MODEL}) — check live rates on Trip.com & Booking.com:` : 'Best areas based on your activities (add a hotel in Bookings once booked):'}
+                  </p>
+                  {aiHotelErr && <p className="note" style={{ color: 'var(--accent)' }}>{aiHotelErr}</p>}
+                  {hotelAdvice.map((s, idx) => (
+                    <div key={idx} className="stop" style={{ gridTemplateColumns: '1fr auto', alignItems: 'center' }}>
+                      <div>
+                        <div className="n"><b>{s.hotelIdea}</b> <small>{s.city} · {fmtDay(s.checkIn)} – {fmtDay(s.checkOut)}</small></div>
+                        <div className="note">{s.why}</div>
+                        <div className="samples" style={{ marginTop: 6 }}>
+                          <a className="chip" style={{ textDecoration: 'none' }} href={s.bookingUrl} target="_blank" rel="noopener noreferrer">Booking.com ↗</a>
+                          <a className="chip" style={{ textDecoration: 'none' }} href={s.tripUrl} target="_blank" rel="noopener noreferrer">Trip.com ↗</a>
+                          <button className="chip" onClick={() => {
+                            setHotelForm({ name: s.hotelIdea, lat: String(s.lat), lng: String(s.lng), checkIn: s.checkIn, checkOut: s.checkOut });
+                            setAddingHotel(true);
+                            setTab('bookings');
+                          }}>+ Booked this</button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
             {sims.map((s, i) => (
               <DayBlock key={s.date} sim={s} index={i} trip={trip} fresh={fresh} planKey={planKey} onDrop={onDrop}
                 onMove={handleMove}
@@ -403,7 +458,7 @@ function DayBlock({ sim, index, trip, fresh, planKey, onDrop, onMove, onDir, onF
       <h3><span className="dot" style={{ background: sim.rows.length ? dayColor(index) : 'var(--gray, #9a9488)' }} />Day {index + 1} · {fmtDay(sim.date)}<span className="meta">{sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen}` : ''}` : ''}</span></h3>
       {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start.name} → ${ep.end.name}${w.why ? ` · ` : ''}` : ''}{w.why ? `Free from ${toHM(w.start)} to ${toHM(w.end)}: ${w.why}.` : ''}</div>}
       {items.length ? items.map((it) => it.node) : <div className="empty">{w.end - w.start < 60 ? 'No free time this day.' : 'Nothing planned. Drag a place here.'}</div>}
-      {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.walk ? 'walk' : 'train'} {sim.back.min} min back to {ep.end.name}, about {toHM(sim.backAt)}</div>}
+      {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.mode} {sim.back.min} min back to {ep.end.name}, about {toHM(sim.backAt)}</div>}
     </section>
   );
 }
@@ -421,7 +476,7 @@ function StopRow({ r, j, date, windowStart, trip, fresh, planKey, onDrop, onMove
   const leaveAt = r.arrive - r.leg.min;
   return (
     <>
-      <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>{j === 0 && leaveAt > windowStart ? `leave ${toHM(leaveAt)} · ` : ''}{r.leg.walk ? 'walk' : 'train'} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen}` : ''}</div>
+      <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>{j === 0 && leaveAt > windowStart ? `leave ${toHM(leaveAt)} · ` : ''}{r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen}` : ''}</div>
       <div className={`stop ${fresh ? 'fresh' : ''} ${dragging ? 'dragging' : ''}`} key={`${p.id}-${planKey}`} draggable
         style={fresh ? { animationDelay: `${0.05 * j}s` } : undefined}
         onDragStart={(e) => { e.dataTransfer.setData('text/place', p.id); e.dataTransfer.effectAllowed = 'move'; setDragging(true); }} onDragEnd={() => setDragging(false)}

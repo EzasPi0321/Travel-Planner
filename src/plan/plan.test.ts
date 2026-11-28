@@ -120,11 +120,31 @@ describe('random trips never break a rule (properties, sampled)', () => {
 });
 
 describe('honest reasons (build challenge S3)', () => {
-  it('a place in Kyoto is too far for a day from a Tokyo hotel', () => {
-    const t = addPlace(seedTrip(), { id: 'kyoto', name: 'Fushimi Inari', lat: 34.9671, lng: 135.7727, dur: 90, open: '06:00', close: '18:00' });
+  it('a place in Sapporo is too far for a day from a Tokyo hotel', () => {
+    const t = addPlace(seedTrip(), { id: 'sapporo', name: 'Odori Park', lat: 43.0604, lng: 141.3536, dur: 90, open: '09:00', close: '22:00' });
     const r = autoPlan(t);
-    expect(r.unplaced.find((u) => u.id === 'kyoto')?.why).toBe('Too far from your hotel for those days.');
+    expect(r.unplaced.find((u) => u.id === 'sapporo')?.why).toBe('Too far from your hotel for those days.');
     expect(checkPlan(t, r)).toEqual([]);
+  });
+
+  it('day trips over 40 km (Hakone, Kamakura, Nikko from Tokyo; Nara from Kyoto) use express/Shinkansen speeds and fit easily', () => {
+    const kamakura = CATALOGUE.find((p) => p.id === 'kamakura')!;
+    const hakone = CATALOGUE.find((p) => p.id === 'hakoneopenair')!;
+    const nikko = CATALOGUE.find((p) => p.id === 'nikko')!;
+    const nara = CATALOGUE.find((p) => p.id === 'narapark')!;
+    expect(leg(base, kamakura, 1).mode).toBe('express');
+    expect(leg(base, nikko, 1).mode).toBe('shinkansen');
+
+    const t = blank({
+      start: '2026-12-07',
+      end: '2026-12-10',
+      places: [kamakura, hakone, nikko, nara],
+      wishlist: ['kamakura', 'hakoneopenair', 'nikko', 'narapark'],
+      dayBases: { '2026-12-10': { name: 'Kyoto Station area', lat: 34.9858, lng: 135.7588 } },
+    });
+    const r = autoPlan(t, 1);
+    expect(checkPlan(t, r, 1)).toEqual([]);
+    expect(r.unplaced).toEqual([]);
   });
 });
 
