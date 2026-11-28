@@ -1,0 +1,59 @@
+// Turning an ordered list of places into a timed day, and the rules a day must keep.
+import type { Booking, ISODate, LatLng, Place, Trip } from '../types';
+import { toMin, weekday } from '../dates';
+import { leg, type Leg } from './geo';
+import { localEvents } from '../import/toBookings';
+
+export const DAY_START = 9 * 60;
+export const DAY_END = 21 * 60;
+/** after landing: immigration, bags and the ride in */
+export const AFTER_LANDING = 105;
+/** before a flight: the ride out plus two hours at the airport */
+export const BEFORE_FLIGHT = 180;
+
+export interface Window { start: number; end: number; why?: string }
+
+/** The free time on a day: 9:00 to 21:00, cut by a landing or a departure flight. */
+export function dayWindow(date: ISODate, bookings: Booking[]): Window {
+  let start = DAY_START, end = DAY_END; const why: string[] = [];
+  for (const e of bookings.flatMap(localEvents)) {
+    if (e.date !== date) continue;
+    if (e.type === 'arrive') { const s = toMin(e.time) + AFTER_LANDING; if (s > start) { start = s; why.push('you land at ' + e.time); } }
+    if (e.type === 'depart') { const s = toMin(e.time) - BEFORE_FLIGHT; if (s < end) { end = s; why.push('your flight leaves at ' + e.time); } }
+  }
+  return { start, end: Math.max(start, end), why: why.join(', ') || undefined };
+}
+
+export const openMin = (p: Place) => (p.open ? toMin(p.open) : 0);
+export const closeMin = (p: Place) => (p.close ? toMin(p.close) : 24 * 60);
+export const closedOn = (p: Place, date: ISODate) => !!p.closedDays?.includes(weekday(date));
+
+export type Problem = 'closed' | 'too-late' | 'wrong-day' | 'over-time';
+export interface Row { place: Place; leg: Leg; arrive: number; start: number; end: number; wait: number; problems: Problem[] }
+export interface DaySim { date: ISODate; rows: Row[]; back: Leg | null; backAt: number; moveMin: number; yen: number; window: Window; ok: boolean }
+
+/** Walk the day in order. Wait for opening time; a fixed ticket waits for its time. Problems are reported, never hidden. */
+export function simulateDay(date: ISODate, places: Place[], base: LatLng, w: Window, weight: 0 | 1 | 2, allTrain = false): DaySim {
+  let t = w.start, at: LatLng = base, moveMin = 0, yen = 0;
+  const rows: Row[] = [];
+  for (const p of places) {
+    const l = leg(at, p, weight, allTrain);
+    const arrive = t + l.min;
+    let start = Math.max(arrive, openMin(p));
+    if (p.fixed && p.fixed.date === date) start = Math.max(arrive, toMin(p.fixed.time));
+    const end = start + p.dur;
+    const problems: Problem[] = [];
+    if (closedOn(p, date)) problems.push('closed');
+    if (end > closeMin(p)) problems.push('too-late');
+    if (p.fixed && (p.fixed.date !== date || arrive > toMin(p.fixed.time))) problems.push('wrong-day');
+    rows.push({ place: p, leg: l, arrive, start, end, wait: start - arrive, problems });
+    moveMin += l.min; yen += l.yen; t = end; at = p;
+  }
+  const back = places.length ? leg(at, base, weight, allTrain) : null;
+  if (back) { moveMin += back.min; yen += back.yen; }
+  const backAt = t + (back?.min ?? 0);
+  if (rows.length && backAt > w.end) rows[rows.length - 1].problems.push('over-time');
+  return { date, rows, back, backAt, moveMin, yen, window: w, ok: rows.every((r) => r.problems.length === 0) };
+}
+
+export const byId = (t: Trip) => new Map(t.places.map((p) => [p.id, p]));

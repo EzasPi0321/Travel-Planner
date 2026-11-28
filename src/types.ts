@@ -62,4 +62,6 @@ export interface Trip {
   /** 0 fastest, 1 balanced, 2 cheapest */
   weight: 0 | 1 | 2;
   planned: boolean;
+  /** the arrangement before Auto-Plan last ran: the baseline for savings, and what Undo restores */
+  before?: { days: Record<ISODate, string[]>; wishlist: string[]; unplaced: string[] };
 }

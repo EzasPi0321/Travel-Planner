@@ -1,0 +1,195 @@
+// Smart Auto-Plan. Hard rules first (closed days, opening hours, ticket times, flights), then fewer minutes moving.
+// The plan never drops a place silently: anything it cannot fit is returned with a reason.
+import type { ISODate, LatLng, Place, Trip } from '../types';
+import { toMin, tripDays } from '../dates';
+import { crowKm, leg } from './geo';
+import { closeMin, closedOn, dayWindow, openMin, simulateDay, type Window } from './schedule';
+
+export interface Unplaced { id: string; why: string }
+export interface PlanResult { days: Record<ISODate, string[]>; unplaced: Unplaced[] }
+
+/** Every place the user has, in the wishlist or on a day, once each. */
+export function poolOf(t: Trip): string[] {
+  const known = new Set(t.places.map((p) => p.id));
+  const seen = new Set<string>(); const out: string[] = [];
+  for (const id of [...Object.keys(t.days).sort().flatMap((d) => t.days[d]), ...t.wishlist, ...t.unplaced]) {
+    if (known.has(id) && !seen.has(id)) { seen.add(id); out.push(id); }
+  }
+  return out;
+}
+
+function kmeans(pts: Place[], k: number, base: LatLng): Place[][] {
+  if (k <= 1) return [pts];
+  const sorted = [...pts].sort((a, b) => a.id.localeCompare(b.id));
+  const seeds: LatLng[] = [sorted.reduce((f, p) => (crowKm(p, base) > crowKm(f, base) ? p : f), sorted[0])];
+  while (seeds.length < k) {
+    let best = sorted[0], bd = -1;
+    for (const p of sorted) { const d = Math.min(...seeds.map((s) => crowKm(p, s))); if (d > bd) { bd = d; best = p; } }
+    seeds.push(best);
+  }
+  let cs = seeds.map((s) => ({ lat: s.lat, lng: s.lng }));
+  let asg: number[] = [];
+  for (let it = 0; it < 25; it++) {
+    asg = sorted.map((p) => cs.reduce((bi, c, i) => (crowKm(p, c) < crowKm(p, cs[bi]) ? i : bi), 0));
+    cs = cs.map((c, i) => {
+      const m = sorted.filter((_, j) => asg[j] === i);
+      return m.length ? { lat: m.reduce((s, p) => s + p.lat, 0) / m.length, lng: m.reduce((s, p) => s + p.lng, 0) / m.length } : c;
+    });
+  }
+  return cs.map((_, i) => sorted.filter((_, j) => asg[j] === i)).filter((g) => g.length);
+}
+
+const centroid = (ps: LatLng[]): LatLng => ({ lat: ps.reduce((s, p) => s + p.lat, 0) / ps.length, lng: ps.reduce((s, p) => s + p.lng, 0) / ps.length });
+
+/** Which cluster goes on which day: fewest closed-day clashes, then closest to that day's tickets, then best fit for the time. */
+function assign(groups: Place[][], days: ISODate[], windows: Record<ISODate, Window>, fixedOn: Record<ISODate, Place[]>): ISODate[] {
+  const cost = (g: Place[], d: ISODate) => {
+    const clash = g.filter((p) => closedOn(p, d)).length * 1000;
+    const f = fixedOn[d] ?? [];
+    const near = f.length ? crowKm(centroid(g), centroid(f)) * 10 : 0;
+    const need = g.reduce((s, p) => s + p.dur + 25, 0) + f.reduce((s, p) => s + p.dur, 0);
+    const room = windows[d].end - windows[d].start;
+    return clash + near + Math.max(0, need - room) / 6;
+  };
+  if (days.length <= 7) {
+    let best: ISODate[] = [], bc = Infinity;
+    const used = new Set<ISODate>();
+    const pick: ISODate[] = [];
+    const go = (i: number, c: number) => {
+      if (c >= bc) return;
+      if (i === groups.length) { bc = c; best = [...pick]; return; }
+      for (const d of days) if (!used.has(d)) { used.add(d); pick.push(d); go(i + 1, c + cost(groups[i], d)); pick.pop(); used.delete(d); }
+    };
+    go(0, 0);
+    return best;
+  }
+  const free = new Set(days);
+  return groups.map((g) => { const d = [...free].reduce((b, x) => (cost(g, x) < cost(g, b) ? x : b)); free.delete(d); return d; });
+}
+
+/** Fill one day in time order, choosing the next stop that keeps every rule and costs the least time. */
+export function buildDay(date: ISODate, cands: Place[], base: LatLng, w: Window, weight: 0 | 1 | 2): { order: Place[]; left: Place[] } {
+  const rest = [...cands].sort((a, b) => a.id.localeCompare(b.id));
+  const order: Place[] = [];
+  let t = w.start, at: LatLng = base;
+  const fixedTime = (p: Place) => (p.fixed && p.fixed.date === date ? toMin(p.fixed.time) : null);
+  for (;;) {
+    let best: Place | null = null, bs = Infinity, bEnd = 0;
+    for (const p of rest) {
+      if (closedOn(p, date)) continue;
+      const ft = fixedTime(p);
+      if (p.fixed && ft === null) continue;
+      const arrive = t + leg(at, p, weight).min;
+      if (ft !== null && arrive > ft) continue;
+      const start = Math.max(arrive, openMin(p), ft ?? 0);
+      const end = start + p.dur;
+      if (end > closeMin(p)) continue;
+      if (end + leg(p, base, weight).min > w.end) continue;
+      // keep every later ticket reachable
+      if (rest.some((f) => f !== p && fixedTime(f) !== null && end + leg(p, f, weight).min > fixedTime(f)!)) continue;
+      let score = start - t;
+      if (p.morning && start < 11 * 60) score -= 45;
+      if (p.meal === 'dinner' && start < 17 * 60) score += 240;
+      if (p.meal === 'lunch' && start >= 11 * 60 && start <= 13 * 60 + 30) score -= 20;
+      if (score < bs || (score === bs && best && p.id < best.id)) { best = p; bs = score; bEnd = end; }
+    }
+    if (!best) break;
+    order.push(best); rest.splice(rest.indexOf(best), 1); t = bEnd; at = best;
+  }
+  return { order: improve(date, order, base, w, weight), left: rest };
+}
+
+/** 2-opt on the free stretches: reverse a run of stops when that moves less and still keeps every rule. */
+function improve(date: ISODate, order: Place[], base: LatLng, w: Window, weight: 0 | 1 | 2): Place[] {
+  let cur = order, cost = simulateDay(date, cur, base, w, weight).moveMin;
+  for (let pass = 0; pass < 3; pass++) {
+    let better = false;
+    for (let i = 0; i < cur.length - 1; i++) for (let j = i + 1; j < cur.length; j++) {
+      const next = [...cur.slice(0, i), ...cur.slice(i, j + 1).reverse(), ...cur.slice(j + 1)];
+      const s = simulateDay(date, next, base, w, weight);
+      if (s.ok && s.moveMin < cost) { cur = next; cost = s.moveMin; better = true; }
+    }
+    if (!better) break;
+  }
+  return cur;
+}
+
+export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
+  const dates = tripDays(t.start, t.end);
+  const places = new Map(t.places.map((p) => [p.id, p]));
+  const pool = poolOf(t).map((id) => places.get(id)!);
+  const windows: Record<ISODate, Window> = Object.fromEntries(dates.map((d) => [d, dayWindow(d, t.bookings)]));
+  const usable = dates.filter((d) => windows[d].end - windows[d].start >= 60);
+  const days: Record<ISODate, string[]> = Object.fromEntries(dates.map((d) => [d, []]));
+  const unplaced: Unplaced[] = [];
+  if (!usable.length) return { days, unplaced: pool.map((p) => ({ id: p.id, why: 'No free time in these dates. Add a day.' })) };
+
+  const fixedOn: Record<ISODate, Place[]> = {};
+  const free: Place[] = [];
+  for (const p of pool) {
+    if (!p.fixed) { free.push(p); continue; }
+    if (!usable.includes(p.fixed.date)) unplaced.push({ id: p.id, why: dates.includes(p.fixed.date) ? 'Your ticket day has no free time (flight that day).' : 'Your ticket date is outside the trip dates.' });
+    else (fixedOn[p.fixed.date] ??= []).push(p);
+  }
+
+  const groups = free.length ? kmeans(free, Math.min(usable.length, free.length), t.base) : [];
+  const dayOf = free.length ? assign(groups, usable, windows, fixedOn) : [];
+  const cands: Record<ISODate, Place[]> = Object.fromEntries(usable.map((d) => [d, [...(fixedOn[d] ?? [])]]));
+  groups.forEach((g, i) => cands[dayOf[i]].push(...g));
+
+  let left: Place[] = [];
+  for (const d of usable) {
+    const r = buildDay(d, cands[d], t.base, windows[d], weight);
+    days[d] = r.order.map((p) => p.id); left.push(...r.left);
+  }
+  // second chance: try each leftover on the emptiest day where it still fits without pushing anything out
+  left = left.sort((a, b) => a.id.localeCompare(b.id));
+  for (const p of left) {
+    const tryDays = [...usable].sort((a, b) => days[a].length - days[b].length || a.localeCompare(b));
+    let placed = false;
+    for (const d of tryDays) {
+      const now = days[d].map((id) => places.get(id)!);
+      const r = buildDay(d, [...now, p], t.base, windows[d], weight);
+      if (r.left.length === 0) { days[d] = r.order.map((x) => x.id); placed = true; break; }
+    }
+    if (!placed) unplaced.push({ id: p.id, why: whyNot(p, usable, windows) });
+  }
+  return { days, unplaced };
+}
+
+function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>): string {
+  if (p.fixed) return 'Cannot reach the ticket time from the rest of that day.';
+  if (usable.every((d) => closedOn(p, d))) return 'Closed on every free day of the trip.';
+  if (usable.every((d) => Math.min(closeMin(p), windows[d].end) - Math.max(openMin(p), windows[d].start) < p.dur)) return 'Its opening hours never overlap your free time.';
+  return 'No time left on any day. Add a day or remove a stop.';
+}
+
+export interface Violation { id?: string; date?: ISODate; rule: string }
+
+/** The checker behind the must-not-break properties: any plan, auto or manual, can be checked against it. */
+export function checkPlan(t: Trip, r: PlanResult, weight: 0 | 1 | 2 = t.weight): Violation[] {
+  const out: Violation[] = [];
+  const dates = new Set(tripDays(t.start, t.end));
+  const places = new Map(t.places.map((p) => [p.id, p]));
+  const seen = new Map<string, number>();
+  for (const [d, ids] of Object.entries(r.days)) {
+    if (!dates.has(d) && ids.length) out.push({ date: d, rule: 'day outside the trip' });
+    for (const id of ids) seen.set(id, (seen.get(id) ?? 0) + 1);
+    const sim = simulateDay(d, ids.map((id) => places.get(id)!).filter(Boolean), t.base, dayWindow(d, t.bookings), weight);
+    for (const row of sim.rows) for (const pr of row.problems) out.push({ id: row.place.id, date: d, rule: pr });
+    let last = -1;
+    for (const row of sim.rows) { if (row.start < last) out.push({ id: row.place.id, date: d, rule: 'time went backwards' }); last = row.end; }
+    const legs = sim.rows.reduce((s, x) => s + x.leg.min, 0) + (sim.back?.min ?? 0);
+    if (legs !== sim.moveMin) out.push({ date: d, rule: 'moving time is not the sum of legs' });
+  }
+  for (const u of r.unplaced) seen.set(u.id, (seen.get(u.id) ?? 0) + 1);
+  for (const id of poolOf(t)) { const n = seen.get(id) ?? 0; if (n !== 1) out.push({ id, rule: n ? `placed ${n} times` : 'lost' }); }
+  for (const id of seen.keys()) if (!places.has(id)) out.push({ id, rule: 'unknown place' });
+  return out;
+}
+
+/** Apply a plan result to the trip. Bookings are never touched. */
+export function applyPlan(t: Trip, r: PlanResult, weight: 0 | 1 | 2): Trip {
+  const before = t.planned && t.before ? t.before : { days: t.days, wishlist: t.wishlist, unplaced: t.unplaced };
+  return { ...t, days: r.days, wishlist: [], unplaced: r.unplaced.map((u) => u.id), weight, planned: true, before };
+}

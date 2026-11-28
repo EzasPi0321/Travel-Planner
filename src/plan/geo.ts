@@ -1,0 +1,38 @@
+import type { LatLng } from '../types';
+
+/** Straight-line distance in km. */
+export function crowKm(a: LatLng, b: LatLng): number {
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Streets are not straight: a fixed detour factor turns crow-fly km into walking km. */
+export const DETOUR = 1.3;
+export const streetKm = (a: LatLng, b: LatLng) => crowKm(a, b) * DETOUR;
+
+/** Estimates, not timetables. Walking 4.8 km/h. Train: 8 min to reach and wait at the station, then 2.2 min per km. */
+export const walkMin = (a: LatLng, b: LatLng) => Math.max(1, Math.round(streetKm(a, b) * 12.5));
+export const trainMin = (a: LatLng, b: LatLng) => Math.round(8 + streetKm(a, b) * 2.2);
+
+/** IC-card fare estimate in yen per adult, by distance band (Tokyo Metro is ¥180 to ¥330). */
+export function fare(a: LatLng, b: LatLng): number {
+  const k = streetKm(a, b);
+  return k <= 3 ? 180 : k <= 7 ? 210 : k <= 12 ? 260 : k <= 20 ? 330 : 480;
+}
+
+/** Walk when it is at least as fast as the train, or when it is short enough for the chosen weight. Never walk over 40 min. */
+export const WALK_UP_TO = [0, 15, 28] as const; // fastest, balanced, cheapest
+export interface Leg { walk: boolean; min: number; yen: number; km: number }
+export function leg(a: LatLng, b: LatLng, weight: 0 | 1 | 2, allTrain = false): Leg {
+  const w = walkMin(a, b), t = trainMin(a, b), km = +streetKm(a, b).toFixed(2);
+  if (!allTrain && w <= 40 && (w <= t || w <= WALK_UP_TO[weight])) return { walk: true, min: w, yen: 0, km };
+  return { walk: false, min: t, yen: fare(a, b), km };
+}
+
+/** Google Maps directions that start from the phone's own location (origin left out on purpose). */
+export function mapsLink(to: LatLng & { name?: string }, mode: 'transit' | 'walking' = 'transit'): string {
+  const q = new URLSearchParams({ api: '1', destination: `${to.lat},${to.lng}`, travelmode: mode });
+  return `https://www.google.com/maps/dir/?${q.toString()}`;
+}
