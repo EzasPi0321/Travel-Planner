@@ -13,3 +13,4 @@ Thumbs.db
 
 # screenshot runs
 mockups/*/.shots/
+tsconfig.tsbuildinfo

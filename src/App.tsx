@@ -22,9 +22,13 @@ export function App() {
   function add(bs: Booking[]) {
     setImporting(false);
     update((t) => {
-      const bookings = [...t.bookings, ...bs];
+      const dupe = (b: Booking) => !!b.ref && t.bookings.some((x) => x.kind === b.kind && x.ref === b.ref);
+      const fresh = bs.filter((b) => !dupe(b));
+      const msgs: string[] = [];
+      if (fresh.length < bs.length) msgs.push(`Skipped ${bs.length - fresh.length} booking${bs.length - fresh.length > 1 ? 's' : ''} already in this trip.`);
+      const bookings = [...t.bookings, ...fresh];
       const r = bookingRange(bookings);
-      let { start, end } = t; const msgs: string[] = [];
+      let { start, end } = t;
       if (r && r[1] > end) { end = r[1]; msgs.push(`Trip now ends ${fmtDay(end)} to fit your booking.`); }
       if (r && r[0] < start) { start = r[0]; msgs.push(`Trip now starts ${fmtDay(start)}.`); }
       setBanner(msgs.join(' '));
@@ -61,6 +65,20 @@ export function App() {
               </div>
             );
           })}
+          {(() => {
+            const out = trip.bookings.flatMap((b) => localEvents(b).filter((e) => !days.includes(e.date)).map((e) => ({ b, e })));
+            return out.length ? (
+              <div className="day" style={{ padding: '12px 0 4px' }}>
+                <h3>Outside your dates</h3>
+                {out.map(({ b, e }, k) => (
+                  <div key={k} className="stop bkg"><div className="t">{e.time}</div>
+                    <div className="n"><b>{label(e.type)}</b><small>{e.where}</small><div className="tags"><span className="tag warn">{fmtDay(e.date)}</span></div></div>
+                    <span className="ic" style={{ background: b.kind === 'flight' ? 'var(--blue)' : 'var(--green)', width: 26, height: 26 }}>{b.kind === 'flight' ? <IPlane /> : <IBed />}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null;
+          })()}
         </div></div>
       </aside>
       <main className="mapwrap">

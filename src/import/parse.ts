@@ -56,8 +56,16 @@ function validDate(y: number, m: number, d: number): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m && dt.getUTCDate() === d;
 }
 
-/** All dates in the text, in order. GDS-style "08DEC" has no year; the year comes from `yearHint`. */
-export function findDates(text: string, yearHint: number): Tok<string>[] {
+/** A year for dates written without one: a year taken from the email, or today, rolling forward past today. */
+export type YearHint = number | Date;
+export function resolveYear(h: YearHint, m: number, d: number): number {
+  if (typeof h === 'number') return h;
+  const y = h.getUTCFullYear();
+  return Date.UTC(y, m, d) >= Date.UTC(y, h.getUTCMonth(), h.getUTCDate()) ? y : y + 1;
+}
+
+/** All dates in the text, in order. Dates with no year ("08DEC", "Dec 7") take it from `yearHint` and are marked unsure. */
+export function findDates(text: string, yearHint: YearHint): Tok<string>[] {
   const out: Tok<string>[] = [];
   const add = (y: number, m: number, d: number, start: number, end: number, sure: boolean) => {
     if (m < 0 || !validDate(y, m, d)) return;
@@ -71,7 +79,12 @@ export function findDates(text: string, yearHint: number): Tok<string>[] {
   scan(new RegExp(`\\b${WD}${MON}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'gi'), (m) =>
     add(+m[3], monthIndex(m[1]), +m[2], m.index, m.index + m[0].length, true));
   scan(/\b(\d{2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b/g, (m) =>
-    add(yearHint, monthIndex(m[2]), +m[1], m.index, m.index + m[0].length, false));
+    add(resolveYear(yearHint, monthIndex(m[2]), +m[1]), monthIndex(m[2]), +m[1], m.index, m.index + m[0].length, false));
+  // no year: "Mon, Dec 7" and "7 December" (runs last, so dates with a year win any overlap)
+  scan(new RegExp(`\\b${WD}${MON}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!,?\\s*\\d)`, 'gi'), (m) =>
+    add(resolveYear(yearHint, monthIndex(m[1]), +m[2]), monthIndex(m[1]), +m[2], m.index, m.index + m[0].length, false));
+  scan(new RegExp(`\\b${WD}(\\d{1,2})(?:st|nd|rd|th)?\\s+${MON}(?![a-z]|,?\\s*\\d)`, 'gi'), (m) =>
+    add(resolveYear(yearHint, monthIndex(m[2]), +m[1]), monthIndex(m[2]), +m[1], m.index, m.index + m[0].length, false));
   return out.sort((a, b) => a.start - b.start);
 }
 
@@ -116,15 +129,15 @@ function findPrice(text: string): Field<string> | null {
   return { value: pick.v, source: [pick.s, pick.e], sure: !!labelled };
 }
 
-function yearHintOf(text: string, today: Date): number {
-  const full = findDates(text, today.getUTCFullYear()).filter((d) => d.sure);
-  return full.length ? +full[0].value.slice(0, 4) : today.getUTCFullYear();
+function yearHintOf(text: string, today: Date): YearHint {
+  const full = findDates(text, today).filter((d) => d.sure);
+  return full.length ? +full[0].value.slice(0, 4) : today;
 }
 
 /** A GDS-style ticket line: "ZX 33   08DEC  HND 0815  ITM 0935". */
 const GDS_LINE = /^[ \t]*([A-Z0-9]{2})\s?(\d{1,4})\s+(\d{2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+([A-Z]{3})\s+(\d{2})(\d{2})\s+([A-Z]{3})\s+(\d{2})(\d{2})(\+1)?/gm;
 
-function parseGds(text: string, year: number): ParsedLeg[] {
+function parseGds(text: string, hint: YearHint): ParsedLeg[] {
   const legs: ParsedLeg[] = [];
   let m; GDS_LINE.lastIndex = 0;
   while ((m = GDS_LINE.exec(text))) {
@@ -132,6 +145,7 @@ function parseGds(text: string, year: number): ParsedLeg[] {
     const seg = m[0];
     const at = (s: string, from = 0) => m!.index + seg.indexOf(s, from);
     const day = +m[3], mon = monthIndex(m[4]);
+    const year = resolveYear(hint, mon, day);
     if (!validDate(year, mon, day)) continue;
     const date = `${year}-${pad(mon + 1)}-${pad(day)}`;
     let arrDate = date;
@@ -153,8 +167,8 @@ function parseGds(text: string, year: number): ParsedLeg[] {
 }
 
 /** Prose flights: "Flight SX 121 ... Depart <date>, <time> ... (SYD) ... Arrive ... (HND)". */
-function parseProseFlights(text: string, yearHint: number): ParsedLeg[] {
-  const FL = /\bFlight\s+(?:no\.?\s*|number\s*)?([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?(\d{1,4})\b/g;
+function parseProseFlights(text: string, yearHint: YearHint): ParsedLeg[] {
+  const FL = /\bFlight(?:[ \t]*(?:no\.?|number|#))?[ \t]*:?[ \t]*([A-Z]{2}|[A-Z]\d|\d[A-Z])[ \t]?(\d{1,4})\b/g;
   const hits: { no: string; s: number; e: number; ns: number }[] = [];
   let m;
   while ((m = FL.exec(text))) hits.push({ no: `${m[1]} ${m[2]}`, s: m.index, e: m.index + m[0].length, ns: m.index + m[0].lastIndexOf(m[1]) });
@@ -204,8 +218,8 @@ function parseProseFlights(text: string, yearHint: number): ParsedLeg[] {
 const HOTEL_WORD = /(Hotel|Ryokan|Inn|Hostel|Resort|Lodge|Guesthouse|Guest House|Apartments?|Suites)/;
 function findHotelName(text: string): Field<string> | null {
   const pats = [
-    new RegExp(`(?:stay at|booking at|reservation at|staying at)\\s+([A-Z][^\\n,!.(<]*?)(?=\\s+is\\b|[\\n,!.(<]|$)`),
-    new RegExp(`((?:${HOTEL_WORD.source})\\s+[A-Z][\\w'-]*(?:\\s+[A-Z][\\w'-]*){0,4}|[A-Z][\\w'-]*(?:\\s+[A-Z][\\w'-]*){0,3}\\s+${HOTEL_WORD.source})`),
+    new RegExp(`(?:stay at|booking at|reservation at|staying at)[ \\t]+([A-Z][^\\n,!.(<]*?)(?=[ \\t]+is\\b|[\\n,!.(<]|$)`, 'm'),
+    new RegExp(`((?:${HOTEL_WORD.source})[ \\t]+[A-Z][\\w'-]*(?:[ \\t]+[A-Z][\\w'-]*){0,4}|[A-Z][\\w'-]*(?:[ \\t]+[A-Z][\\w'-]*){0,3}[ \\t]+${HOTEL_WORD.source})`),
   ];
   for (let i = 0; i < pats.length; i++) {
     const m = pats[i].exec(text);
@@ -218,7 +232,7 @@ function findHotelName(text: string): Field<string> | null {
   return null;
 }
 
-function parseHotel(text: string, yearHint: number): ParsedHotel | null {
+function parseHotel(text: string, yearHint: YearHint): ParsedHotel | null {
   const ci = /check[\s-]?in\b/i.exec(text), co = /check[\s-]?out\b/i.exec(text);
   if (!ci || !co) return null;
   const dates = findDates(text, yearHint), times = findTimes(text);

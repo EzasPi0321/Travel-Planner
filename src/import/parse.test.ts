@@ -83,6 +83,32 @@ describe('hotel emails', () => {
   });
 });
 
+describe('emails written differently (core challenge S2 to S4)', () => {
+  it('reads an e-ticket with colons', () => {
+    const t = `Your e-ticket\nFlight: JL 5\nDeparture: 12 December 2026 at 10:05, Tokyo Haneda (HND)\nArrival: 12 December 2026 at 22:30, Sydney (SYD)\nBooking reference: ABC123`;
+    const f = flight(t);
+    expect(f.ref?.value).toBe('ABC123');
+    expect(f.legs.map((l) => `${l.flightNo.value} ${l.from.value}>${l.to.value} ${l.depart.value.time} ${l.arrive.value.time}`)).toEqual(['JL 5 HND>SYD 10:05 22:30']);
+  });
+  it('reads a hotel email whose dates have no year, and marks them unsure', () => {
+    const r = parseEmail(`Your reservation at Shinjuku Granbell Hotel is confirmed\nCheck-in: Mon, Dec 7\nCheck-out: Thu, Dec 10\nConfirmation code: HMX55`, TODAY);
+    const h = r.bookings[0] as ParsedHotel;
+    expect(h.name.value).toBe('Shinjuku Granbell Hotel');
+    expect(h.checkIn.value.date).toBe('2026-12-07');
+    expect(h.checkOut.value.date).toBe('2026-12-10');
+    expect(h.checkIn.sure).toBe(false);
+  });
+  it('rolls a yearless date into next year when it has already passed', () => {
+    const h = hotel(`Booking at Hotel Uni\nCheck-in: 3 Jan\nCheck-out: 5 Jan`);
+    expect(h.checkIn.value.date).toBe('2027-01-03');
+  });
+  it('never runs a hotel name across a line break', () => {
+    const h = hotel(`Booking at Hotel Sakura\nCheck-in date: 2026-12-07\nCheck-out date: 2026-12-10\nReservation number: 77881`);
+    expect(h.name.value).toBe('Hotel Sakura');
+    expect(h.ref?.value).toBe('77881');
+  });
+});
+
 describe('control', () => {
   it('finds nothing in a newsletter and says so', () => {
     const r = parseEmail(E.NEWSLETTER, TODAY);
