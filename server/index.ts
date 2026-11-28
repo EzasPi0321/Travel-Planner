@@ -18,10 +18,11 @@ const server = createServer(createHandler({
   emailDomain,
   aiRead: anthropicKey ? aiReader(anthropicKey) : undefined,
   inboundSecret,
+  staticDir: resolve(process.env.WEB_DIR ?? './dist'),
 }));
 
 server.listen(port, host, () => {
   console.log(`Travel Planner sync & email webhook listening on http://${host}:${port}`);
-  if (!inboundSecret) console.log('No INBOUND_SECRET set: anyone who knows a trip's forwarding address can add bookings to it.');
+  if (!inboundSecret) console.log("No INBOUND_SECRET set: anyone who knows a trip's forwarding address can add bookings to it.");
   console.log(`Forwarding domain: *@${emailDomain} (POST /api/inbound)`);
 });

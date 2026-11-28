@@ -599,3 +599,41 @@ h2:first-child { margin-top: 0; }
   .dates { grid-template-columns: minmax(0, 1fr); }
   .dates input { min-width: 0; }
 }
+
+/* ---- group trips (src/collab) ---- */
+.avatar { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 600; line-height: 1; flex: none; box-shadow: 0 0 0 2px var(--paper); letter-spacing: 0.02em; }
+.stack { display: inline-flex; align-items: center; }
+.stack .avatar + .avatar { margin-left: -7px; }
+.group-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; transition: border-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+.group-btn svg { width: 16px; height: 16px; }
+.group-btn.on { padding: 3px 6px; }
+.group-btn:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .group-btn:hover { border-color: var(--mute); } }
+.offline-dot { position: absolute; right: -2px; top: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn-line); box-shadow: 0 0 0 2px var(--paper); }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; border: 0; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px transparent; transition: box-shadow var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+.swatch.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.swatch.taken { opacity: 0.35; }
+.swatch:active { transform: scale(0.92); }
+.sharebox { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: var(--r); padding: 6px 6px 6px 10px; background: var(--panel); }
+.sharebox > svg { width: 16px; height: 16px; color: var(--mute); flex: none; }
+.sharebox input { flex: 1; min-width: 0; border: 0; background: none; font-family: var(--mono); font-size: 12.5px; color: var(--ink); }
+.members, .activity, .thread { list-style: none; margin: 0; padding: 0; }
+.members li { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.members li:first-child { border-top: 0; }
+.activity li { display: grid; grid-template-columns: 8px 1fr auto; gap: 10px; align-items: baseline; padding: 6px 0; font-size: 13px; }
+.activity .dot { width: 8px; height: 8px; border-radius: 50%; align-self: center; }
+.invite { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--r); background: var(--accent-soft); margin-bottom: 12px; font-size: 14px; }
+.social { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.social .by { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mute); margin-right: 2px; }
+.social .by .avatar { font-size: 8px !important; box-shadow: none; }
+.vote { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--mute); font-size: 12px; font-weight: 500; transition: color var(--dur-hover) ease, border-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+.vote svg { width: 14px; height: 14px; }
+.vote.on { color: #DB2777; border-color: #F9A8D4; background: #FDF2F8; }
+.vote:active { transform: scale(0.94); }
+@media (pointer: coarse) { .vote { min-height: 36px; padding: 4px 10px; } }
+.thread li { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); align-items: start; }
+.thread li:first-child { border-top: 0; }
+.thread p { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+.talk-input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; min-height: 40px; background: var(--paper); }
+.talk-input:focus { border-color: var(--accent); outline: none; }

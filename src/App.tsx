@@ -8,7 +8,11 @@ import { AddPlaceSheet } from './ui/AddPlaceSheet';
 import { DirectionsSheet } from './ui/DirectionsSheet';
 import { SettingsSheet, loadGoogleKey, loadKey } from './ui/SettingsSheet';
 import { MapView, type Line, type Pin } from './ui/MapView';
-import { IBed, ICheck, ICopy, IGear, IMove, INav, IPlane, IPlus, ITrash, Spinner } from './ui/icons';
+import { IBed, ICheck, ICopy, IGear, IMove, INav, IPlane, IPlus, ITrash, IUsers, Spinner } from './ui/icons';
+import { useGroup, readJoinLink, peekGroup, type Session } from './collab/useGroup';
+import { GroupSheet, JoinSheet, Avatar } from './collab/GroupSheet';
+import { GroupContext, PlaceSocial, TalkSheet } from './features/talk/PlaceTalk';
+import type { SharedState } from './collab/changes';
 import { Expander, useDelayedBusy } from './ui/motion';
 import { localEvents, newId, resolveHotelPos } from './import/toBookings';
 import { AI_MODEL } from './import/model';
@@ -36,10 +40,18 @@ function rubberBand(overshoot: number) {
 
 type Modal =
   | { kind: 'import' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
-  | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string } } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number } | null;
+  | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string } } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number }
+  | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | null;
 
 export function App() {
-  const { trip, update, saved, reset } = useTrip(seedTrip);
+  const local = useTrip(seedTrip);
+  const { saved, reset } = local;
+  const groupApi = useGroup(local);
+  const { trip, update, group } = groupApi;
+  // a share link (?join=CODE&server=URL) opens the join screen once
+  const [joinPreview, setJoinPreview] = useState<SharedState | null>(null);
+  const [joinError, setJoinError] = useState('');
+  const joinChecked = useRef(false);
   const [tab, setTab] = useState<'plan' | 'bookings' | 'money'>('plan');
   const [modal, setModal] = useState<Modal>(null);
   const [shownModal, setShownModal] = useState<Modal>(null);
@@ -70,6 +82,17 @@ export function App() {
   const [aiHotelErr, setAiHotelErr] = useState('');
   const showAiHotelSpin = useDelayedBusy(aiHotelBusy);
   const pullingRef = useRef(false);
+
+  useEffect(() => {
+    if (joinChecked.current || !FEATURES.group) return;
+    joinChecked.current = true;
+    const s = readJoinLink(window.location.href);
+    if (!s) return;
+    if (group && group.session.code === s.code) { window.history.replaceState(null, '', window.location.pathname); return; }
+    setModal({ kind: 'join', session: s });
+    peekGroup(s).then(setJoinPreview).catch((e: Error) => setJoinError(`${e.message}. Check that the trip's server is running and reachable from this device.`));
+  }, [group]);
+  const defaultServer = typeof window !== 'undefined' ? (window.location.port === '5173' || window.location.port === '4173' ? `${window.location.protocol}//${window.location.hostname}:8787` : window.location.origin) : '';
 
   const days = tripDays(trip.start, trip.end);
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
@@ -152,7 +175,7 @@ export function App() {
 
   // When sync is connected, push local edits in the background without clobbering server-forwarded bookings.
   useEffect(() => {
-    if (!sync) return;
+    if (!sync || group) return;
     if (pullingRef.current) { pullingRef.current = false; return; }
     const timer = window.setTimeout(() => {
       pushSyncedTrip(sync, trip).then((remote) => {
@@ -262,6 +285,7 @@ export function App() {
   }, [byId, trip, update]);
 
   return (
+    <GroupContext.Provider value={group && FEATURES.group ? { group, openTalk: (placeId) => setModal({ kind: 'talk', placeId }), talk: FEATURES.talk } : null}>
     <div className="app">
       <aside ref={sideRef} className={`side ${tall ? 'tall' : ''} ${sheetDragging ? 'dragging' : ''}`}>
         <button className="handle"
@@ -280,6 +304,14 @@ export function App() {
                 {hotelBookings.length === 1 ? `, ${hotelBookings[0].title}` : hotelBookings.length > 1 ? `, ${hotelBookings.length} hotels` : ''}
               </div>
             </div>
+            {FEATURES.group && (
+              <button className={`group-btn ${group ? 'on' : ''}`} onClick={() => setModal({ kind: 'group' })} aria-label={group ? `Group trip with ${group.state.members.filter((m) => m.id !== 'email').length} people` : 'Plan with friends'}>
+                {group ? (
+                  <span className="stack">{group.state.members.filter((m) => m.id !== 'email').slice(0, 4).map((m) => <Avatar key={m.id} m={m} size={24} me={m.id === group.me.id} />)}</span>
+                ) : <><IUsers /><span>Share</span></>}
+                {group && !group.online && <span className="offline-dot" aria-hidden />}
+              </button>
+            )}
             <button className="icon-btn" onClick={() => setModal({ kind: 'settings' })} aria-label="Settings"><IGear /></button>
           </div>
           <div className="dates">
@@ -515,9 +547,18 @@ export function App() {
         onAdd={(p) => { update((t) => updatePlace(t, p)); setModal(null); flash(`${p.name} updated`); }} />}
       {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.base ?? trip.base} onClose={() => setModal(null)} />}
       {shownModal?.kind === 'food' && FoodSheet && <FoodSheet open={modal?.kind === 'food'} place={shownModal.place} meal={shownModal.meal} at={shownModal.at} onClose={() => setModal(null)} />}
+      {shownModal?.kind === 'group' && <GroupSheet open={modal?.kind === 'group'} onClose={() => setModal(null)} group={group} me={groupApi.me}
+        appUrl={window.location.href.split('?')[0]} defaultServer={defaultServer}
+        onStart={async (server, p) => { await groupApi.start(server, p); flash('Group trip started. Share the link with your friends.'); }}
+        onRename={(p) => { groupApi.renameMe(p); flash('Profile saved'); }} />}
+      {shownModal?.kind === 'join' && <JoinSheet open={modal?.kind === 'join'} preview={joinPreview} me={groupApi.me} error={joinError}
+        onJoin={async (p) => { await groupApi.join(shownModal.session, { ...p }); window.history.replaceState(null, '', window.location.pathname); flash(`You joined ${joinPreview?.trip.name ?? 'the trip'}`); }}
+        onClose={() => { setModal(null); window.history.replaceState(null, '', window.location.pathname); }} />}
+      {shownModal?.kind === 'talk' && group && FEATURES.talk && (() => { const p = trip.places.find((x) => x.id === shownModal.placeId); return p ? <TalkSheet open={modal?.kind === 'talk'} place={p} group={group} onClose={() => setModal(null)} /> : null; })()}
       {shownModal?.kind === 'settings' && <SettingsSheet open={modal?.kind === 'settings'} trip={trip} onTrip={update} onKey={setApiKey} onGoogleKey={setGoogleKey} sync={sync} onSync={setSync}
         onReset={(kind) => { reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); saveSync(null); setSync(null); setResets((n) => n + 1); setBanner(null); }} onClose={() => setModal(null)} />}
     </div>
+    </GroupContext.Provider>
   );
 }
 
@@ -600,7 +641,7 @@ function StopRow({ r, j, date, windowStart, trip, planKey, onDrop, onMove, onDir
         onDragStart={(e) => { e.dataTransfer.setData('text/place', p.id); e.dataTransfer.effectAllowed = 'move'; setDragging(true); }} onDragEnd={() => setDragging(false)}
         onDrop={onDrop(date, j)} onDragOver={(e) => e.preventDefault()}>
         <div className="t">{toHM(r.start)}</div>
-        <div><div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{p.dur} min{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div>{tags.length > 0 && <div className="tags">{tags}</div>}</div>
+        <div><div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{p.dur} min{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div><PlaceSocial placeId={p.id} />{tags.length > 0 && <div className="tags">{tags}</div>}</div>
         <div className="acts">
           <button className="dir" onClick={() => onDir(p)} aria-label={`Directions to ${p.name}`}><INav /><span>Directions</span></button>
           <MoveMenu id={p.id} trip={trip} here={date} onMove={onMove} />
@@ -636,7 +677,7 @@ function Bucket({ title, note, ids, trip, why, onDrop, onMove, onDir, tone }: { 
       <div className="note" style={{ marginBottom: 4 }}>{note}</div>
       {places.map((p) => (
         <div key={p.id} className="stop" draggable onDragStart={(e) => e.dataTransfer.setData('text/place', p.id)} style={{ gridTemplateColumns: '1fr auto' }}>
-          <div><div className="n">{p.name}<small>{p.area ?? 'Your place'}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.open ? ` · ${p.open}–${p.close}` : ''}</small></div>
+          <div><div className="n">{p.name}<small>{p.area ?? 'Your place'}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.open ? ` · ${p.open}–${p.close}` : ''}</small></div><PlaceSocial placeId={p.id} />
             {why?.[p.id] && <div className="tags"><span className="tag warn">{why[p.id]}</span></div>}
             {p.fixed && <div className="tags"><span className="tag lock">ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span></div>}</div>
           <div className="acts">

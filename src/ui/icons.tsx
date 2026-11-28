@@ -15,3 +15,7 @@ export const IGear = () => <svg viewBox="0 0 24 24" {...S}><circle cx="12" cy="1
 export const ICheck = () => <svg viewBox="0 0 24 24" {...S}><path d="M5 13l4 4L19 7" /></svg>;
 export const ICopy = () => <svg viewBox="0 0 24 24" {...S}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>;
 export const Spinner = () => <span className="spinner" aria-hidden="true" />;
+export const IUsers = () => <svg viewBox="0 0 24 24" {...S}><circle cx="9" cy="8" r="3.2" /><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><circle cx="17" cy="9" r="2.6" /><path d="M16 13.6c2.9.2 5 2.2 5 5.4" /></svg>;
+export const IHeart = ({ filled = false }: { filled?: boolean }) => <svg viewBox="0 0 24 24" {...S} fill={filled ? 'currentColor' : 'none'}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>;
+export const IChat = () => <svg viewBox="0 0 24 24" {...S}><path d="M4 5h16v11H9l-5 4z" /></svg>;
+export const ILink = () => <svg viewBox="0 0 24 24" {...S}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>;

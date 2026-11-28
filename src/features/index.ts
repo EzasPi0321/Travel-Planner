@@ -8,6 +8,8 @@ export const FEATURES = {
   food: true, // food near a stop, sample ratings
   expenses: true, // Money tab: shared costs in yen, AUD or USD, settle up
   calendar: true, // Add to calendar: the plan as an .ics file
+  group: true, // Plan with friends: share link, profiles, change log sync (src/collab)
+  talk: true, // votes and comments on places in a group trip (src/features/talk)
 } as const;
 
 export const FoodSheet = FEATURES.food ? Food : null;

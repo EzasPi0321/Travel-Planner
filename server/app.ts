@@ -5,6 +5,9 @@ import { parseEmail } from '../src/import/parse';
 import { toBooking } from '../src/import/toBookings';
 import { addBookings } from '../src/plan/trip';
 import type { StoredTrip, TripStore } from './store';
+import { applyAll, envelope, startShared, type Envelope, type Member } from '../src/collab/changes';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, normalize as normPath, resolve as resolvePath, sep } from 'node:path';
 
 export interface ServerOptions {
   store: TripStore;
@@ -12,6 +15,8 @@ export interface ServerOptions {
   aiRead?: (text: string) => Promise<ReturnType<typeof parseEmail>>;
   /** when set, POST /api/inbound must send it in the x-inbound-secret header (set the same value in your mail provider's webhook) */
   inboundSecret?: string;
+  /** a built web app (vite build output) to serve, so the share link and the app share one address */
+  staticDir?: string;
 }
 
 function json(res: ServerResponse, status: number, body: unknown) {
@@ -20,6 +25,7 @@ function json(res: ServerResponse, status: number, body: unknown) {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
+    'Cache-Control': 'no-store',
   });
   res.end(JSON.stringify(body));
 }
@@ -52,7 +58,16 @@ export function newTripCode(): string {
   return Array.from(randomBytes(20), (b) => abc[b % abc.length]).join('');
 }
 
-export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret }: ServerOptions) {
+const EMAIL_MEMBER: Member = { id: 'email', name: 'Forwarded email', color: '#475569', joinedAt: '1970-01-01T00:00:00Z' };
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
+
+function validMember(m: unknown): m is Member {
+  const x = m as Member;
+  return !!x && typeof x.id === 'string' && /^[a-z0-9-]{6,40}$/i.test(x.id) && typeof x.name === 'string' && x.name.trim().length > 0 && x.name.length <= 40
+    && typeof x.color === 'string' && /^#[0-9a-f]{6}$/i.test(x.color);
+}
+
+export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret, staticDir }: ServerOptions) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     if (req.method === 'OPTIONS') return json(res, 204, {});
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -61,6 +76,39 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
     try {
       if (req.method === 'GET' && path === '/api/health') {
         return json(res, 200, { ok: true, emailDomain });
+      }
+
+      // ---- shared trips: a change log applied in arrival order ----
+      if (req.method === 'POST' && path === '/api/shared') {
+        const body = JSON.parse(await readBody(req) || '{}') as { trip?: Trip; member?: Member };
+        if (!body.trip || body.trip.version !== 1) return json(res, 400, { error: 'Missing valid trip' });
+        if (!validMember(body.member)) return json(res, 400, { error: 'Pick a name (up to 40 characters) and a colour' });
+        const id = newTripCode();
+        const member = { ...body.member, name: body.member.name.trim(), joinedAt: new Date().toISOString() };
+        let shared = startShared(body.trip);
+        shared = applyAll(shared, [envelope(EMAIL_MEMBER.id, { kind: 'join', member: EMAIL_MEMBER }), envelope(member.id, { kind: 'join', member })]);
+        const rec: StoredTrip = { id, inboundEmail: `trip-${id}@${emailDomain}`, trip: shared.trip, forwardedLog: [], updatedAt: new Date().toISOString(), shared };
+        store.set(rec);
+        return json(res, 201, { code: id, inboundEmail: rec.inboundEmail, state: shared });
+      }
+      const sharedMatch = /^\/api\/shared\/([a-z0-9]{4,24})(\/changes)?$/i.exec(path);
+      if (sharedMatch) {
+        const rec = store.get(sharedMatch[1].toLowerCase());
+        if (!rec?.shared) return json(res, 404, { error: 'This trip link is not valid any more' });
+        if (req.method === 'GET' && !sharedMatch[2]) {
+          const since = Number(url.searchParams.get('since') ?? -1);
+          if (since === rec.shared.version) return json(res, 200, { version: since, unchanged: true });
+          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: rec.shared });
+        }
+        if (req.method === 'POST' && sharedMatch[2]) {
+          const body = JSON.parse(await readBody(req) || '{}') as { changes?: Envelope[] };
+          const changes = Array.isArray(body.changes) ? body.changes.slice(0, 200) : [];
+          const ok = changes.filter((e) => e && typeof e.id === 'string' && typeof e.author === 'string' && e.change && typeof e.change.kind === 'string'
+            && e.author !== EMAIL_MEMBER.id && (e.change.kind !== 'join' || validMember((e.change as { member?: unknown }).member)));
+          const shared = applyAll(rec.shared, ok);
+          store.set({ ...rec, shared, trip: shared.trip, updatedAt: new Date().toISOString() });
+          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: shared });
+        }
       }
 
       if (req.method === 'POST' && path === '/api/trips') {
@@ -122,6 +170,15 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
 
         const parsed = aiRead ? await aiRead(fullEmail) : parseEmail(fullEmail);
         const bookings = parsed.bookings.map((b) => toBooking(b));
+        if (rec.shared) {
+          // a shared trip takes the booking as one more change, credited to "Forwarded email"
+          const before = rec.shared.trip.bookings.length;
+          const shared = applyAll(rec.shared, [envelope(EMAIL_MEMBER.id, { kind: 'addBookings', bookings })]);
+          const added = shared.trip.bookings.length - before;
+          store.set({ ...rec, shared, trip: shared.trip, updatedAt: new Date().toISOString(),
+            forwardedLog: [{ at: new Date().toISOString(), subject: subject || '(forwarded email)', added, skipped: bookings.length - added }, ...rec.forwardedLog.slice(0, 19)] });
+          return json(res, 200, { ok: true, tripId, added, skipped: bookings.length - added, notes: parsed.notes, trip: shared.trip });
+        }
         const resAdd = addBookings(rec.trip, bookings);
         const added = bookings.length - resAdd.skipped;
         const next: StoredTrip = {
@@ -137,9 +194,20 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
         return json(res, 200, { ok: true, tripId, added, skipped: resAdd.skipped, notes: parsed.notes, trip: next.trip });
       }
 
+      if (req.method === 'GET' && staticDir && !path.startsWith('/api/')) return serveStatic(res, staticDir, path);
       return json(res, 404, { error: 'Not found' });
     } catch (e) {
       return json(res, 500, { error: (e as Error).message });
     }
   };
+}
+
+/** Serve the built web app; unknown paths get index.html so a share link like /?join=code opens the app. */
+function serveStatic(res: ServerResponse, dir: string, path: string) {
+  const root = resolvePath(dir);
+  let file = resolvePath(root, '.' + normPath(decodeURIComponent(path)));
+  if (!(file === root || file.startsWith(root + sep)) || !existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
+  if (!existsSync(file)) { res.writeHead(404); res.end('Build the app first: npm run build'); return; }
+  res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': file.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable' });
+  res.end(readFileSync(file));
 }

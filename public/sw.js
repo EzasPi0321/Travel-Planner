@@ -1,6 +1,6 @@
 // Keeps the app usable with no network: the page and its files come from this cache when the network fails.
 // Map tiles are not cached here (OpenStreetMap asks apps not to bulk-cache tiles); the browser's own cache keeps recent ones.
-const CACHE = 'travel-planner-v2';
+const CACHE = 'travel-planner-v3';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './icon.svg', './manifest.webmanifest'])).then(() => self.skipWaiting()));
@@ -13,7 +13,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // live data from the sync server is never cached: a cached answer would hide friends' changes
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') {
     // network first, so a new version shows up; the cached page when offline
     e.respondWith(fetch(req).then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./index.html', copy)); return res; })
