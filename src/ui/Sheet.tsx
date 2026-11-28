@@ -1,20 +1,64 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-export function Sheet({ title, eyebrow, onClose, children, foot, narrow = true }: { title: ReactNode; eyebrow?: string; onClose: () => void; children: ReactNode; foot?: ReactNode; narrow?: boolean }) {
+interface SheetProps {
+  title: ReactNode;
+  eyebrow?: string;
+  onClose: () => void;
+  children: ReactNode;
+  foot?: ReactNode;
+  narrow?: boolean;
+  open?: boolean;
+  bodyClass?: string;
+}
+
+export function Sheet({ title, eyebrow, onClose, children, foot, narrow = true, open = true, bodyClass = 'sb' }: SheetProps) {
+  const [entered, setEntered] = useState(false);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const prevFocus = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
+    if (open) {
+      prevFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      let innerRaf = 0;
+      const outerRaf = requestAnimationFrame(() => {
+        innerRaf = requestAnimationFrame(() => setEntered(true));
+      });
+      return () => {
+        cancelAnimationFrame(outerRaf);
+        cancelAnimationFrame(innerRaf);
+      };
+    }
+    setEntered(false);
+    const restore = prevFocus.current;
+    if (restore && restore.isConnected && !restore.closest('.sheet')) restore.focus();
+  }, [open]);
+
+  useEffect(() => {
+    const scrimEl = scrimRef.current as (HTMLDivElement & { inert: boolean }) | null;
+    const sheetEl = sheetRef.current as (HTMLElement & { inert: boolean }) | null;
+    if (scrimEl) scrimEl.inert = !open;
+    if (sheetEl) sheetEl.inert = !open;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+  }, [open, onClose]);
+
+  const isOpen = open && entered;
   return (
     <>
-      <div className="scrim" onClick={onClose} />
-      <section className={`sheet ${narrow ? 'narrow' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : eyebrow}>
+      <div ref={scrimRef} className="scrim" data-open={isOpen ? 'true' : 'false'} aria-hidden={!open} onClick={open ? onClose : undefined} />
+      <section ref={sheetRef} className={`sheet ${narrow ? 'narrow' : ''}`} data-open={isOpen ? 'true' : 'false'}
+        role="dialog" aria-modal="true" aria-hidden={!open} aria-label={typeof title === 'string' ? title : eyebrow}>
         <div className="sh">
           <div>{eyebrow && <div className="sh-sub">{eyebrow}</div>}<b>{title}</b></div>
           <button className="xbtn" onClick={onClose} aria-label="Close">×</button>
         </div>
-        <div className="sb">{children}</div>
+        <div className={bodyClass}>{children}</div>
         {foot && <div className="sf">{foot}</div>}
       </section>
     </>

@@ -26,10 +26,10 @@ export function spotsNear(p: Place, meal: 'lunch' | 'dinner'): Spot[] {
   })).sort((a, b) => b.tabelog - a.tabelog);
 }
 
-export function FoodSheet({ place, meal, at, onClose }: { place: Place; meal: 'lunch' | 'dinner'; at: number; onClose: () => void }) {
+export function FoodSheet({ open = true, place, meal, at, onClose }: { open?: boolean; place: Place; meal: 'lunch' | 'dinner'; at: number; onClose: () => void }) {
   const spots = spotsNear(place, meal);
   return (
-    <Sheet eyebrow={`${meal === 'lunch' ? 'Lunch' : 'Dinner'} near stop · ${toHM(at)}`} title={`Food near ${place.name}`} onClose={onClose}>
+    <Sheet open={open} eyebrow={`${meal === 'lunch' ? 'Lunch' : 'Dinner'} near stop · ${toHM(at)}`} title={`Food near ${place.name}`} onClose={onClose}>
       <div className="pad">
         <p className="note" style={{ marginTop: 0 }}>Google ratings beside Tabelog scores (3.5+ is top tier). Sample data — live ratings come in phase 2.</p>
         <div style={{ display: 'grid', gap: 10 }}>

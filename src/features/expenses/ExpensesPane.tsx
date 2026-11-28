@@ -1,7 +1,8 @@
 // Feature: shared expenses. Cut by deleting src/features/expenses and its line in src/features/index.ts.
 // Stored under its own browser key, so the trip model knows nothing about it.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { balances, DEFAULT_RATES, fmtYen, fromYen, settle, toYen, type Currency, type Expense, type Wallet } from './money';
+import { Expander, RollingNumber, useShake } from '../../ui/motion';
 
 const KEY = 'travel-planner.wallet.v1';
 /** Called when the user starts a fresh trip, so old costs do not carry over. */
@@ -24,23 +25,53 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   useEffect(() => { setW((x) => fit(x, travellers)); }, [travellers]);
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { /* storage blocked */ } }, [w]);
   const [draft, setDraft] = useState({ what: '', amount: '', currency: 'JPY' as Currency, paidBy: 0, split: [] as number[] });
+  const [deleted, setDeleted] = useState<{ item: Expense; index: number } | null>(null);
+  const undoTimer = useRef<number>();
+  const [shaking, triggerShake] = useShake();
+  const whatRef = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+
   const everyone = w.people.map((_, i) => i);
   const paidBy = draft.paidBy < w.people.length ? draft.paidBy : 0;
   const rawSplit = draft.split.filter((i) => i < w.people.length);
   const split = rawSplit.length ? rawSplit : everyone;
   const amount = parseFloat(draft.amount);
-  const ok = draft.what.trim() && Number.isFinite(amount) && amount > 0 && amount < 10_000_000;
+  const ok = !!draft.what.trim() && Number.isFinite(amount) && amount > 0 && amount < 10_000_000;
   const bal = balances(w);
   const total = w.expenses.reduce((s, e) => s + toYen(e.amount, e.currency, w.rates), 0);
   // costs that involve a traveller no longer in the trip are not settled; say so instead of hiding them
   const orphans = w.expenses.filter((e) => e.paidBy >= w.people.length || e.split.some((i) => i >= w.people.length));
-  const row = undefined;
+
+  useEffect(() => () => window.clearTimeout(undoTimer.current), []);
 
   const add = () => {
-    if (!ok) return;
+    if (!ok || !split.length) {
+      triggerShake();
+      if (!draft.what.trim()) whatRef.current?.focus();
+      else amountRef.current?.focus();
+      return;
+    }
     const ex: Expense = { id: `x-${Date.now().toString(36)}`, what: draft.what.trim(), amount, currency: draft.currency, paidBy, split, date: today };
     setW({ ...w, expenses: [ex, ...w.expenses] });
     setDraft({ ...draft, what: '', amount: '', paidBy });
+  };
+
+  const removeExpense = (e: Expense, index: number) => {
+    setW({ ...w, expenses: w.expenses.filter((x) => x.id !== e.id) });
+    setDeleted({ item: e, index });
+    window.clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setDeleted(null), 6000);
+  };
+
+  const undoDelete = () => {
+    if (!deleted) return;
+    window.clearTimeout(undoTimer.current);
+    setW((cur) => {
+      const next = [...cur.expenses];
+      next.splice(Math.min(deleted.index, next.length), 0, deleted.item);
+      return { ...cur, expenses: next };
+    });
+    setDeleted(null);
   };
 
   return (
@@ -48,7 +79,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingBottom: 12, borderBottom: '1px solid var(--line)' }}>
         <div>
           <div className="note">Total spent</div>
-          <b style={{ fontSize: 24, fontWeight: 600 }}>{fmtYen(total)}</b>
+          <b style={{ fontSize: 24, fontWeight: 600 }}><RollingNumber value={total} format={fmtYen} /></b>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div className="note">{w.people.length} traveller{w.people.length > 1 ? 's' : ''}</div>
@@ -57,18 +88,20 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       </div>
 
       <h2>Add a cost</h2>
-      <label className="fr" style={row}><span>What</span><input value={draft.what} placeholder="Dinner in Omoide Yokocho" onChange={(e) => setDraft({ ...draft, what: e.target.value })} /></label>
-      <div className="fr" style={row}><span>Amount</span><div className="two">
-        <input inputMode="decimal" aria-label="Amount" value={draft.amount} placeholder="4800" onChange={(e) => setDraft({ ...draft, amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && add()} />
-        <select aria-label="Currency" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value as Currency })}><option>JPY</option><option>AUD</option><option>USD</option></select>
-      </div></div>
-      <label className="fr" style={row}><span>Paid by</span><select value={paidBy} onChange={(e) => setDraft({ ...draft, paidBy: +e.target.value })}>{w.people.map((p, i) => <option key={i} value={i}>{p}</option>)}</select></label>
-      <div className="fr" style={row}><span>Split with</span><div className="samples" style={{ margin: 0 }}>
+      <div className={shaking ? 'shake' : ''}>
+        <label className="fr"><span>What</span><input ref={whatRef} value={draft.what} placeholder="Dinner in Omoide Yokocho" onChange={(e) => setDraft({ ...draft, what: e.target.value })} /></label>
+        <div className="fr"><span>Amount</span><div className="two">
+          <input ref={amountRef} inputMode="decimal" aria-label="Amount" value={draft.amount} placeholder="4800" onChange={(e) => setDraft({ ...draft, amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && add()} />
+          <select aria-label="Currency" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value as Currency })}><option>JPY</option><option>AUD</option><option>USD</option></select>
+        </div></div>
+      </div>
+      <label className="fr"><span>Paid by</span><select value={paidBy} onChange={(e) => setDraft({ ...draft, paidBy: +e.target.value })}>{w.people.map((p, i) => <option key={i} value={i}>{p}</option>)}</select></label>
+      <div className="fr"><span>Split with</span><div className="samples" style={{ margin: 0 }}>
         {w.people.map((p, i) => { const on = split.includes(i); return (
           <button key={i} className="chip" aria-pressed={on} style={on ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
             onClick={() => { const next = on ? split.filter((x) => x !== i) : [...split, i].sort(); setDraft({ ...draft, split: next.length === w.people.length ? [] : next }); }}>{p}</button>); })}
       </div></div>
-      <button className="btn wide" style={{ marginTop: 12 }} disabled={!ok || !split.length} onClick={add}>Add cost</button>
+      <button className="btn wide" data-wide="true" style={{ marginTop: 12 }} disabled={!ok || !split.length} onClick={add}>Add cost</button>
 
       <h2>Settle up</h2>
       {orphans.length > 0 && <div className="notes" style={{ marginBottom: 8 }}><p>{orphans.length} cost{orphans.length > 1 ? 's' : ''} ({orphans.map((e) => e.what).join(', ')}) involve a traveller no longer in this trip and {orphans.length > 1 ? 'are' : 'is'} left out of settling. Raise the number of travellers in Settings to include {orphans.length > 1 ? 'them' : 'it'}.</p></div>}
@@ -80,18 +113,26 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       )) : <div className="empty">{w.expenses.length ? 'Everyone is even' : 'Nothing to settle yet'}</div>}
 
       <h2>Costs</h2>
-      {w.expenses.length ? w.expenses.map((e) => (
+      <Expander open={!!deleted}>
+        {deleted && (
+          <div className="banner" style={{ marginTop: 0, marginBottom: 8 }}>
+            <span>Removed “{deleted.item.what}” · <button className="linkbtn" onClick={undoDelete}>Undo</button></span>
+            <button className="xbtn" onClick={() => setDeleted(null)} aria-label="Dismiss">×</button>
+          </div>
+        )}
+      </Expander>
+      {w.expenses.length ? w.expenses.map((e, i) => (
         <div key={e.id} className="stop" style={{ gridTemplateColumns: '1fr auto auto' }}>
-          <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === w.people.length ? 'between everyone' : e.split.map((i) => w.people[i]).join(', ')}</small></div>
+          <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === w.people.length ? 'between everyone' : e.split.map((x) => w.people[x]).join(', ')}</small></div>
           <div style={{ textAlign: 'right' }}>{e.currency === 'JPY' ? fmtYen(e.amount) : `${e.currency} ${e.amount.toFixed(2)}`}{e.currency !== 'JPY' && <div className="note">{fmtYen(toYen(e.amount, e.currency, w.rates))}</div>}</div>
-          <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => setW({ ...w, expenses: w.expenses.filter((x) => x.id !== e.id) })}>×</button>
+          <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => removeExpense(e, i)}>×</button>
         </div>
       )) : <div className="empty">No costs logged</div>}
 
       <h2>Names and rates</h2>
-      {w.people.map((p, i) => <label key={i} className="fr" style={row}><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}
+      {w.people.map((p, i) => <label key={i} className="fr"><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}
       {(['AUD', 'USD'] as Currency[]).map((c) => (
-        <label key={c} className="fr" style={row}><span>1 {c} =</span><input type="number" min={1} step={0.1} value={w.rates[c]} onChange={(e) => setW({ ...w, rates: { ...w.rates, [c]: Math.max(0.01, +e.target.value || DEFAULT_RATES[c]) } })} /></label>
+        <label key={c} className="fr"><span>1 {c} =</span><input type="number" min={1} step={0.1} value={w.rates[c]} onChange={(e) => setW({ ...w, rates: { ...w.rates, [c]: Math.max(0.01, +e.target.value || DEFAULT_RATES[c]) } })} /></label>
       ))}
       <p className="note">Rates are editable (yen per unit). Splits round to whole yen and always sum to zero.</p>
     </div>

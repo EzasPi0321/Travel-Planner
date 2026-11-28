@@ -2,11 +2,14 @@ import { useMemo, useState } from 'react';
 import type { LatLng, Place } from '../types';
 import { CATALOGUE } from '../data/places';
 import { Sheet } from './Sheet';
+import { Spinner } from './icons';
+import { useDelayedBusy } from './motion';
 import { DOW, isISO } from '../dates';
 import { newId } from '../import/toBookings';
 import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
 
 interface Props {
+  open?: boolean;
   have: Set<string>;
   editing?: Place;
   draft?: Partial<Place>;
@@ -19,7 +22,7 @@ interface Props {
 
 const CITIES = ['All', 'Tokyo', 'Kyoto', 'Osaka', 'Nara', 'Hakone', 'Kamakura', 'Hiroshima', 'Kanazawa', 'Sapporo', 'Fukuoka'];
 
-export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, onPickMode, googleKey }: Props) {
+export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClose, picked, onPickMode, googleKey }: Props) {
   const init = editing ?? draft;
   const [q, setQ] = useState('');
   const [city, setCity] = useState('All');
@@ -27,6 +30,7 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
   const [liveHits, setLiveHits] = useState<PlaceHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState('');
+  const showSearchSpin = useDelayedBusy(searching);
   const [own, setOwn] = useState(() => ({
     name: init?.name ?? '',
     city: init?.city ?? '',
@@ -83,6 +87,13 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
     setMode('own');
   };
 
+  // Postel's law: allow pasting "35.6812, 139.7671" into Latitude and normalize both fields cleanly
+  const onLatInput = (raw: string) => {
+    const pair = raw.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/);
+    if (pair) setOwn({ ...own, lat: pair[1], lng: pair[2] });
+    else setOwn({ ...own, lat: raw.trim() });
+  };
+
   const buildDraft = (): Partial<Place> => ({
     ...(editing ?? {}),
     name: own.name.trim(),
@@ -108,7 +119,7 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
   });
 
   return (
-    <Sheet eyebrow={editing ? 'Edit place' : 'Add a place'} title={editing ? editing.name : mode === 'search' ? 'Find a place in Japan' : 'Add your own place'} onClose={onClose}
+    <Sheet open={open} eyebrow={editing ? 'Edit place' : 'Add a place'} title={editing ? editing.name : mode === 'search' ? 'Find a place in Japan' : 'Add your own place'} onClose={onClose}
       foot={mode === 'own' ? <>
         <button className="btn" disabled={!ownOk} onClick={() => onAdd(buildPlace())}>{editing ? 'Save changes' : 'Add to wishlist'}</button>
         {!editing && <button className="ghost" onClick={() => setMode('search')}>Back to search</button>}
@@ -121,7 +132,8 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && runLiveSearch(q)} aria-label="Search places" />
             <button className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
-              {searching ? 'Searching…' : googleKey ? 'Google Search' : 'Search Japan'}
+              {showSearchSpin && <Spinner />}
+              {showSearchSpin ? 'Searching…' : googleKey ? 'Google Search' : 'Search Japan'}
             </button>
           </div>
           <div className="samples" style={{ marginTop: 8 }}>
@@ -138,7 +150,7 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
               {liveHits.map((h) => (
                 <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
                   <div className="n">{h.name}<small>{h.subtitle}{h.open ? ` · ${h.open}–${h.close}` : ''}</small></div>
-                  <div className="acts" style={{ gap: 4 }}>
+                  <div className="acts">
                     <button className="chip" onClick={() => applyHit(h)}>Edit</button>
                     <button className="chip" style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}
                       onClick={() => onAdd({ id: newId('p'), name: h.name, city: h.city, area: h.subtitle.split(',')[0]?.trim(), lat: h.lat, lng: h.lng, dur: 60, open: h.open, close: h.close, custom: true })}>Add</button>
@@ -158,7 +170,7 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
             ))}
             {!hits.length && !liveHits.length && <div className="empty">No built-in match for “{q}”. Use {googleKey ? 'Google Search' : 'Search Japan'} or add it manually.</div>}
           </div>
-          <button className="ghost" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Add your own place by name, search or map position</button>
+          <button className="ghost" data-wide="true" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Add your own place by name, search or map position</button>
         </div>
       ) : (
         <div className="pad">
@@ -168,7 +180,8 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
                 placeholder={googleKey ? 'Search Google Places' : 'Search places in Japan'}
                 value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runLiveSearch(q)} />
               <button type="button" className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
-                {searching ? '…' : googleKey ? 'Google Search' : 'Search'}
+                {showSearchSpin && <Spinner />}
+                {showSearchSpin ? 'Searching…' : googleKey ? 'Google Search' : 'Search'}
               </button>
             </div>
           )}
@@ -184,26 +197,29 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
             </div>
           )}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
-          <label className="fr" style={{ opacity: 1, animation: 'none' }}><span>Name</span><input value={own.name} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
-          <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Position</span>
-            <div className="two"><input aria-label="Latitude" inputMode="decimal" value={own.lat} onChange={(e) => setOwn({ ...own, lat: e.target.value })} placeholder="35.68" /><input aria-label="Longitude" inputMode="decimal" value={own.lng} onChange={(e) => setOwn({ ...own, lng: e.target.value })} placeholder="139.76" /></div>
+          <label className="fr"><span>Name</span><input value={own.name} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
+          <div className="fr"><span>Position</span>
+            <div className="two">
+              <input aria-label="Latitude" inputMode="decimal" value={own.lat} onChange={(e) => onLatInput(e.target.value)} placeholder="35.68 or 35.68, 139.76" />
+              <input aria-label="Longitude" inputMode="decimal" value={own.lng} onChange={(e) => setOwn({ ...own, lng: e.target.value.trim() })} placeholder="139.76" />
+            </div>
           </div>
-          <button type="button" className="linkbtn" style={{ margin: '2px 0 8px 100px', fontSize: 13.5 }} onClick={() => onPickMode(buildDraft())}>Tap the map to set the position</button>
-          <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Open</span><div className="two"><input type="time" aria-label="Opens" value={own.open} onChange={(e) => setOwn({ ...own, open: e.target.value })} /><input type="time" aria-label="Closes" value={own.close} onChange={(e) => setOwn({ ...own, close: e.target.value })} /></div></div>
-          <label className="fr" style={{ opacity: 1, animation: 'none' }}><span>Minutes there</span><input type="number" min={10} max={600} step={5} value={own.dur} onChange={(e) => setOwn({ ...own, dur: e.target.value })} /></label>
-          <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Closed on</span>
+          <button type="button" className="linkbtn" style={{ margin: '2px 0 8px 104px', fontSize: 13 }} onClick={() => onPickMode(buildDraft())}>Tap the map to set the position</button>
+          <div className="fr"><span>Open</span><div className="two"><input type="time" aria-label="Opens" value={own.open} onChange={(e) => setOwn({ ...own, open: e.target.value })} /><input type="time" aria-label="Closes" value={own.close} onChange={(e) => setOwn({ ...own, close: e.target.value })} /></div></div>
+          <label className="fr"><span>Minutes there</span><input type="number" min={10} max={600} step={5} value={own.dur} onChange={(e) => setOwn({ ...own, dur: e.target.value })} /></label>
+          <div className="fr"><span>Closed on</span>
             <div className="samples" style={{ margin: 0 }}>{DOW.map((d, i) => (
               <button key={d} type="button" className="chip" aria-pressed={own.closed.includes(i)} style={own.closed.includes(i) ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
                 onClick={() => setOwn({ ...own, closed: own.closed.includes(i) ? own.closed.filter((x) => x !== i) : [...own.closed, i] })}>{d}</button>
             ))}</div>
           </div>
-          <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Ticket time</span>
+          <div className="fr"><span>Ticket time</span>
             <div className="two">
               <input type="date" aria-label="Ticket date" value={own.fixedDate} onChange={(e) => setOwn({ ...own, fixedDate: e.target.value })} />
               <input type="time" aria-label="Ticket time" value={own.fixedTime} onChange={(e) => setOwn({ ...own, fixedTime: e.target.value })} />
             </div>
           </div>
-          {(own.fixedDate || own.fixedTime) && <button type="button" className="linkbtn" style={{ margin: '0 0 6px 100px', fontSize: 13 }} onClick={() => setOwn({ ...own, fixedDate: '', fixedTime: '' })}>Clear timed ticket</button>}
+          {(own.fixedDate || own.fixedTime) && <button type="button" className="linkbtn" style={{ margin: '0 0 6px 104px', fontSize: 13 }} onClick={() => setOwn({ ...own, fixedDate: '', fixedTime: '' })}>Clear timed ticket</button>}
           {!ownOk && own.name && <p className="note">Needs a name, a valid map position, opening time before closing time (or both blank for 24h), and a complete ticket date and time if set.</p>}
         </div>
       )}

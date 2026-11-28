@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Trip } from '../types';
 import { Sheet } from './Sheet';
+import { Spinner } from './icons';
+import { useDelayedBusy } from './motion';
 import { AI_MODEL } from '../import/model';
 import { createSyncedTrip, joinSyncedTrip, pullSyncedTrip, saveSync, type SyncConfig } from '../sync';
 
@@ -14,6 +16,7 @@ export function loadGoogleKey(): string { try { return localStorage.getItem(GKEY
 function saveGoogleKey(k: string) { try { if (k) localStorage.setItem(GKEY, k); else localStorage.removeItem(GKEY); } catch { /* storage blocked */ } }
 
 interface Props {
+  open?: boolean;
   trip: Trip;
   onTrip: (f: (t: Trip) => Trip) => void;
   onKey: (k: string) => void;
@@ -24,82 +27,100 @@ interface Props {
   onClose: () => void;
 }
 
-export function SettingsSheet({ trip, onTrip, onKey, onGoogleKey, sync, onSync, onReset, onClose }: Props) {
+export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, sync, onSync, onReset, onClose }: Props) {
   const [key, setKey] = useState(loadKey());
   const [gKey, setGKey] = useState(loadGoogleKey());
+  const [gSaved, setGSaved] = useState(false);
+  const [kSaved, setKSaved] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [serverUrl, setServerUrl] = useState(sync?.serverUrl ?? 'http://localhost:8787');
   const [joinCode, setJoinCode] = useState('');
   const [syncMsg, setSyncMsg] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
+  const showSyncSpin = useDelayedBusy(syncBusy);
 
-  const row = { opacity: 1, animation: 'none' } as const;
+  useEffect(() => {
+    if (!gSaved) return;
+    const t = window.setTimeout(() => setGSaved(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [gSaved]);
+
+  useEffect(() => {
+    if (!kSaved) return;
+    const t = window.setTimeout(() => setKSaved(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [kSaved]);
 
   const startSync = async () => {
-    setSyncMsg('');
+    setSyncMsg(''); setSyncBusy(true);
     try {
       const r = await createSyncedTrip(serverUrl, trip);
       onSync({ serverUrl: serverUrl.trim().replace(/\/+$/, ''), tripId: r.id, inboundEmail: r.inboundEmail });
       setSyncMsg(`Connected. Share code: ${r.id} · Email: ${r.inboundEmail}`);
     } catch (e) { setSyncMsg((e as Error).message); }
+    finally { setSyncBusy(false); }
   };
 
   const joinSync = async () => {
-    setSyncMsg('');
+    setSyncMsg(''); setSyncBusy(true);
     try {
       const r = await joinSyncedTrip(serverUrl, joinCode);
       onSync({ serverUrl: serverUrl.trim().replace(/\/+$/, ''), tripId: r.id, inboundEmail: r.inboundEmail });
       onTrip(() => r.trip);
       setSyncMsg(`Joined trip ${r.id}.`);
     } catch (e) { setSyncMsg((e as Error).message); }
+    finally { setSyncBusy(false); }
   };
 
   const pullNow = async () => {
     if (!sync) return;
-    setSyncMsg('');
+    setSyncMsg(''); setSyncBusy(true);
     try {
       const r = await pullSyncedTrip(sync);
       onTrip(() => r.trip);
       setSyncMsg(`Synced (${r.trip.bookings.length} booking${r.trip.bookings.length === 1 ? '' : 's'}).`);
     } catch (e) { setSyncMsg((e as Error).message); }
+    finally { setSyncBusy(false); }
   };
 
   return (
-    <Sheet eyebrow="Settings" title="Trip, maps and sync" onClose={onClose}>
+    <Sheet open={open} eyebrow="Settings" title="Trip, maps and sync" onClose={onClose}>
       <div className="pad">
         <h2>Trip</h2>
-        <label className="fr" style={row}><span>Name</span><input value={trip.name} maxLength={40} onChange={(e) => onTrip((t) => ({ ...t, name: e.target.value || 'Trip' }))} /></label>
-        <label className="fr" style={row}><span>Travellers</span><input type="number" min={1} max={12} value={trip.travellers} onChange={(e) => onTrip((t) => ({ ...t, travellers: Math.min(12, Math.max(1, Math.round(+e.target.value) || 1)) }))} /></label>
+        <label className="fr"><span>Name</span><input value={trip.name} maxLength={40} onChange={(e) => onTrip((t) => ({ ...t, name: e.target.value || 'Trip' }))} /></label>
+        <label className="fr"><span>Travellers</span><input type="number" min={1} max={12} value={trip.travellers} onChange={(e) => onTrip((t) => ({ ...t, travellers: Math.min(12, Math.max(1, Math.round(+e.target.value) || 1)) }))} /></label>
         <p className="note">Routes follow your booked hotels in Bookings (checkout to check-in on move days).</p>
 
         <h2>Google Maps & Places</h2>
-        <label className="fr" style={row}><span>Google key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="AIza…" value={gKey} onChange={(e) => setGKey(e.target.value.trim())} /></label>
-        {(gKey !== loadGoogleKey() || loadGoogleKey()) && (
+        <label className="fr"><span>Google key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="AIza…" value={gKey} onChange={(e) => setGKey(e.target.value.trim())} /></label>
+        {(gKey !== loadGoogleKey() || loadGoogleKey() || gSaved) && (
           <div className="samples">
-            {gKey !== loadGoogleKey() && <button className="btn" onClick={() => { saveGoogleKey(gKey); onGoogleKey(gKey); }}>Save Google key</button>}
-            {loadGoogleKey() && <button className="ghost" onClick={() => { saveGoogleKey(''); setGKey(''); onGoogleKey(''); }}>Use OpenStreetMap</button>}
+            {gKey !== loadGoogleKey() && <button className="btn" onClick={() => { saveGoogleKey(gKey); onGoogleKey(gKey); setGSaved(true); }}>Save Google key</button>}
+            {loadGoogleKey() && <button className="ghost" onClick={() => { saveGoogleKey(''); setGKey(''); onGoogleKey(''); setGSaved(false); }}>Use OpenStreetMap</button>}
+            {gSaved && <span className="note ok-note" role="status">Saved</span>}
           </div>
         )}
         <p className="note">Kept in this browser only. Without a key, OpenStreetMap and Leaflet run free.</p>
 
         <h2>Sync & email forwarding</h2>
-        <label className="fr" style={row}><span>Server URL</span><input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder="http://localhost:8787" /></label>
+        <label className="fr"><span>Server URL</span><input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder="http://localhost:8787" /></label>
         {sync ? (
           <div className="card-b">
             <div className="note">Trip code: <b>{sync.tripId}</b> · Forwarding: <b>{sync.inboundEmail}</b></div>
             <div className="samples">
-              <button type="button" className="ghost" onClick={pullNow}>Sync now</button>
-              <button type="button" className="ghost" onClick={() => { saveSync(null); onSync(null); setSyncMsg('Disconnected'); }}>Disconnect</button>
+              <button type="button" className="ghost" disabled={syncBusy} onClick={pullNow}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Syncing…' : 'Sync now'}</button>
+              <button type="button" className="ghost" disabled={syncBusy} onClick={() => { saveSync(null); onSync(null); setSyncMsg('Disconnected'); }}>Disconnect</button>
             </div>
           </div>
         ) : (
           <>
             <div className="samples">
-              <button type="button" className="ghost" onClick={startSync}>Create sync & forwarding address</button>
+              <button type="button" className="ghost" disabled={syncBusy} onClick={startSync}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Creating…' : 'Create sync & forwarding address'}</button>
             </div>
-            <div className="fr" style={{ ...row, marginTop: 8 }}><span>Join code</span>
+            <div className="fr" style={{ marginTop: 8 }}><span>Join code</span>
               <div style={{ display: 'flex', gap: 8 }}>
-                <input value={joinCode} placeholder="ab12cd34" onChange={(e) => setJoinCode(e.target.value)} />
-                <button type="button" className="ghost" disabled={!joinCode.trim()} onClick={joinSync}>Join</button>
+                <input value={joinCode} placeholder="ab12cd34" onChange={(e) => setJoinCode(e.target.value.trim())} />
+                <button type="button" className="ghost" disabled={!joinCode.trim() || syncBusy} onClick={joinSync}>{showSyncSpin ? 'Joining…' : 'Join'}</button>
               </div>
             </div>
           </>
@@ -108,11 +129,12 @@ export function SettingsSheet({ trip, onTrip, onKey, onGoogleKey, sync, onSync, 
         <p className="note">Run <code>npm run server</code> to sync desktop, iOS and Android and ingest forwarded emails.</p>
 
         <h2>Claude AI</h2>
-        <label className="fr" style={row}><span>API key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value.trim())} /></label>
-        {(key !== loadKey() || loadKey()) && (
+        <label className="fr"><span>API key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value.trim())} /></label>
+        {(key !== loadKey() || loadKey() || kSaved) && (
           <div className="samples">
-            {key !== loadKey() && <button className="btn" onClick={() => { saveKey(key); onKey(key); }}>Save key</button>}
-            {loadKey() && <button className="ghost" onClick={() => { saveKey(''); setKey(''); onKey(''); }}>Remove key</button>}
+            {key !== loadKey() && <button className="btn" onClick={() => { saveKey(key); onKey(key); setKSaved(true); }}>Save key</button>}
+            {loadKey() && <button className="ghost" onClick={() => { saveKey(''); setKey(''); onKey(''); setKSaved(false); }}>Remove key</button>}
+            {kSaved && <span className="note ok-note" role="status">Saved</span>}
           </div>
         )}
         <p className="note">Optional ({AI_MODEL}). Sent only to Anthropic for email import and hotel picks.</p>
@@ -120,8 +142,8 @@ export function SettingsSheet({ trip, onTrip, onKey, onGoogleKey, sync, onSync, 
         <h2>Reset</h2>
         {confirm ? (
           <div className="samples"><span className="note">Delete this trip, places and bookings from this browser?</span>
-            <button className="btn" style={{ background: 'var(--err)' }} onClick={() => { onReset(); onClose(); }}>Delete trip</button>
-            <button className="ghost" onClick={() => setConfirm(false)}>Cancel</button></div>
+            <button className="ghost" autoFocus onClick={() => setConfirm(false)}>Cancel</button>
+            <button className="btn" style={{ background: 'var(--err)' }} onClick={() => { onReset(); onClose(); }}>Delete trip</button></div>
         ) : <button className="ghost" onClick={() => setConfirm(true)}>Start a fresh trip</button>}
       </div>
     </Sheet>

@@ -4,10 +4,10 @@ import { Sheet } from './Sheet';
 import { crowKm, leg, mapsLink } from '../plan/geo';
 import { ITrain, IWalk } from './icons';
 
-interface Props { to: LatLng & { name: string }; base: LatLng & { name: string }; onClose: () => void }
+interface Props { open?: boolean; to: LatLng & { name: string }; base: LatLng & { name: string }; onClose: () => void }
 
 /** From where you are now (when the browser allows it), else from where you stay. Estimates here; real steps in Google Maps. */
-export function DirectionsSheet({ to, base, onClose }: Props) {
+export function DirectionsSheet({ open = true, to, base, onClose }: Props) {
   const [from, setFrom] = useState<{ pos: LatLng; name: string; real: boolean }>({ pos: base, name: base.name, real: false });
   const [msg, setMsg] = useState('');
   const locate = () => {
@@ -22,8 +22,8 @@ export function DirectionsSheet({ to, base, onClose }: Props) {
   const far = crowKm(from.pos, to) > 60;
   const modes = [0, 2].map((w) => leg(from.pos, to, w as 0 | 2));
   return (
-    <Sheet eyebrow="Directions" title={`To ${to.name}`} onClose={onClose}
-      foot={<a className="btn wide" style={{ textAlign: 'center', textDecoration: 'none' }} href={mapsLink(to)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>}>
+    <Sheet open={open} eyebrow="Directions" title={`To ${to.name}`} onClose={onClose}
+      foot={<a className="btn wide" data-wide="true" style={{ textAlign: 'center', textDecoration: 'none' }} href={mapsLink(to)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>}>
       <div className="pad">
         <div className="card-b" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ flex: 1 }}>From <b>{from.name}</b>{!from.real && <span className="note"> (hotel base)</span>}</span>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTrip } from './store';
 import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from './types';
 import { tripDays, fmtDay, toHM, hm, toMin } from './dates';
@@ -8,7 +8,8 @@ import { AddPlaceSheet } from './ui/AddPlaceSheet';
 import { DirectionsSheet } from './ui/DirectionsSheet';
 import { SettingsSheet, loadGoogleKey, loadKey } from './ui/SettingsSheet';
 import { MapView, type Line, type Pin } from './ui/MapView';
-import { IBed, IGear, IMove, INav, IPlane, IPlus, ITrash } from './ui/icons';
+import { IBed, ICheck, ICopy, IGear, IMove, INav, IPlane, IPlus, ITrash, Spinner } from './ui/icons';
+import { Expander, useDelayedBusy } from './ui/motion';
 import { localEvents, newId, resolveHotelPos } from './import/toBookings';
 import { AI_MODEL } from './import/model';
 import { autoPlan, applyPlan } from './plan/autoplan';
@@ -24,6 +25,15 @@ const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length];
 const EVENT_LABEL: Record<BookingEvent['type'], string> = { arrive: 'Land', depart: 'Fly out', checkin: 'Check in', checkout: 'Check out' };
 const PROBLEM: Record<string, string> = { closed: 'Closed this day', 'too-late': 'Closes before you finish', 'before-open': 'Opens after this time', 'wrong-day': 'Misses its ticket time', 'over-time': 'Runs past the end of the day' };
 
+function rubberBand(overshoot: number) {
+  const deadZone = 12;
+  const softness = 150;
+  const ceiling = 36;
+  const past = Math.max(0, Math.abs(overshoot) - deadZone);
+  const mag = ceiling * (past / (past + softness));
+  return Math.sign(overshoot) * mag;
+}
+
 type Modal =
   | { kind: 'import' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
   | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string } } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number } | null;
@@ -32,10 +42,19 @@ export function App() {
   const { trip, update, saved, reset } = useTrip(seedTrip);
   const [tab, setTab] = useState<'plan' | 'bookings' | 'money'>('plan');
   const [modal, setModal] = useState<Modal>(null);
+  const [shownModal, setShownModal] = useState<Modal>(null);
   const [banner, setBanner] = useState<{ text: string; undo?: Trip; settings?: boolean } | null>(null);
-  const [toast, setToast] = useState('');
+  const [toastText, setToastText] = useState('');
+  const [toastOpen, setToastOpen] = useState(false);
+  const toastTimerRef = useRef<number>();
+  const [copiedAddr, setCopiedAddr] = useState(false);
+  const copyTimerRef = useRef<number>();
   const [picking, setPicking] = useState<{ edit?: Place; draft?: Partial<Place> } | null>(null);
   const [tall, setTall] = useState(false);
+  const [sheetDragging, setSheetDragging] = useState(false);
+  const sideRef = useRef<HTMLElement>(null);
+  const dragRef = useRef<{ y0: number; lastY: number; lastT: number; vy: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
   const [apiKey, setApiKey] = useState(loadKey);
   const [googleKey, setGoogleKey] = useState(loadGoogleKey);
   const [sync, setSync] = useState<SyncConfig | null>(loadSync);
@@ -49,6 +68,7 @@ export function App() {
   const [aiHotels, setAiHotels] = useState<HotelSuggestion[] | null>(null);
   const [aiHotelBusy, setAiHotelBusy] = useState(false);
   const [aiHotelErr, setAiHotelErr] = useState('');
+  const showAiHotelSpin = useDelayedBusy(aiHotelBusy);
   const pullingRef = useRef(false);
 
   const days = tripDays(trip.start, trip.end);
@@ -58,7 +78,77 @@ export function App() {
   // the Anthropic SDK loads only for people who saved a key
   const reader = useMemo(() => (apiKey ? async (text: string) => (await import('./import/claude')).aiReader(apiKey)(text) : undefined), [apiKey]);
 
-  const flash = (s: string) => { setToast(s); window.setTimeout(() => setToast(''), 2600); };
+  const flash = useCallback((s: string) => {
+    window.clearTimeout(toastTimerRef.current);
+    setToastText(s);
+    setToastOpen(true);
+    toastTimerRef.current = window.setTimeout(() => setToastOpen(false), 2800);
+  }, []);
+
+  useEffect(() => () => {
+    window.clearTimeout(toastTimerRef.current);
+    window.clearTimeout(copyTimerRef.current);
+  }, []);
+
+  // Keep closing modals mounted during their 160-200ms exit transition, while making them inert immediately.
+  useEffect(() => {
+    if (modal) {
+      setShownModal(modal);
+      return;
+    }
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const t = window.setTimeout(() => setShownModal(null), reduced ? 0 : 210);
+    return () => window.clearTimeout(t);
+  }, [modal]);
+
+  // Mobile sheet drag (1:1 tracking with no easing during gesture, velocity flick & rubber banding at bounds)
+  const onHandleDown = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { y0: e.clientY, lastY: e.clientY, lastT: performance.now(), vy: 0, moved: false };
+    setSheetDragging(true);
+  };
+  const onHandleMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const d = dragRef.current;
+    const side = sideRef.current;
+    if (!d || !side) return;
+    const raw = e.clientY - d.y0;
+    if (Math.abs(raw) > 4) d.moved = true;
+    const now = performance.now();
+    const dt = Math.max(1, now - d.lastT);
+    d.vy = (e.clientY - d.lastY) / dt;
+    d.lastY = e.clientY;
+    d.lastT = now;
+
+    const span = window.innerHeight * 0.24;
+    let offset = raw;
+    if (tall) {
+      // At tall=true, valid travel is 0..+span downward; overshoot outside bounds rubber-bands.
+      if (raw < 0) offset = rubberBand(raw);
+      else if (raw > span) offset = span + rubberBand(raw - span);
+    } else {
+      // At tall=false, base is +span, valid travel is -span..0 upward.
+      if (raw > 0) offset = rubberBand(raw);
+      else if (raw < -span) offset = -span + rubberBand(raw + span);
+    }
+    side.style.setProperty('--sheet-drag', `${offset.toFixed(1)}px`);
+  };
+  const onHandleEnd = (e: PointerEvent<HTMLButtonElement>) => {
+    const d = dragRef.current;
+    const side = sideRef.current;
+    if (!d) return;
+    dragRef.current = null;
+    setSheetDragging(false);
+    side?.style.removeProperty('--sheet-drag');
+    if (d.moved) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => { suppressClickRef.current = false; }, 50);
+      const dy = e.clientY - d.y0;
+      const span = window.innerHeight * 0.24;
+      if (Math.abs(d.vy) > 0.1) setTall(d.vy < 0);
+      else if (Math.abs(dy) > span * 0.35) setTall(dy < 0);
+    }
+  };
 
   // When sync is connected, push local edits in the background without clobbering server-forwarded bookings.
   useEffect(() => {
@@ -74,7 +164,7 @@ export function App() {
       }).catch(() => { /* offline or server unreachable; local storage keeps everything */ });
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [sync, trip, update]);
+  }, [sync, trip, update, flash]);
 
   const runPlan = useCallback((weight: 0 | 1 | 2, t: Trip = trip) => {
     const r = autoPlan(t, weight);
@@ -84,7 +174,7 @@ export function App() {
     const used = Object.values(r.days).filter((d) => d.length).length;
     flash(r.unplaced.length ? `Planned ${used} days · ${r.unplaced.length} did not fit` : `Planned ${used} days · every rule kept`);
     return next;
-  }, [trip, update]);
+  }, [trip, update, flash]);
 
   const undoPlan = () => update((t) => (t.before ? { ...t, ...t.before, planned: false, before: undefined, unplacedWhy: undefined } : t));
 
@@ -161,13 +251,26 @@ export function App() {
       if (p) setModal({ kind: 'edit', place: p, picked: null });
       return;
     }
-    update((t) => (to === 'remove' ? removePlace(t, id) : movePlace(t, id, to)));
-  }, [byId, update]);
+    if (to === 'remove') {
+      const name = byId.get(id)?.name ?? 'Place';
+      const before = trip;
+      update((t) => removePlace(t, id));
+      setBanner({ text: `Removed ${name}.`, undo: before });
+      return;
+    }
+    update((t) => movePlace(t, id, to));
+  }, [byId, trip, update]);
 
   return (
     <div className="app">
-      <aside className={`side ${tall ? 'tall' : ''}`}>
-        <button className="handle" onClick={() => setTall(!tall)} aria-label={tall ? 'Show more map' : 'Show more list'} />
+      <aside ref={sideRef} className={`side ${tall ? 'tall' : ''} ${sheetDragging ? 'dragging' : ''}`}>
+        <button className="handle"
+          onPointerDown={onHandleDown}
+          onPointerMove={onHandleMove}
+          onPointerUp={onHandleEnd}
+          onPointerCancel={onHandleEnd}
+          onClick={() => { if (!suppressClickRef.current) setTall(!tall); }}
+          aria-label={tall ? 'Show more map' : 'Show more list'} />
         <div className="head">
           <div className="title-row">
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -183,7 +286,18 @@ export function App() {
             <label>Start<input type="date" value={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, e.target.value, t.end < e.target.value ? e.target.value : t.end)); }} /></label>
             <label>End<input type="date" value={trip.end} min={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, t.start, e.target.value)); }} /></label>
           </div>
-          {banner && <div className="banner"><span>{banner.text}{banner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}{banner.undo && <> <button className="linkbtn" onClick={() => { update(() => banner.undo!); setBanner(null); }}>Undo</button></>}</span><button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss">×</button></div>}
+          <Expander open={!!banner}>
+            {banner && (
+              <div className="banner">
+                <span>
+                  {banner.text}
+                  {banner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}
+                  {banner.undo && <> <button className="linkbtn" onClick={() => { update(() => banner.undo!); setBanner(null); }}>Undo</button></>}
+                </span>
+                <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss">×</button>
+              </div>
+            )}
+          </Expander>
           {!saved && <div className="banner"><span>Browser storage blocked — changes will not survive reload</span></div>}
         </div>
         <div className="tabs" role="tablist">
@@ -203,17 +317,18 @@ export function App() {
                 <div className="hotel-bar">
                   <span>No hotel booked yet</span>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                    <button className="linkbtn" onClick={() => setHotelFinderOpen(!hotelFinderOpen)}>
+                    <button className="linkbtn" aria-expanded={hotelFinderOpen} onClick={() => setHotelFinderOpen(!hotelFinderOpen)}>
                       {hotelFinderOpen ? 'Hide stays' : 'Find stays for your stops'}
                     </button>
                   </div>
                 </div>
-                {hotelFinderOpen && (
+                <Expander open={hotelFinderOpen}>
                   <div className="hotel-drawer" aria-label="Hotel suggestions">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                       <span className="note">{aiHotels ? `Claude suggestions (${AI_MODEL})` : 'Best areas for your stops'}</span>
                       <button className="chip" disabled={aiHotelBusy} onClick={askClaudeHotels}>
-                        {aiHotelBusy ? 'Asking Claude…' : apiKey ? 'Ask Claude' : 'Link Claude key'}
+                        {showAiHotelSpin && <Spinner />}
+                        {showAiHotelSpin ? 'Asking Claude…' : apiKey ? 'Ask Claude' : 'Link Claude key'}
                       </button>
                     </div>
                     {aiHotelErr && <p className="note" style={{ color: 'var(--err)' }}>{aiHotelErr}</p>}
@@ -233,7 +348,7 @@ export function App() {
                       </div>
                     ))}
                   </div>
-                )}
+                </Expander>
               </>
             )}
             {sims.map((s, i) => (
@@ -267,17 +382,17 @@ export function App() {
         ) : (
           <div className="pane" key="bookings"><div className="pad">
             <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn" style={{ flex: 1 }} onClick={() => setModal({ kind: 'import' })}>Import email</button>
-              <button className="ghost" style={{ whiteSpace: 'nowrap' }} onClick={() => {
+              <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={() => setModal({ kind: 'import' })}>Import email</button>
+              <button className="ghost" aria-expanded={addingHotel} style={{ whiteSpace: 'nowrap' }} onClick={() => {
                 setHotelForm({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
                 setHotelHits([]);
                 setAddingHotel(!addingHotel);
               }}>+ Add hotel</button>
             </div>
-            {addingHotel && (
+            <Expander open={addingHotel}>
               <div className="card-b" style={{ marginTop: 10 }}>
                 <div className="sh-sub" style={{ fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>Add a hotel stay</div>
-                <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Hotel</span>
+                <div className="fr"><span>Hotel</span>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <input value={hotelForm.name} placeholder="e.g. Hotel Gracery Shinjuku or Kyoto" onChange={(e) => setHotelForm({ ...hotelForm, name: e.target.value })} />
                     <button type="button" className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!hotelForm.name.trim() || hotelBusy} onClick={async () => {
@@ -301,7 +416,7 @@ export function App() {
                     ))}
                   </div>
                 )}
-                <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Dates</span>
+                <div className="fr"><span>Dates</span>
                   <div className="two">
                     <input type="date" aria-label="Hotel check-in" value={hotelForm.checkIn} onChange={(e) => setHotelForm({ ...hotelForm, checkIn: e.target.value })} />
                     <input type="date" aria-label="Hotel check-out" value={hotelForm.checkOut} onChange={(e) => setHotelForm({ ...hotelForm, checkOut: e.target.value })} />
@@ -329,14 +444,26 @@ export function App() {
                   <button type="button" className="ghost" onClick={() => setAddingHotel(false)}>Cancel</button>
                 </div>
               </div>
-            )}
+            </Expander>
             <p className="note">Paste a flight or hotel confirmation email{apiKey ? <>; {AI_MODEL} reads it with your key</> : <>; it is read on this device</>}.</p>
             {sync ? (
               <div className="card-b" style={{ marginBottom: 12 }}>
                 <div className="sh-sub" style={{ fontWeight: 600, color: 'var(--ink)' }}>Email forwarding active</div>
                 <div className="note" style={{ marginTop: 4 }}>Forward confirmations to <b style={{ userSelect: 'all' }}>{sync.inboundEmail}</b> · Sync code: <b>{sync.tripId}</b></div>
                 <div className="samples">
-                  <button className="chip" onClick={() => { navigator.clipboard?.writeText(sync.inboundEmail); flash('Forwarding address copied'); }}>Copy address</button>
+                  <button className="chip" onClick={() => {
+                    navigator.clipboard?.writeText(sync.inboundEmail);
+                    setCopiedAddr(true);
+                    window.clearTimeout(copyTimerRef.current);
+                    copyTimerRef.current = window.setTimeout(() => setCopiedAddr(false), 1800);
+                    flash('Forwarding address copied');
+                  }}>
+                    <span className={`swap ${copiedAddr ? 'done' : ''}`} aria-hidden="true">
+                      <span className="swap-a"><ICopy /></span>
+                      <span className="swap-b"><ICheck /></span>
+                    </span>
+                    {copiedAddr ? 'Copied' : 'Copy address'}
+                  </button>
                   <button className="chip" onClick={() => {
                     pullSyncedTrip(sync).then((r) => {
                       pullingRef.current = true;
@@ -367,8 +494,11 @@ export function App() {
         <MapView pins={pins} lines={lines} googleKey={googleKey || undefined} fitKey={`${trip.places.length}-${planKey}-${allBases.map((b) => b.name).join(',')}`}
           onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
           onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }} />
-        {picking && <div className="toast" style={{ pointerEvents: 'auto' }}>Tap the map where the place is · <button className="linkbtn" style={{ color: '#fff' }} onClick={() => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: null } : { kind: 'add', picked: null, draft: p.draft }); }}>Cancel</button></div>}
-        {toast && !picking && <div className="toast" role="status">{toast}</div>}
+        <div className="toast" data-open={picking || toastOpen ? 'true' : 'false'} style={picking ? { pointerEvents: 'auto' } : undefined} role="status" aria-live="polite">
+          {picking ? (
+            <>Tap the map where the place is · <button className="linkbtn" style={{ color: '#fff' }} onClick={() => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: null } : { kind: 'add', picked: null, draft: p.draft }); }}>Cancel</button></>
+          ) : toastText}
+        </div>
         <div className="legend" aria-hidden>
           {sims.map((s, i) => (s.rows.length ? <div key={s.date}><i style={{ background: dayColor(i) }} />{fmtDay(s.date)}</div> : null))}
           {trip.wishlist.length > 0 && <div><i style={{ background: '#6B7280' }} />Wishlist</div>}
@@ -376,16 +506,16 @@ export function App() {
         </div>
       </main>
 
-      {modal?.kind === 'import' && <ImportSheet onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} googleKey={googleKey || undefined} />}
-      {modal?.kind === 'add' && <AddPlaceSheet have={new Set(trip.places.map((p) => p.id))} draft={modal.draft} picked={modal.picked} googleKey={googleKey || undefined} onClose={() => setModal(null)}
+      {shownModal?.kind === 'import' && <ImportSheet open={modal?.kind === 'import'} onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} googleKey={googleKey || undefined} />}
+      {shownModal?.kind === 'add' && <AddPlaceSheet key={`add-${shownModal.picked?.lat ?? 'n'}-${shownModal.picked?.lng ?? 'n'}`} open={modal?.kind === 'add'} have={new Set(trip.places.map((p) => p.id))} draft={shownModal.draft} picked={shownModal.picked} googleKey={googleKey || undefined} onClose={() => setModal(null)}
         onPickMode={(draft) => { setModal(null); setPicking({ draft }); setTall(false); }}
         onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); flash(`${p.name} added to the wishlist`); }} />}
-      {modal?.kind === 'edit' && <AddPlaceSheet have={new Set(trip.places.map((p) => p.id))} editing={modal.place} picked={modal.picked} googleKey={googleKey || undefined} onClose={() => setModal(null)}
-        onPickMode={(draft) => { setModal(null); setPicking({ edit: { ...modal.place, ...draft } }); setTall(false); }}
+      {shownModal?.kind === 'edit' && <AddPlaceSheet key={`edit-${shownModal.place.id}-${shownModal.picked?.lat ?? 'n'}`} open={modal?.kind === 'edit'} have={new Set(trip.places.map((p) => p.id))} editing={shownModal.place} picked={shownModal.picked} googleKey={googleKey || undefined} onClose={() => setModal(null)}
+        onPickMode={(draft) => { setModal(null); setPicking({ edit: { ...shownModal.place, ...draft } }); setTall(false); }}
         onAdd={(p) => { update((t) => updatePlace(t, p)); setModal(null); flash(`${p.name} updated`); }} />}
-      {modal?.kind === 'dir' && <DirectionsSheet to={modal.to} base={modal.base ?? trip.base} onClose={() => setModal(null)} />}
-      {modal?.kind === 'food' && FoodSheet && <FoodSheet place={modal.place} meal={modal.meal} at={modal.at} onClose={() => setModal(null)} />}
-      {modal?.kind === 'settings' && <SettingsSheet trip={trip} onTrip={update} onKey={setApiKey} onGoogleKey={setGoogleKey} sync={sync} onSync={setSync}
+      {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.base ?? trip.base} onClose={() => setModal(null)} />}
+      {shownModal?.kind === 'food' && FoodSheet && <FoodSheet open={modal?.kind === 'food'} place={shownModal.place} meal={shownModal.meal} at={shownModal.at} onClose={() => setModal(null)} />}
+      {shownModal?.kind === 'settings' && <SettingsSheet open={modal?.kind === 'settings'} trip={trip} onTrip={update} onKey={setApiKey} onGoogleKey={setGoogleKey} sync={sync} onSync={setSync}
         onReset={() => { reset(); resetFeatures(); saveSync(null); setSync(null); setResets((n) => n + 1); setBanner(null); }} onClose={() => setModal(null)} />}
     </div>
   );
@@ -397,8 +527,8 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip
   return (
     <div className="controls">
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className={`btn ${trip.planned ? 'ink' : ''}`} style={{ flex: 1 }} onClick={onPlan} disabled={!count}>{trip.planned ? 'Plan again' : 'Smart Auto-Plan'}</button>
-        <button className="ghost" onClick={onAdd} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}><IPlus />Add place</button>
+        <button className={`btn ${trip.planned ? 'ink' : ''}`} data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>{trip.planned ? 'Plan again' : 'Smart Auto-Plan'}</button>
+        <button className="ghost" onClick={onAdd} style={{ whiteSpace: 'nowrap' }}><IPlus />Add place</button>
       </div>
       <div className="seg" role="group" aria-label="Fastest, balanced or cheapest">
         {labels.map((l, i) => (
