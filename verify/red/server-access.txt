@@ -1,0 +1,7 @@
+FAIL server-access: the check went red when the webhook secret check was skipped
+seeded defect in server/app.ts: 103s/if (inboundSecret \&\& /if (false \&\& /
+command: npx vitest run server
+   × access (review round 1, F2) > with an inbound secret set, a forwarded email without it is refused 14ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  server/server.test.ts > access (review round 1, F2) > with an inbound secret set, a forwarded email without it is refused
+      Tests  1 failed | 3 passed (4)

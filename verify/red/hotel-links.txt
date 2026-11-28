@@ -1,0 +1,7 @@
+FAIL hotel-links: the check went red when Booking.com links lost the check-in date
+seeded defect in src/import/hotelSearch.ts: s/    checkin: checkIn,//
+command: npx vitest run src/import/hotelAdvisor.test.ts
+   × hotel advisor & Booking.com / Trip.com search links > builds valid Booking.com and Trip.com search URLs with dates and travellers 4ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/import/hotelAdvisor.test.ts > hotel advisor & Booking.com / Trip.com search links > builds valid Booking.com and Trip.com search URLs with dates and travellers
+      Tests  1 failed | 1 passed (2)
