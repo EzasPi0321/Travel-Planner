@@ -14,8 +14,7 @@ import { AI_MODEL } from './import/model';
 import { autoPlan, applyPlan } from './plan/autoplan';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, simulateTrip, summarize } from './plan/trip';
 import type { DaySim, Row } from './plan/schedule';
-import { FEATURES } from './features';
-import { FoodSheet } from './features/food/FoodSheet';
+import { FEATURES, FoodSheet, ExpensesPane, downloadIcs } from './features';
 
 const DAY_COLORS = ['#2F5D8A', '#B3261E', '#3B7D4F', '#8A5A9E', '#B5651D', '#1F7A7A', '#6B4E2E'];
 const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length];
@@ -28,7 +27,7 @@ type Modal =
 
 export function App() {
   const { trip, update, saved, reset } = useTrip(seedTrip);
-  const [tab, setTab] = useState<'plan' | 'bookings'>('plan');
+  const [tab, setTab] = useState<'plan' | 'bookings' | 'money'>('plan');
   const [modal, setModal] = useState<Modal>(null);
   const [banner, setBanner] = useState<{ text: string; undo?: Trip; settings?: boolean } | null>(null);
   const [toast, setToast] = useState('');
@@ -125,9 +124,12 @@ export function App() {
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'plan'} onClick={() => setTab('plan')}>Plan</button>
           <button role="tab" aria-selected={tab === 'bookings'} onClick={() => setTab('bookings')}>Bookings{trip.bookings.length ? <span className="cnt" style={{ background: 'var(--ink)' }}>{trip.bookings.length}</span> : null}</button>
+          {ExpensesPane && <button role="tab" aria-selected={tab === 'money'} onClick={() => setTab('money')}>Money</button>}
         </div>
 
-        {tab === 'plan' ? (
+        {tab === 'money' && ExpensesPane ? (
+          <div className="pane" key="money"><ExpensesPane travellers={trip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? trip.start} /></div>
+        ) : tab === 'plan' ? (
           <div className="pane" key="plan">
             <PlanControls trip={trip} summary={summary} onPlan={() => runPlan(trip.weight)} onUndo={undoPlan}
               onWeight={(w) => (trip.planned ? runPlan(w) : update((t) => ({ ...t, weight: w })))} onAdd={() => setModal({ kind: 'add', picked: null })} />
@@ -179,7 +181,7 @@ export function App() {
         onPickMode={() => { setModal(null); setPicking(true); setTall(false); }}
         onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); flash(`${p.name} added to the wishlist`); }} />}
       {modal?.kind === 'dir' && <DirectionsSheet to={modal.to} base={trip.base} onClose={() => setModal(null)} />}
-      {modal?.kind === 'food' && FEATURES.food && <FoodSheet place={modal.place} meal={modal.meal} at={modal.at} onClose={() => setModal(null)} />}
+      {modal?.kind === 'food' && FoodSheet && <FoodSheet place={modal.place} meal={modal.meal} at={modal.at} onClose={() => setModal(null)} />}
       {modal?.kind === 'settings' && <SettingsSheet trip={trip} onTrip={update} onKey={setApiKey} onReset={() => { reset(); setBanner(null); }} onClose={() => setModal(null)} />}
     </div>
   );
@@ -210,7 +212,7 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip
             <Stat big={`${summary.walks}/${summary.legs}`} small="legs on foot" />
           </div>
           <div className="banner" style={{ animation: 'none' }}><span><b>{summary.pass.save > 0 ? 'Buy: ' : 'Best: '}{summary.pass.best.label}.</b> {summary.pass.save > 0 ? `Saves about ¥${summary.pass.save.toLocaleString()} each against ¥${summary.pass.payg.toLocaleString()} pay as you go. Covers Tokyo Metro and Toei lines only.` : `Your rides come to about ¥${summary.pass.payg.toLocaleString()} each, less than any pass.`}</span></div>
-          <p className="note" style={{ margin: '6px 0 0' }}>Saved against your order before Auto-Plan with every leg by train. <button className="linkbtn" onClick={onUndo}>Undo Auto-Plan</button></p>
+          <p className="note" style={{ margin: '6px 0 0' }}>Saved against your order before Auto-Plan with every leg by train. <button className="linkbtn" onClick={onUndo}>Undo Auto-Plan</button>{downloadIcs && <> · <button className="linkbtn" onClick={() => downloadIcs?.(trip)}>Add to calendar</button></>}</p>
         </>
       ) : (
         <p className="note" style={{ margin: '8px 0 0' }}>{count ? `${count} places. Auto-Plan sorts them into days by area, keeps closed days, opening hours, tickets and flights, and counts the time and yen it saves.` : 'Add places to start.'}</p>

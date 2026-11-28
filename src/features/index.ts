@@ -1,5 +1,15 @@
-// The registry of optional features. Each lives in its own folder; cutting one is deleting the folder and its line here
-// (plus the one place in App.tsx that reads the flag).
+// The registry of optional features. App.tsx imports features only from here.
+// To turn one off, set its flag to false. To remove it, delete its folder and its two lines below.
+import { FoodSheet as Food } from './food/FoodSheet';
+import { ExpensesPane as Expenses } from './expenses/ExpensesPane';
+import { downloadIcs as Ics } from './calendar/ics';
+
 export const FEATURES = {
-  food: true, // src/features/food: food near a stop, sample ratings
+  food: true, // food near a stop, sample ratings
+  expenses: true, // Money tab: shared costs in yen, AUD or USD, settle up
+  calendar: true, // Add to calendar: the plan as an .ics file
 } as const;
+
+export const FoodSheet = FEATURES.food ? Food : null;
+export const ExpensesPane = FEATURES.expenses ? Expenses : null;
+export const downloadIcs = FEATURES.calendar ? Ics : null;
