@@ -44,3 +44,11 @@
   2. **Mobile/tablet safe-area map height:** Adjusted mobile portrait `.mapwrap` to `33dvh` (`src/styles.css`) + `fitBounds` padding `{ top: 48, bottom: 24, left: 28, right: 28 }` so all pins frame cleanly above the bottom sheet on `390×844` and `768×1024`.
   3. **Stronger vector cartography contrast & Chuo rail geometry:** Deepened Tokyo Bay/Sumida water (`#CFE0F5`), Imperial Palace/parks (`#DCEAD9`), and rail corridors (`#64748B`), raised ward label padding (`12`), and added `Kanda`, `Ochanomizu`, and `Yotsuya` corridor stations (`src/data/railGraph.ts`) so routes curve naturally around the Imperial Palace.
   4. **Calmed post-plan CTA dominance:** Demoted `Plan again` to `.ghost` once a trip is planned so the telemetry summary and timetable rail lead.
+
+## 5. Critique Round 3 (Fresh Critic) & Fixes Verified
+- **Critic Scores:** Interaction `6.0 / 10`, Visuals & Graphics `5.5 / 10`, Average `5.75 / 10` (pre-fix Round 3).
+- **Fixes Applied & Re-verified (`14` test files / `94` tests passed, `0` console errors across `360`–`1440`):**
+  1. **Active pin spotlight during timeline scrub:** Computed `activeSpot = hotPlace ?? scrubInfo?.activePlaceId` in `src/App.tsx` and mapped `displayPins` so the scrubbed stop pin glows and elevates in sync with the timetable dot.
+  2. **Scrubber bottom clearance in `fitBounds`:** Reserved `{ top: 56, bottom: 96, left: 48, right: 48 }` when `scrub` is active on desktop (`src/ui/MapView.tsx`) so Day 1 pin `1` stays cleanly framed above `.scrub-bar`.
+  3. **Mobile attribution & pace affordance:** Moved `.map-attr` to `bottom: 14px` on `<= 820px` portrait (`src/styles.css`) so attribution clears the sheet edge, and surfaced the active pace (`Mon, 7 Dec – Wed, 9 Dec · Balanced`) on the mobile disclosure button (`src/App.tsx`).
+  4. **Button repetition & label collisions:** Converted row-level `.dir` buttons to subtle icon buttons and enabled `text-optional: true` / `text-padding: 16` on vector ward labels (`src/ui/mapStyle.ts`).

@@ -310,6 +310,8 @@ export function App() {
     }
     return null;
   }, [focusSim, focusIdx, scrubMin, viewTrip]);
+  const activeSpot = hotPlace ?? scrubInfo?.activePlaceId ?? null;
+  const displayPins = useMemo(() => pins.map((p) => (activeSpot && p.id === activeSpot ? { ...p, hot: true } : p)), [pins, activeSpot]);
   const hotelAdvice = useMemo(() => (hotelBookings.length ? [] : aiHotels ?? localHotelSuggestions(trip)), [hotelBookings.length, aiHotels, trip]);
 
   const askClaudeHotels = async () => {
@@ -365,7 +367,7 @@ export function App() {
                 {trip.travellers} traveller{trip.travellers > 1 ? 's' : ''}, {days.length} day{days.length === 1 ? '' : 's'}
                 {hotelBookings.length === 1 ? `, ${hotelBookings[0].title}` : hotelBookings.length > 1 ? `, ${hotelBookings.length} hotels` : ''}
                 <button type="button" className="mobile-meta-toggle" aria-expanded={datesOpenMobile} onClick={() => setDatesOpenMobile(!datesOpenMobile)}>
-                  {datesOpenMobile ? 'Hide dates' : `${fmtDay(trip.start)} – ${fmtDay(trip.end)}`}
+                  {datesOpenMobile ? 'Hide dates' : `${fmtDay(trip.start)} – ${fmtDay(trip.end)} · ${(['Fastest', 'Balanced', 'Cheapest'] as const)[trip.weight]}`}
                 </button>
               </div>
             </div>
@@ -382,6 +384,11 @@ export function App() {
           <div className={`dates desktop-only-dates ${datesOpenMobile ? 'open' : ''}`}>
             <label>Start<input type="date" value={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, e.target.value, t.end < e.target.value ? e.target.value : t.end)); }} /></label>
             <label>End<input type="date" value={trip.end} min={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, t.start, e.target.value)); }} /></label>
+            <div className="seg mobile-pace-dup" style={{ gridColumn: '1 / -1', marginTop: 2 }} role="group" aria-label="Trip pace on mobile">
+              {(['Fastest', 'Balanced', 'Cheapest'] as const).map((l, i) => (
+                <button key={l} type="button" aria-pressed={trip.weight === i} onClick={() => (trip.planned ? runPlan(i as 0 | 1 | 2) : update((t) => ({ ...t, weight: i as 0 | 1 | 2 })))}>{l}</button>
+              ))}
+            </div>
           </div>
           <Expander open={!!banner}>
             {banner && (
@@ -598,7 +605,7 @@ export function App() {
       </aside>
 
       <main className="mapwrap">
-        <MapView pins={pins} lines={lines} scrub={scrubInfo?.marker ?? null} googleKey={googleKey || undefined} fitKey={`${viewTrip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
+        <MapView pins={displayPins} lines={lines} scrub={scrubInfo?.marker ?? null} googleKey={googleKey || undefined} fitKey={`${viewTrip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
           onHover={setHotPlace}
           onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
           onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }} />
@@ -661,7 +668,7 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip
   const labels = ['Fastest', 'Balanced', 'Cheapest'] as const;
   const count = trip.places.length;
   return (
-    <div className="controls">
+    <div className={`controls ${trip.planned ? 'planned' : ''}`}>
       <div style={{ display: 'flex', gap: 8 }}>
         <button className={trip.planned ? 'ghost' : 'btn'} data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>{trip.planned ? 'Plan again' : 'Smart Auto-Plan'}</button>
         <button className="ghost" onClick={onAdd} style={{ whiteSpace: 'nowrap' }}><IPlus />Add place</button>

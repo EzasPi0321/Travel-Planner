@@ -240,22 +240,24 @@ h2:first-child { margin-top: 0; }
 }
 
 .dir {
-  border: 1px solid var(--border-ctrl);
-  color: var(--ink);
-  background: var(--paper);
+  border: 1px solid transparent;
+  color: var(--accent);
+  background: transparent;
   border-radius: var(--r);
-  padding: 4px 10px;
+  padding: 4px;
   font-size: 12.5px;
   font-weight: 500;
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  min-height: 32px;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
   white-space: nowrap;
-  transition: background var(--dur-hover) ease, border-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out);
+  transition: background var(--dur-hover) ease, color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out);
 }
-.dir:active { transform: scale(0.97); }
-.dir svg { width: 14px; height: 14px; color: var(--accent); }
+.dir span { display: none; }
+.dir:active { transform: scale(0.96); }
+.dir svg { width: 16px; height: 16px; color: var(--accent); }
+.mobile-pace-dup { display: none; }
 
 .icon-btn {
   border: 1px solid transparent;
@@ -693,11 +695,16 @@ h2:first-child { margin-top: 0; }
   .head { padding: 2px 16px 8px; }
   h1 { font-size: 20px; }
   .mobile-meta-toggle { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 500; padding: 0; margin-left: 6px; }
+  .mobile-pace-dup { display: grid; }
   .dates { margin-top: 8px; }
   .desktop-only-dates:not(.open) { display: none; }
-  .controls { padding: 10px 16px; }
-  .controls .btn { min-height: 36px; padding: 8px 12px; }
+  .controls { padding: 8px 16px; }
+  .controls .btn, .controls .ghost { min-height: 34px; padding: 6px 10px; font-size: 13px; }
   .controls .seg { margin-top: 6px; }
+  .controls.planned .seg:not(.open) { display: none; }
+  .scrub-bar { bottom: 8px; padding: 6px 10px; gap: 4px; }
+  .scrub-top { font-size: 11.5px; }
+  .map-attr { bottom: 14px; }
   .tabs { padding: 0 16px; }
   .tabs button { min-height: 36px; padding: 8px 0; }
   .hotel-bar { padding: 8px 16px; font-size: 12.5px; }

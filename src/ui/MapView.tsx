@@ -262,7 +262,9 @@ function VectorMapView({
         const bounds = new maplibregl.LngLatBounds();
         pts.forEach((p) => bounds.extend([p.pos.lng, p.pos.lat]));
         map.fitBounds(bounds, {
-          padding: portraitMobile ? { top: 48, bottom: 24, left: 28, right: 28 } : 48,
+          padding: portraitMobile
+            ? { top: 48, bottom: 26, left: 28, right: 28 }
+            : (scrub ? { top: 56, bottom: 96, left: 48, right: 48 } : 48),
           maxZoom: 14,
           duration: 380,
         });
