@@ -5,7 +5,7 @@ import { ExpensesPane as Expenses, clearWallet } from './expenses/ExpensesPane';
 import { downloadIcs as Ics } from './calendar/ics';
 import { Checklist as Todos, clearTodos } from './checklist/Checklist';
 import { DatePoll as Poll } from './datepoll/DatePoll';
-import { googleMapsDayUrl as gmapsDayUrl, formatTripItinerary as fmtItinerary } from './export/routeExport';
+import { googleMapsDayUrl as gmapsDayUrl, formatTripItinerary as fmtItinerary, downloadItinerary as dlItinerary } from './export/routeExport';
 import { suggestFromCatalogue as suggestCat, aiPlaceSuggestions as aiSuggest } from './suggest/placeSuggest';
 
 export const FEATURES = {
@@ -27,6 +27,7 @@ export const Checklist = FEATURES.checklist ? Todos : null;
 export const DatePoll = FEATURES.datePoll ? Poll : null;
 export const googleMapsDayUrl = FEATURES.exportRoute ? gmapsDayUrl : null;
 export const formatTripItinerary = FEATURES.exportRoute ? fmtItinerary : null;
+export const downloadItinerary = FEATURES.exportRoute ? dlItinerary : null;
 export const suggestFromCatalogue = FEATURES.placeSuggest ? suggestCat : null;
 export const aiPlaceSuggestions = FEATURES.placeSuggest ? aiSuggest : null;
 

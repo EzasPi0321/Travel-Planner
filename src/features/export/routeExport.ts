@@ -3,11 +3,17 @@ import { simulateTrip } from '../../plan/trip';
 import { dayEndpoints } from '../../plan/schedule';
 import type { LatLng, Place, Trip } from '../../types';
 
-const ll = (p: LatLng) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+const labelFor = (p: { name?: string; city?: string; lat: number; lng: number }) =>
+  p.name ? `${p.name}${p.city ? `, ${p.city}` : ''}, Japan` : `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 
 /** Build a multi-stop Google Maps directions URL for a day's stops.
- *  Google Maps allows up to 9 intermediate waypoints in the free URL API. */
-export function googleMapsDayUrl(places: Place[], start?: LatLng, end?: LatLng): string | null {
+ *  Google Maps URL API does not support waypoints with travelmode=transit,
+ *  so multi-stop routes omit travelmode (or use walking when single-stop). */
+export function googleMapsDayUrl(
+  places: Place[],
+  start?: LatLng & { name?: string },
+  end?: LatLng & { name?: string },
+): { url: string; truncated: number } | null {
   if (!places.length) return null;
   const origin = start ?? places[0];
   const dest = end ?? places[places.length - 1];
@@ -18,15 +24,19 @@ export function googleMapsDayUrl(places: Place[], start?: LatLng, end?: LatLng):
       : end
         ? places.slice(1)
         : places.slice(1, -1);
+  const capped = middle.slice(0, 9);
+  const truncated = Math.max(0, middle.length - capped.length);
   const params = new URLSearchParams({
     api: '1',
-    origin: ll(origin),
-    destination: ll(dest),
-    travelmode: 'transit',
+    origin: labelFor(origin),
+    destination: labelFor(dest),
   });
-  const waypoints = middle.slice(0, 9).map(ll);
-  if (waypoints.length) params.set('waypoints', waypoints.join('|'));
-  return `https://www.google.com/maps/dir/?${params.toString()}`;
+  if (capped.length) {
+    params.set('waypoints', capped.map(labelFor).join('|'));
+  } else {
+    params.set('travelmode', 'transit');
+  }
+  return { url: `https://www.google.com/maps/dir/?${params.toString()}`, truncated };
 }
 
 /** Format the trip as clean, shareable plain text / Markdown for pasting into chat or notes. */
@@ -70,4 +80,17 @@ export function formatTripItinerary(trip: Trip): string {
   }
 
   return lines.join('\n');
+}
+
+export function downloadItinerary(trip: Trip): void {
+  const text = formatTripItinerary(trip);
+  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${trip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'trip'}-itinerary.md`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }

@@ -26,10 +26,26 @@ function json(res: ServerResponse, status: number, body: unknown) {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, x-member-token',
     'Cache-Control': 'no-store',
   });
   res.end(JSON.stringify(body));
+}
+
+const MAX_TRIPS = 500;
+const buckets = new Map<string, { count: number; resetAt: number }>();
+function rateOk(req: IncomingMessage, key: string, max: number, windowMs: number): boolean {
+  const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'local').split(',')[0].trim();
+  const k = `${key}:${ip}`;
+  const now = Date.now();
+  const cur = buckets.get(k);
+  if (!cur || now > cur.resetAt) {
+    buckets.set(k, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (cur.count >= max) return false;
+  cur.count++;
+  return true;
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -88,6 +104,8 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
 
       // ---- shared trips: a change log applied in arrival order ----
       if (req.method === 'POST' && path === '/api/shared') {
+        if (!rateOk(req, 'create', 30, 3600_000)) return json(res, 429, { error: 'Too many trips created from this address. Try again later.' });
+        if (store.all().length >= MAX_TRIPS) return json(res, 503, { error: 'Trip limit reached on this server' });
         const body = JSON.parse(await readBody(req) || '{}') as { trip?: Trip; member?: Member };
         if (!body.trip || body.trip.version !== 1) return json(res, 400, { error: 'Missing valid trip' });
         if (!validMember(body.member)) return json(res, 400, { error: 'Pick a name (up to 40 characters) and a colour' });
@@ -111,6 +129,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
           return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: rec.shared });
         }
         if (req.method === 'POST' && sharedMatch[2]) {
+          if (!rateOk(req, 'changes', 180, 60_000)) return json(res, 429, { error: 'Too many edits in a short time. Wait a moment.' });
           // Read the whole body first, then read, apply and save the trip with nothing awaited in between,
           // so two friends' changes that overlap in time are both applied, one after the other.
           const body = JSON.parse(await readBody(req) || '{}') as { changes?: unknown[] };

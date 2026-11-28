@@ -243,6 +243,8 @@ describe('edits made at the same time (review round 1, F2, F8, F3, F4)', () => {
       minCount: 3,
       sumCount: 9,
     });
+    // returns null rather than shrinking when no contiguous window of targetDays exists
+    expect(bestDateWindow(s.datePoll ?? {}, 7)).toBeNull();
     // invalid date is rejected by schema
     expect(applyChange(s, envelope('aki', { kind: 'datePoll', dates: ['not-a-date'] }))).toBe(s);
   });

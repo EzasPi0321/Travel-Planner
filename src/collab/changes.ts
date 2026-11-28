@@ -279,15 +279,20 @@ export const envelope = (author: string, change: Change): Envelope => ({ id: cha
 export const MEMBER_COLORS = ['#DB2777', '#EA580C', '#0D9488', '#7C3AED', '#CA8A04', '#0284C7', '#65A30D', '#475569'];
 export type { LatLng };
 
-/** Find the best contiguous date window from a group's availability poll.
- *  Scores by total member-days, then minimum member availability on any day, then earliest start. */
+/** Find the best contiguous date window of exact length `targetDays` from a group's availability poll.
+ *  Scores by total member-days (`sumCount`), then minimum member availability on any day (`minCount`), then earliest start.
+ *  When `allowedDates` is provided, only dates inside that set are considered. */
 export function bestDateWindow(
   poll: Record<string, ISODate[]>,
   targetDays = 3,
+  allowedDates?: Set<ISODate>,
 ): { start: ISODate; end: ISODate; dates: ISODate[]; minCount: number; sumCount: number } | null {
   const counts = new Map<ISODate, number>();
   for (const dates of Object.values(poll)) {
-    for (const d of new Set(dates)) counts.set(d, (counts.get(d) ?? 0) + 1);
+    for (const d of new Set(dates)) {
+      if (allowedDates && !allowedDates.has(d)) continue;
+      counts.set(d, (counts.get(d) ?? 0) + 1);
+    }
   }
   const all = [...counts.keys()].sort();
   if (!all.length) return null;
@@ -310,22 +315,17 @@ export function bestDateWindow(
   let best: { start: ISODate; end: ISODate; dates: ISODate[]; minCount: number; sumCount: number } | null = null;
   const pickBetter = (cand: { start: ISODate; end: ISODate; dates: ISODate[]; minCount: number; sumCount: number }) => {
     if (!best) { best = cand; return; }
-    if (cand.minCount !== best.minCount) { if (cand.minCount > best.minCount) best = cand; return; }
     if (cand.sumCount !== best.sumCount) { if (cand.sumCount > best.sumCount) best = cand; return; }
-    if (cand.dates.length !== best.dates.length) { if (cand.dates.length > best.dates.length) best = cand; return; }
+    if (cand.minCount !== best.minCount) { if (cand.minCount > best.minCount) best = cand; return; }
     if (cand.start < best.start) best = cand;
   };
 
   for (const run of runs) {
-    if (run.length >= len) {
-      for (let i = 0; i <= run.length - len; i++) {
-        const slice = run.slice(i, i + len);
-        const cs = slice.map((d) => counts.get(d) ?? 0);
-        pickBetter({ start: slice[0], end: slice[slice.length - 1], dates: slice, minCount: Math.min(...cs), sumCount: cs.reduce((a, b) => a + b, 0) });
-      }
-    } else {
-      const cs = run.map((d) => counts.get(d) ?? 0);
-      pickBetter({ start: run[0], end: run[run.length - 1], dates: run, minCount: Math.min(...cs), sumCount: cs.reduce((a, b) => a + b, 0) });
+    if (run.length < len) continue;
+    for (let i = 0; i <= run.length - len; i++) {
+      const slice = run.slice(i, i + len);
+      const cs = slice.map((d) => counts.get(d) ?? 0);
+      pickBetter({ start: slice[0], end: slice[slice.length - 1], dates: slice, minCount: Math.min(...cs), sumCount: cs.reduce((a, b) => a + b, 0) });
     }
   }
   return best;

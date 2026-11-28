@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTrip } from './store';
 import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from './types';
 import { tripDays, fmtDay, toHM, hm, toMin } from './dates';
@@ -24,9 +24,42 @@ import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { localEvents, newId, resolveHotelPos } from './import/toBookings';
 import { AI_MODEL } from './import/model';
 import { autoPlan, applyPlan } from './plan/autoplan';
-import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, simulateTrip, summarize, updatePlace } from './plan/trip';
+import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, shiftTripDates, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { dayEndpoints, type BasePoint, type DaySim, type Row } from './plan/schedule';
-import { FEATURES, FoodSheet, ExpensesPane, downloadIcs, resetFeatures, Checklist, googleMapsDayUrl, formatTripItinerary } from './features';
+import { FEATURES, FoodSheet, ExpensesPane, downloadIcs, resetFeatures, Checklist, googleMapsDayUrl, formatTripItinerary, downloadItinerary } from './features';
+
+class MapErrorBoundary extends Component<{ children: ReactNode }, { err: string | null }> {
+  state: { err: string | null } = { err: null };
+  static getDerivedStateFromError(e: Error) { return { err: e.message || 'Map could not render' }; }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div className="pad" style={{ padding: 24 }}>
+        <h2>Map paused</h2>
+        <p className="note">{this.state.err}</p>
+        <button type="button" className="ghost" onClick={() => this.setState({ err: null })}>Try map again</button>
+      </div>
+    );
+  }
+}
+
+async function copyTextFallback(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
 import { loadSync, pullSyncedTrip, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import { searchJapanPlaces, type PlaceHit } from './search/placesSearch';
 import { localHotelSuggestions, type HotelSuggestion } from './import/hotelSearch';
@@ -457,8 +490,9 @@ export function App() {
               onWeight={(w) => (trip.planned ? runPlan(w) : update((t) => ({ ...t, weight: w })))} onAdd={() => setModal({ kind: 'add', picked: null })}
               onCopyItinerary={formatTripItinerary ? async () => {
                 const text = formatTripItinerary!(trip);
-                try { await navigator.clipboard.writeText(text); flash('Itinerary copied to clipboard'); }
-                catch { flash('Could not copy itinerary'); }
+                if (await copyTextFallback(text)) flash('Itinerary copied to clipboard');
+                else if (navigator.share) { try { await navigator.share({ title: trip.name, text }); } catch { /* cancelled */ } }
+                else flash('Could not copy — use Save (.md) instead');
               } : undefined} />
             {hotelBookings.length === 0 && (
               <>
@@ -651,10 +685,12 @@ export function App() {
       </aside>
 
       <main className="mapwrap">
-        <MapView pins={displayPins} lines={lines} scrub={scrubInfo?.marker ?? null} googleKey={googleKey || undefined} fitKey={`${viewTrip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
-          onHover={setHotPlace} spotlight={arrived}
-          onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
-          onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }} />
+        <MapErrorBoundary>
+          <MapView pins={displayPins} lines={lines} scrub={scrubInfo?.marker ?? null} googleKey={googleKey || undefined} fitKey={`${viewTrip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
+            onHover={setHotPlace} spotlight={arrived}
+            onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
+            onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }} />
+        </MapErrorBoundary>
         {createPortal(<div className="toast" data-open={picking || toastOpen ? 'true' : 'false'} style={picking ? { pointerEvents: 'auto' } : undefined} role="status" aria-live="polite">
           {picking ? (
             <>Tap the map where the place is · <button className="linkbtn" style={{ color: '#fff' }} onClick={() => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: null } : { kind: 'add', picked: null, draft: p.draft }); }}>Cancel</button></>
@@ -708,7 +744,13 @@ export function App() {
         appUrl={window.location.href.split('?')[0]} defaultServer={defaultServer}
         onStart={async (server, p) => { await groupApi.start(server, p); flash('Group trip started. Share the link with your friends.'); }}
         onRename={(p) => { groupApi.renameMe(p); flash('Profile saved'); }}
-        onApplyDates={(start, end) => { update((t) => setDates(t, start, end)); flash(`Trip dates updated to ${fmtDay(start)} – ${fmtDay(end)}`); }} />}
+        onApplyDates={(start, end) => {
+          const before = trip;
+          const after = shiftTripDates(before, start, end);
+          update((t) => shiftTripDates(t, start, end));
+          setModal(null);
+          setBanner({ text: `Trip dates updated to ${fmtDay(start)} – ${fmtDay(end)}.`, undo: { before, after } });
+        }} />}
       {shownModal?.kind === 'join' && <JoinSheet open={modal?.kind === 'join'} preview={joinPreview} me={groupApi.me} error={joinError}
         onJoin={async (p) => { await groupApi.join(shownModal.session, { ...p }); window.history.replaceState(null, '', window.location.pathname); flash(`You joined ${joinPreview?.trip.name ?? 'the trip'}`); }}
         onClose={() => { setModal(null); window.history.replaceState(null, '', window.location.pathname); }} />}
@@ -750,6 +792,7 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd, onCopyIt
           <button className="linkbtn" onClick={onUndo}>Undo Auto-Plan</button>
           {downloadIcs && <> · <button className="linkbtn" onClick={() => downloadIcs?.(trip)}>Calendar (.ics)</button></>}
           {onCopyItinerary && <> · <button className="linkbtn" onClick={onCopyItinerary}>Copy itinerary</button></>}
+          {downloadItinerary && <> · <button className="linkbtn" onClick={() => downloadItinerary?.(trip)}>Save (.md)</button></>}
         </div>
       )}
     </div>
@@ -790,7 +833,7 @@ function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleD
   const w = sim.window;
   const ep = dayEndpoints(trip, sim.date);
   const movedHotel = ep.start.name !== ep.end.name;
-  const routeUrl = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start, ep.end) : null;
+  const routeInfo = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start, ep.end) : null;
   return (
     <section className={`day ${over ? 'drop' : ''} ${focused ? '' : 'dim'}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
@@ -804,7 +847,7 @@ function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleD
         </button>
         <span className="meta">
           {sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}` : ''}
-          {routeUrl && <> · <a className="linkbtn" href={routeUrl} target="_blank" rel="noopener noreferrer">Route</a></>}
+          {routeInfo && <> · <a className="linkbtn" href={routeInfo.url} target="_blank" rel="noopener noreferrer" title={routeInfo.truncated ? `First 9 stops shown (${routeInfo.truncated} omitted by Google Maps limit)` : 'Open day route in Google Maps'}>{routeInfo.truncated ? 'Route (9)' : 'Route'}</a></>}
         </span>
       </h3>
       {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start.name} to ${ep.end.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}

@@ -69,6 +69,22 @@ export function setDates(t: Trip, start: ISODate, end: ISODate): Trip {
   };
 }
 
+/** Shift trip dates by moving planned days along with the new start date, keeping the plan intact. */
+export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
+  if (!isISO(start) || !isISO(end)) return t;
+  if (end < start) end = start;
+  const delta = Math.round((Date.parse(`${start}T00:00:00Z`) - Date.parse(`${t.start}T00:00:00Z`)) / 86400000);
+  if (delta === 0) return setDates(t, start, end);
+  const shiftISO = (d: ISODate) => {
+    const dt = new Date(Date.parse(`${d}T00:00:00Z`) + delta * 86400000);
+    return dt.toISOString().slice(0, 10);
+  };
+  const shiftedDays: Record<ISODate, string[]> = {};
+  for (const [d, ids] of Object.entries(t.days)) shiftedDays[shiftISO(d)] = ids;
+  const shiftedPlaces = t.places.map((p) => (p.fixed ? { ...p, fixed: { ...p.fixed, date: shiftISO(p.fixed.date) } } : p));
+  return setDates({ ...t, start, end, days: shiftedDays, places: shiftedPlaces }, start, end);
+}
+
 /** Add bookings, skip ones already here (same kind and reference), stretch the dates to fit. */
 export function addBookings(t: Trip, bs: Booking[]): { trip: Trip; skipped: number; stretched: string[] } {
   const dupe = (b: Booking) => !!b.ref && t.bookings.some((x) => x.kind === b.kind && x.ref === b.ref);

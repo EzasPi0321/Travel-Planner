@@ -17,6 +17,7 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server ./server
 COPY --from=builder /app/src ./src
-RUN mkdir -p /data
+RUN mkdir -p /data && chown -R node:node /app /data
+USER node
 EXPOSE 8787
 CMD ["npx", "tsx", "server/index.ts"]

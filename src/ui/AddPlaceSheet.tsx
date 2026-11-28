@@ -181,7 +181,12 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
                     if (!aiPlaceSuggestions) return;
                     setAiSugBusy(true); setAiSugErr('');
                     try { setAiSugs(await aiPlaceSuggestions(apiKey, trip)); }
-                    catch (e) { setAiSugErr((e as Error).message); }
+                    catch (e) {
+                      const msg = (e as Error).message ?? '';
+                      if (msg.includes('401') || msg.includes('authentication_error')) setAiSugErr('Your Claude key was refused. Check it in Settings.');
+                      else if (msg === 'BAD_JSON' || e instanceof SyntaxError) setAiSugErr("Claude's answer could not be read — try again.");
+                      else setAiSugErr('Could not reach Claude right now — try again.');
+                    }
                     finally { setAiSugBusy(false); }
                   }}>
                     {showAiSpin ? 'Asking Claude…' : aiSugs ? 'Refresh AI picks' : 'Ask Claude for ideas'}

@@ -155,4 +155,12 @@ describe('the server under friends who overlap, lie or send junk (review round 1
     expect(aside).toBeTruthy();
     expect(readFileSync(join(dir, aside!), 'utf8')).toBe('[{"id": "half-writ');
   });
+
+  it('S9 CORS preflight allows x-member-token for cross-origin dev setups', async () => {
+    await withServer(async (url) => {
+      const r = await fetch(`${url}/api/shared/abcd/changes`, { method: 'OPTIONS' });
+      expect(r.status).toBe(204);
+      expect(r.headers.get('access-control-allow-headers')).toContain('x-member-token');
+    });
+  });
 });
