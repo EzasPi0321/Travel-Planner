@@ -37,7 +37,8 @@ export type Change =
   | { kind: 'rates'; rates: Partial<Record<'AUD' | 'USD', number>> }
   | { kind: 'addTodo'; todo: Pick<Todo, 'id' | 'text'> }
   | { kind: 'setTodo'; id: string; done: boolean }
-  | { kind: 'removeTodo'; id: string };
+  | { kind: 'removeTodo'; id: string }
+  | { kind: 'datePoll'; dates: ISODate[] };
 
 export interface Envelope { id: string; author: string; at: string; change: Change }
 
@@ -53,6 +54,8 @@ export interface SharedState {
   rates: Record<'JPY' | 'AUD' | 'USD', number>;
   /** the shared "Before you go" checklist */
   todos: Todo[];
+  /** memberId -> ISO dates they are available */
+  datePoll?: Record<string, ISODate[]>;
   /** one per applied change */
   version: number;
   /** ids of every applied change, so a change sent twice is applied once */
@@ -64,7 +67,7 @@ export interface SharedState {
 export const RECENT_MAX = 60;
 
 export function startShared(trip: Trip): SharedState {
-  return { trip: normalize(trip), members: [], votes: {}, comments: [], addedBy: {}, expenses: [], rates: { JPY: 1, AUD: 98, USD: 150 }, todos: [], version: 0, applied: [], recent: [] };
+  return { trip: normalize(trip), members: [], votes: {}, comments: [], addedBy: {}, expenses: [], rates: { JPY: 1, AUD: 98, USD: 150 }, todos: [], datePoll: {}, version: 0, applied: [], recent: [] };
 }
 
 /** Every place in exactly one bucket, no unknown ids, every day inside the trip. Never loses a place. */
@@ -189,6 +192,11 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
       break;
     }
     case 'removeTodo': next.todos = (s.todos ?? []).filter((x) => x.id !== c.id); break;
+    case 'datePoll': {
+      const unique = [...new Set(c.dates)].sort();
+      next.datePoll = { ...(s.datePoll ?? {}), [e.author]: unique };
+      break;
+    }
   }
   next.trip = normalize(next.trip);
   next.version = s.version + 1;
@@ -270,3 +278,55 @@ export const envelope = (author: string, change: Change): Envelope => ({ id: cha
 /** Member colours, chosen to read on white and to differ from the day colours. */
 export const MEMBER_COLORS = ['#DB2777', '#EA580C', '#0D9488', '#7C3AED', '#CA8A04', '#0284C7', '#65A30D', '#475569'];
 export type { LatLng };
+
+/** Find the best contiguous date window from a group's availability poll.
+ *  Scores by total member-days, then minimum member availability on any day, then earliest start. */
+export function bestDateWindow(
+  poll: Record<string, ISODate[]>,
+  targetDays = 3,
+): { start: ISODate; end: ISODate; dates: ISODate[]; minCount: number; sumCount: number } | null {
+  const counts = new Map<ISODate, number>();
+  for (const dates of Object.values(poll)) {
+    for (const d of new Set(dates)) counts.set(d, (counts.get(d) ?? 0) + 1);
+  }
+  const all = [...counts.keys()].sort();
+  if (!all.length) return null;
+
+  const runs: ISODate[][] = [];
+  for (const d of all) {
+    const prev = runs[runs.length - 1];
+    if (prev) {
+      const lastMs = Date.parse(`${prev[prev.length - 1]}T00:00:00Z`);
+      const curMs = Date.parse(`${d}T00:00:00Z`);
+      if (Math.round((curMs - lastMs) / 86400000) === 1) {
+        prev.push(d);
+        continue;
+      }
+    }
+    runs.push([d]);
+  }
+
+  const len = Math.max(1, targetDays);
+  let best: { start: ISODate; end: ISODate; dates: ISODate[]; minCount: number; sumCount: number } | null = null;
+  const pickBetter = (cand: { start: ISODate; end: ISODate; dates: ISODate[]; minCount: number; sumCount: number }) => {
+    if (!best) { best = cand; return; }
+    if (cand.minCount !== best.minCount) { if (cand.minCount > best.minCount) best = cand; return; }
+    if (cand.sumCount !== best.sumCount) { if (cand.sumCount > best.sumCount) best = cand; return; }
+    if (cand.dates.length !== best.dates.length) { if (cand.dates.length > best.dates.length) best = cand; return; }
+    if (cand.start < best.start) best = cand;
+  };
+
+  for (const run of runs) {
+    if (run.length >= len) {
+      for (let i = 0; i <= run.length - len; i++) {
+        const slice = run.slice(i, i + len);
+        const cs = slice.map((d) => counts.get(d) ?? 0);
+        pickBetter({ start: slice[0], end: slice[slice.length - 1], dates: slice, minCount: Math.min(...cs), sumCount: cs.reduce((a, b) => a + b, 0) });
+      }
+    } else {
+      const cs = run.map((d) => counts.get(d) ?? 0);
+      pickBetter({ start: run[0], end: run[run.length - 1], dates: run, minCount: Math.min(...cs), sumCount: cs.reduce((a, b) => a + b, 0) });
+    }
+  }
+  return best;
+}

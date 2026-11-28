@@ -829,6 +829,7 @@ h2:first-child { margin-top: 0; }
   .head { padding: 8px 16px; }
   h1 { font-size: 20px; }
   .dates input { min-height: 32px; padding: 4px 8px; }
+  .pace button { padding-inline: 4px; font-size: 11.5px; }
   .hud-key { display: none; }
   .map-hud { top: calc(8px + env(safe-area-inset-top, 0px)); right: 8px; }
   .hud-pill { padding: 3px 8px; font-size: 11px; min-height: 24px; }
@@ -854,6 +855,7 @@ h2:first-child { margin-top: 0; }
 @media (max-width: 340px) {
   .dates { grid-template-columns: minmax(0, 1fr); }
   .dates input { min-width: 0; }
+  .mobile-pace-dup button, .pace button { padding-inline: 6px; font-size: 12px; }
 }
 
 /* ---- group trips (src/collab) ---- */

@@ -3,6 +3,8 @@ import { Sheet } from '../ui/Sheet';
 import { ICopy, ICheck, ILink } from '../ui/icons';
 import { MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
 import { newProfile, pickColor, serverAlive, shareLink, type Group, type Profile } from './useGroup';
+import { DatePoll } from '../features';
+import type { ISODate } from '../types';
 
 /** One line per change for the activity list, in the words of the person who made it. */
 export function describe(e: Envelope, s: SharedState): string {
@@ -31,6 +33,7 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'addTodo': return `${who} added "${c.todo.text}" to the checklist`;
     case 'setTodo': return c.done ? `${who} ticked off a checklist item` : `${who} unticked a checklist item`;
     case 'removeTodo': return `${who} removed a checklist item`;
+    case 'datePoll': return `${who} updated their available dates`;
   }
 }
 
@@ -66,9 +69,10 @@ interface Props {
   appUrl: string; defaultServer: string;
   onStart: (serverUrl: string, p: Profile) => Promise<void>;
   onRename: (p: Profile) => void;
+  onApplyDates?: (start: ISODate, end: ISODate) => void;
 }
 
-export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultServer, onStart, onRename }: Props) {
+export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultServer, onStart, onRename, onApplyDates }: Props) {
   const [name, setName] = useState(me?.name ?? '');
   const [color, setColor] = useState(me?.color ?? MEMBER_COLORS[0]);
   const [server, setServer] = useState(group?.session.serverUrl ?? defaultServer);
@@ -140,6 +144,18 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
             <li key={m.id}><Avatar m={m} me={m.id === group.me.id} /><span>{m.name}{m.id === group.me.id && <span className="note"> (you)</span>}</span><span className="note">joined {ago(m.joinedAt)}</span></li>
           ))}
         </ul>
+
+        {DatePoll && (
+          <DatePoll
+            start={group.state.trip.start}
+            end={group.state.trip.end}
+            meId={group.me.id}
+            members={people}
+            poll={group.state.datePoll ?? {}}
+            onVote={(dates) => group.act({ kind: 'datePoll', dates })}
+            onApplyDates={(start, end) => { onApplyDates?.(start, end); }}
+          />
+        )}
 
         <h2>You</h2>
         <ProfileFields name={name || group.me.name} color={color} taken={people.filter((m) => m.id !== group.me.id).map((m) => m.color)} onName={setName} onColor={setColor} />

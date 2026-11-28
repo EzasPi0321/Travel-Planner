@@ -174,3 +174,25 @@ ts	id	event	commit	hash	note	result
 2026-11-28T16:41:53Z	server-members	run	2077cec	b63f0d674c961b0f	exit 0, 4.3 s	holds
 2026-11-28T16:41:57Z	server-file	run	2077cec	b63f0d674c961b0f	exit 0, 4 s	holds
 2026-11-28T16:42:02Z	server-access	run	2077cec	32cb91aa3d212016	exit 0, 4.5 s	holds
+2026-11-28T18:38:30Z	group-merge	run	44ad982	080b7ef51795e802	exit 0, 3.8 s	holds
+2026-11-28T18:38:34Z	group-merge	sync	44ad982	080b7ef51795e802	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:38:34Z	group-once	run	44ad982	080b7ef51795e802	exit 0, 3.7 s	holds
+2026-11-28T18:38:38Z	group-once	sync	44ad982	080b7ef51795e802	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:38:38Z	group-replay	run	44ad982	080b7ef51795e802	exit 0, 3.9 s	holds
+2026-11-28T18:38:42Z	group-replay	sync	44ad982	080b7ef51795e802	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:38:43Z	group-members	run	44ad982	080b7ef51795e802	exit 0, 3.5 s	holds
+2026-11-28T18:38:46Z	group-members	sync	44ad982	080b7ef51795e802	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:38:46Z	group-moves	run	44ad982	080b7ef51795e802	exit 0, 3.8 s	holds
+2026-11-28T18:38:50Z	group-moves	sync	44ad982	080b7ef51795e802	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:38:51Z	group-fields	run	44ad982	080b7ef51795e802	exit 0, 3.5 s	holds
+2026-11-28T18:38:54Z	group-fields	sync	44ad982	080b7ef51795e802	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:38:55Z	group-gate	run	44ad982	080b7ef51795e802	exit 0, 3.4 s	holds
+2026-11-28T18:38:58Z	group-gate	sync	44ad982	080b7ef51795e802	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:38:58Z	group-undo	run	44ad982	de9cc99a0edb6c4f	exit 0, 3.5 s	holds
+2026-11-28T18:39:02Z	group-undo	sync	44ad982	de9cc99a0edb6c4f	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:39:02Z	server-overlap	run	44ad982	a839a17750f4176f	exit 0, 3.7 s	holds
+2026-11-28T18:39:06Z	server-overlap	sync	44ad982	a839a17750f4176f	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:39:06Z	server-members	run	44ad982	a839a17750f4176f	exit 0, 3.5 s	holds
+2026-11-28T18:39:10Z	server-members	sync	44ad982	a839a17750f4176f	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-28T18:39:10Z	server-file	run	44ad982	a839a17750f4176f	exit 0, 3.5 s	holds
+2026-11-28T18:39:14Z	server-file	sync	44ad982	a839a17750f4176f	added datePoll change type and bestDateWindow; existing properties re-verified green	holds

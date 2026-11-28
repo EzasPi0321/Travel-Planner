@@ -26,7 +26,7 @@ import { AI_MODEL } from './import/model';
 import { autoPlan, applyPlan } from './plan/autoplan';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { dayEndpoints, type BasePoint, type DaySim, type Row } from './plan/schedule';
-import { FEATURES, FoodSheet, ExpensesPane, downloadIcs, resetFeatures, Checklist } from './features';
+import { FEATURES, FoodSheet, ExpensesPane, downloadIcs, resetFeatures, Checklist, googleMapsDayUrl, formatTripItinerary } from './features';
 import { loadSync, pullSyncedTrip, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import { searchJapanPlaces, type PlaceHit } from './search/placesSearch';
 import { localHotelSuggestions, type HotelSuggestion } from './import/hotelSearch';
@@ -454,7 +454,12 @@ export function App() {
         ) : tab === 'plan' ? (
           <div className="pane" key="plan">
             <PlanControls trip={trip} summary={summary} onPlan={() => runPlan(trip.weight)} onUndo={undoPlan}
-              onWeight={(w) => (trip.planned ? runPlan(w) : update((t) => ({ ...t, weight: w })))} onAdd={() => setModal({ kind: 'add', picked: null })} />
+              onWeight={(w) => (trip.planned ? runPlan(w) : update((t) => ({ ...t, weight: w })))} onAdd={() => setModal({ kind: 'add', picked: null })}
+              onCopyItinerary={formatTripItinerary ? async () => {
+                const text = formatTripItinerary!(trip);
+                try { await navigator.clipboard.writeText(text); flash('Itinerary copied to clipboard'); }
+                catch { flash('Could not copy itinerary'); }
+              } : undefined} />
             {hotelBookings.length === 0 && (
               <>
                 <div className="hotel-bar">
@@ -691,10 +696,10 @@ export function App() {
       </main>
 
       {shownModal?.kind === 'import' && <ImportSheet open={modal?.kind === 'import'} onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} googleKey={googleKey || undefined} />}
-      {shownModal?.kind === 'add' && <AddPlaceSheet key={`add-${shownModal.picked?.lat ?? 'n'}-${shownModal.picked?.lng ?? 'n'}`} open={modal?.kind === 'add'} have={new Set(trip.places.map((p) => p.id))} draft={shownModal.draft} picked={shownModal.picked} googleKey={googleKey || undefined} onClose={() => setModal(null)}
+      {shownModal?.kind === 'add' && <AddPlaceSheet key={`add-${shownModal.picked?.lat ?? 'n'}-${shownModal.picked?.lng ?? 'n'}`} open={modal?.kind === 'add'} have={new Set(trip.places.map((p) => p.id))} draft={shownModal.draft} picked={shownModal.picked} googleKey={googleKey || undefined} trip={trip} apiKey={apiKey || undefined} onClose={() => setModal(null)}
         onPickMode={(draft) => { setModal(null); setPicking({ draft }); setTall(false); }}
         onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); flash(`${p.name} added to the wishlist`); }} />}
-      {shownModal?.kind === 'edit' && <AddPlaceSheet key={`edit-${shownModal.place.id}-${shownModal.picked?.lat ?? 'n'}`} open={modal?.kind === 'edit'} have={new Set(trip.places.map((p) => p.id))} editing={shownModal.place} picked={shownModal.picked} googleKey={googleKey || undefined} onClose={() => setModal(null)}
+      {shownModal?.kind === 'edit' && <AddPlaceSheet key={`edit-${shownModal.place.id}-${shownModal.picked?.lat ?? 'n'}`} open={modal?.kind === 'edit'} have={new Set(trip.places.map((p) => p.id))} editing={shownModal.place} picked={shownModal.picked} googleKey={googleKey || undefined} trip={trip} apiKey={apiKey || undefined} onClose={() => setModal(null)}
         onPickMode={(draft) => { setModal(null); setPicking({ edit: { ...shownModal.place, ...draft } }); setTall(false); }}
         onAdd={(p) => { update((t) => updatePlace(t, p)); setModal(null); flash(`${p.name} updated`); }} />}
       {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.base ?? trip.base} onClose={() => setModal(null)} />}
@@ -702,7 +707,8 @@ export function App() {
       {shownModal?.kind === 'group' && <GroupSheet open={modal?.kind === 'group'} onClose={() => setModal(null)} group={group} me={groupApi.me}
         appUrl={window.location.href.split('?')[0]} defaultServer={defaultServer}
         onStart={async (server, p) => { await groupApi.start(server, p); flash('Group trip started. Share the link with your friends.'); }}
-        onRename={(p) => { groupApi.renameMe(p); flash('Profile saved'); }} />}
+        onRename={(p) => { groupApi.renameMe(p); flash('Profile saved'); }}
+        onApplyDates={(start, end) => { update((t) => setDates(t, start, end)); flash(`Trip dates updated to ${fmtDay(start)} – ${fmtDay(end)}`); }} />}
       {shownModal?.kind === 'join' && <JoinSheet open={modal?.kind === 'join'} preview={joinPreview} me={groupApi.me} error={joinError}
         onJoin={async (p) => { await groupApi.join(shownModal.session, { ...p }); window.history.replaceState(null, '', window.location.pathname); flash(`You joined ${joinPreview?.trip.name ?? 'the trip'}`); }}
         onClose={() => { setModal(null); window.history.replaceState(null, '', window.location.pathname); }} />}
@@ -714,7 +720,7 @@ export function App() {
   );
 }
 
-function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip: Trip; summary: ReturnType<typeof summarize> | null; onPlan: () => void; onUndo: () => void; onWeight: (w: 0 | 1 | 2) => void; onAdd: () => void }) {
+function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd, onCopyItinerary }: { trip: Trip; summary: ReturnType<typeof summarize> | null; onPlan: () => void; onUndo: () => void; onWeight: (w: 0 | 1 | 2) => void; onAdd: () => void; onCopyItinerary?: () => void }) {
   const count = trip.places.length;
   return (
     <div className={`controls ${trip.planned ? 'planned' : ''}`}>
@@ -743,6 +749,7 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip
           {' · '}
           <button className="linkbtn" onClick={onUndo}>Undo Auto-Plan</button>
           {downloadIcs && <> · <button className="linkbtn" onClick={() => downloadIcs?.(trip)}>Calendar (.ics)</button></>}
+          {onCopyItinerary && <> · <button className="linkbtn" onClick={onCopyItinerary}>Copy itinerary</button></>}
         </div>
       )}
     </div>
@@ -783,6 +790,7 @@ function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleD
   const w = sim.window;
   const ep = dayEndpoints(trip, sim.date);
   const movedHotel = ep.start.name !== ep.end.name;
+  const routeUrl = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start, ep.end) : null;
   return (
     <section className={`day ${over ? 'drop' : ''} ${focused ? '' : 'dim'}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
@@ -794,7 +802,10 @@ function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleD
           <span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#9CA3AF' }} />
           <span>Day {index + 1} · {fmtDay(sim.date)}</span>
         </button>
-        <span className="meta">{sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}` : ''}</span>
+        <span className="meta">
+          {sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}` : ''}
+          {routeUrl && <> · <a className="linkbtn" href={routeUrl} target="_blank" rel="noopener noreferrer">Route</a></>}
+        </span>
       </h3>
       {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start.name} to ${ep.end.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (

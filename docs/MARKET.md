@@ -26,13 +26,13 @@ Where this app already leads: Smart Auto-Plan that never breaks a closed day, an
 | Comments on a place | Wanderlog (notes) | **Build** (done) | Keeps "is this worth it?" next to the place instead of in a separate chat |
 | Group expenses tied to members | Wanderlog, Splitwise | **Build** (this run) | The Money tab exists but each phone kept its own costs; in a group they must be shared and credited |
 | Shared packing and to-do list | Wanderlog (checklists) | **Build** (this run, behind a flag) | Cheap with the change log, used on every group trip (JR passes, eSIMs, yen cash) |
-| Date availability poll | Polling tools | **Not now** | Japan trips are usually booked around fixed flights; flights already set the dates here. Revisit if owners plan open-date trips |
+| Date availability poll | Polling tools | **Build** (this run, behind `datePoll`) | Friends tap free dates in the group sheet and apply the best overlapping window in one click |
 | Flight status alerts | TripIt Pro | **No** | Needs a paid flight-data API and push notifications; out of reach without a backend budget |
 | Real transit timetables and IC fares | NAVITIME | **No** | Needs licensed timetable data; the app keeps estimates and hands off to Google Maps, and says so |
 | Ticket and document storage | TripIt, Wanderlog Pro | **Not now** | Needs file storage on the server and care with personal documents; phase 2 with accounts |
 | Group chat | Some planners | **No** | Every group already has a chat app; per-place comments cover planning talk |
-| Export to Google Maps lists | Wanderlog Pro | **Not now** | Every place already opens in Google Maps; a full list export needs the Google Maps account API |
-| AI suggestions for places | Wanderlog (AI assistant) | **Not now** | The app already suggests hotels with Claude; place suggestions are a separate feature to judge on its own |
+| Export to Google Maps lists | Wanderlog Pro | **Build** (this run, behind `exportRoute`) | Opens any planned day as a multi-stop Google Maps transit route and copies a shareable itinerary |
+| AI suggestions for places | Wanderlog (AI assistant) | **Build** (this run, behind `placeSuggest`) | Suggests unvisited places offline from the catalogue, plus optional Claude ideas when an API key is saved |
 
 ## Honest limits of the group feature
 

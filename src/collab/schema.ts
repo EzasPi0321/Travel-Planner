@@ -85,6 +85,7 @@ export const changeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('addTodo'), todo: z.object({ id, text: z.string().trim().min(1).max(120) }) }),
   z.object({ kind: z.literal('setTodo'), id, done: z.boolean() }),
   z.object({ kind: z.literal('removeTodo'), id }),
+  z.object({ kind: z.literal('datePoll'), dates: z.array(isoDate).max(60) }),
 ]);
 
 export const envelopeSchema = z.object({ id, author: z.string().min(1).max(40), at: text(40), change: changeSchema });

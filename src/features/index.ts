@@ -4,6 +4,9 @@ import { FoodSheet as Food } from './food/FoodSheet';
 import { ExpensesPane as Expenses, clearWallet } from './expenses/ExpensesPane';
 import { downloadIcs as Ics } from './calendar/ics';
 import { Checklist as Todos, clearTodos } from './checklist/Checklist';
+import { DatePoll as Poll } from './datepoll/DatePoll';
+import { googleMapsDayUrl as gmapsDayUrl, formatTripItinerary as fmtItinerary } from './export/routeExport';
+import { suggestFromCatalogue as suggestCat, aiPlaceSuggestions as aiSuggest } from './suggest/placeSuggest';
 
 export const FEATURES = {
   food: true, // food near a stop, sample ratings
@@ -12,12 +15,20 @@ export const FEATURES = {
   group: true, // Plan with friends: share link, profiles, change log sync (src/collab)
   talk: true, // votes and comments on places in a group trip (src/features/talk)
   checklist: true, // "Before you go" checklist on the Bookings tab, shared in a group (src/features/checklist)
+  datePoll: true, // "When can everyone go?" date availability poll in GroupSheet (src/features/datepoll)
+  exportRoute: true, // Multi-stop Google Maps route & itinerary copy (src/features/export)
+  placeSuggest: true, // Curated + optional AI place suggestions in AddPlaceSheet (src/features/suggest)
 } as const;
 
 export const FoodSheet = FEATURES.food ? Food : null;
 export const ExpensesPane = FEATURES.expenses ? Expenses : null;
 export const downloadIcs = FEATURES.calendar ? Ics : null;
 export const Checklist = FEATURES.checklist ? Todos : null;
+export const DatePoll = FEATURES.datePoll ? Poll : null;
+export const googleMapsDayUrl = FEATURES.exportRoute ? gmapsDayUrl : null;
+export const formatTripItinerary = FEATURES.exportRoute ? fmtItinerary : null;
+export const suggestFromCatalogue = FEATURES.placeSuggest ? suggestCat : null;
+export const aiPlaceSuggestions = FEATURES.placeSuggest ? aiSuggest : null;
 
 /** Clear what features store when the user starts a fresh trip. */
 export function resetFeatures() { clearWallet(); clearTodos(); }

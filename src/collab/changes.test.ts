@@ -1,7 +1,7 @@
 // Properties of the group-trip change log (sampled, seeded). Rows in verify/ledger.tsv point at these tests by name.
 import { describe, expect, it } from 'vitest';
 import type { Trip } from '../types';
-import { applyAll, applyChange, applyTripChanges, diffTrips, envelope, normalize, startShared, type Bucket, type Envelope, type Member } from './changes';
+import { applyAll, applyChange, applyTripChanges, bestDateWindow, diffTrips, envelope, normalize, startShared, type Bucket, type Envelope, type Member } from './changes';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates } from '../plan/trip';
 import { autoPlan, applyPlan, poolOf } from '../plan/autoplan';
 import { seedTrip, emptyTrip } from '../data/seed';
@@ -225,5 +225,25 @@ describe('edits made at the same time (review round 1, F2, F8, F3, F4)', () => {
     expect(s.votes[victim]).toEqual(['ben']);
     expect(s.comments.filter((c) => c.placeId === victim)).toHaveLength(1);
     expect(s.addedBy[victim] || undefined).toBe(addedBy || undefined); // still credited to whoever added it, or to nobody
+  });
+
+  it('C12 datePoll keeps every member availability and finds the best overlapping window', () => {
+    let s = joined(seedTrip(), ['aki', 'ben', 'chloe']);
+    s = applyAll(s, [
+      envelope('aki', { kind: 'datePoll', dates: ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'] }),
+      envelope('ben', { kind: 'datePoll', dates: ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'] }),
+      envelope('chloe', { kind: 'datePoll', dates: ['2026-12-07', '2026-12-08', '2026-12-09'] }),
+    ]);
+    expect(Object.keys(s.datePoll ?? {})).toEqual(['aki', 'ben', 'chloe']);
+    const best = bestDateWindow(s.datePoll ?? {}, 3);
+    expect(best).toEqual({
+      start: '2026-12-07',
+      end: '2026-12-09',
+      dates: ['2026-12-07', '2026-12-08', '2026-12-09'],
+      minCount: 3,
+      sumCount: 9,
+    });
+    // invalid date is rejected by schema
+    expect(applyChange(s, envelope('aki', { kind: 'datePoll', dates: ['not-a-date'] }))).toBe(s);
   });
 });

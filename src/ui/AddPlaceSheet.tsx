@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { LatLng, Place } from '../types';
+import type { LatLng, Place, Trip } from '../types';
 import { CATALOGUE } from '../data/places';
 import { Sheet } from './Sheet';
 import { Spinner } from './icons';
@@ -7,6 +7,7 @@ import { useDelayedBusy } from './motion';
 import { DOW, isISO } from '../dates';
 import { newId } from '../import/toBookings';
 import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
+import { aiPlaceSuggestions, suggestFromCatalogue } from '../features';
 
 interface Props {
   open?: boolean;
@@ -18,11 +19,13 @@ interface Props {
   picked: LatLng | null;
   onPickMode: (draft: Partial<Place>) => void;
   googleKey?: string;
+  trip?: Trip;
+  apiKey?: string;
 }
 
 const CITIES = ['All', 'Tokyo', 'Kyoto', 'Osaka', 'Nara', 'Hakone', 'Kamakura', 'Hiroshima', 'Kanazawa', 'Sapporo', 'Fukuoka'];
 
-export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClose, picked, onPickMode, googleKey }: Props) {
+export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClose, picked, onPickMode, googleKey, trip, apiKey }: Props) {
   const init = editing ?? draft;
   const [q, setQ] = useState('');
   const [city, setCity] = useState('All');
@@ -31,6 +34,14 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState('');
   const showSearchSpin = useDelayedBusy(searching);
+  const [aiSugs, setAiSugs] = useState<Place[] | null>(null);
+  const [aiSugBusy, setAiSugBusy] = useState(false);
+  const [aiSugErr, setAiSugErr] = useState('');
+  const showAiSpin = useDelayedBusy(aiSugBusy);
+  const curatedSugs = useMemo(
+    () => (trip && suggestFromCatalogue ? suggestFromCatalogue(trip, have, 4) : []),
+    [trip, have],
+  );
   const [own, setOwn] = useState(() => ({
     name: init?.name ?? '',
     city: init?.city ?? '',
@@ -160,6 +171,32 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
             </div>
           )}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
+
+          {!q.trim() && city === 'All' && (curatedSugs.length > 0 || (apiKey && aiPlaceSuggestions && trip)) && (
+            <div style={{ marginTop: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div className="sh-sub">Suggested for this trip</div>
+                {apiKey && aiPlaceSuggestions && trip && (
+                  <button type="button" className="linkbtn" style={{ fontSize: 12.5 }} disabled={aiSugBusy} onClick={async () => {
+                    if (!aiPlaceSuggestions) return;
+                    setAiSugBusy(true); setAiSugErr('');
+                    try { setAiSugs(await aiPlaceSuggestions(apiKey, trip)); }
+                    catch (e) { setAiSugErr((e as Error).message); }
+                    finally { setAiSugBusy(false); }
+                  }}>
+                    {showAiSpin ? 'Asking Claude…' : aiSugs ? 'Refresh AI picks' : 'Ask Claude for ideas'}
+                  </button>
+                )}
+              </div>
+              {aiSugErr && <p className="note" style={{ color: 'var(--err)', margin: '4px 0' }}>{aiSugErr}</p>}
+              {(aiSugs ?? curatedSugs).map((p) => (
+                <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
+                  <div className="n">{p.name}<small>{p.city ? `${p.city}, ` : ''}{p.area}{p.open ? ` · ${p.open}–${p.close}` : ''}</small></div>
+                  {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => onAdd({ ...p })}>Add</button>}
+                </div>
+              ))}
+            </div>
+          )}
 
           <div style={{ marginTop: 12 }}>
             {hits.map((p) => (
