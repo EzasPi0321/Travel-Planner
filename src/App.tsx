@@ -24,7 +24,7 @@ import { loadSync, pullSyncedTrip, pushSyncedTrip, saveSync, type SyncConfig } f
 import { searchJapanPlaces, type PlaceHit } from './search/placesSearch';
 import { localHotelSuggestions, type HotelSuggestion } from './import/hotelSearch';
 
-const DAY_COLORS = ['#1D4ED8', '#B91C1E', '#0F766E', '#7C3AED', '#B45309', '#0369A1', '#4338CA'];
+const DAY_COLORS = ['#1D4ED8', '#9F1239', '#0D9488', '#6D28D9', '#B45309', '#0369A1', '#4338CA'];
 const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length];
 const EVENT_LABEL: Record<BookingEvent['type'], string> = { arrive: 'Land', depart: 'Fly out', checkin: 'Check in', checkout: 'Check out' };
 const PROBLEM: Record<string, string> = { closed: 'Closed this day', 'too-late': 'Closes before you finish', 'before-open': 'Opens after this time', 'wrong-day': 'Misses its ticket time', 'over-time': 'Runs past the end of the day' };
@@ -73,6 +73,9 @@ export function App() {
   const [planKey, setPlanKey] = useState(0);
   const [resets, setResets] = useState(0); // remounts feature panes after Start over, so nothing held in memory survives
   const [hotelFinderOpen, setHotelFinderOpen] = useState(false);
+  const [datesOpenMobile, setDatesOpenMobile] = useState(false);
+  const [focusDay, setFocusDay] = useState<ISODate | null>(null);
+  const [hotPlace, setHotPlace] = useState<string | null>(null);
   const [addingHotel, setAddingHotel] = useState(false);
   const [hotelForm, setHotelForm] = useState({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
   const [hotelHits, setHotelHits] = useState<PlaceHit[]>([]);
@@ -231,23 +234,30 @@ export function App() {
   const dayBasesSeen = new Map<string, BasePoint>();
   sims.forEach((s, i) => {
     const c = dayColor(i);
+    const dim = !!focusDay && s.date !== focusDay;
     const ep = dayEndpoints(trip, s.date);
     dayBasesSeen.set(`${ep.start.name}|${ep.start.lat}|${ep.start.lng}`, ep.start);
     dayBasesSeen.set(`${ep.end.name}|${ep.end.lat}|${ep.end.lng}`, ep.end);
     let prev: LatLng = ep.start;
     s.rows.forEach((r, j) => {
-      pins.push({ id: r.place.id, pos: r.place, color: c, text: String(j + 1), label: `${fmtDay(s.date)} · ${r.place.name}`, kind: 'stop' });
-      lines.push({ id: `${s.date}-${j}`, points: [prev, r.place], color: c, dashed: r.leg.walk });
+      pins.push({ id: r.place.id, pos: r.place, color: c, text: String(j + 1), label: `${fmtDay(s.date)} · ${r.place.name}`, kind: 'stop', dimmed: dim, hot: hotPlace === r.place.id });
+      lines.push({ id: `${s.date}-${j}`, points: [prev, r.place], color: c, dashed: r.leg.walk, dimmed: dim });
       prev = r.place;
     });
-    if (s.rows.length && s.back) lines.push({ id: `${s.date}-back`, points: [prev, ep.end], color: c, dashed: s.back.walk });
+    if (s.rows.length && s.back) lines.push({ id: `${s.date}-back`, points: [prev, ep.end], color: c, dashed: s.back.walk, dimmed: dim });
   });
-  for (const id of [...trip.wishlist, ...trip.unplaced]) { const p = byId.get(id); if (p) pins.push({ id, pos: p, color: trip.unplaced.includes(id) ? '#B91C1E' : '#6B7280', text: trip.unplaced.includes(id) ? '!' : '·', label: p.name, kind: 'wish' }); }
+  for (const id of [...trip.wishlist, ...trip.unplaced]) { const p = byId.get(id); if (p) pins.push({ id, pos: p, color: trip.unplaced.includes(id) ? '#B91C1E' : '#5B6270', text: trip.unplaced.includes(id) ? '!' : '·', label: p.name, kind: 'wish', dimmed: !!focusDay, hot: hotPlace === id }); }
+  const hotelBookings = trip.bookings.filter((b) => b.kind === 'hotel');
   const allBases = [...dayBasesSeen.values()];
   if (!allBases.length) allBases.push(trip.base);
-  allBases.forEach((b, k) => pins.push({ id: `_base_${k}`, pos: b, color: 'var(--ink)', text: 'H', label: `Hotel: ${b.name}`, kind: 'base' }));
-
-  const hotelBookings = trip.bookings.filter((b) => b.kind === 'hotel');
+  allBases.forEach((b, k) => pins.push({
+    id: `_base_${k}`,
+    pos: b,
+    color: hotelBookings.length ? 'var(--ink)' : '#4B5563',
+    text: hotelBookings.length ? 'H' : 'S',
+    label: hotelBookings.length ? `Hotel: ${b.name}` : `Start area: ${b.name}`,
+    kind: 'base',
+  }));
   const hotelAdvice = useMemo(() => (hotelBookings.length ? [] : aiHotels ?? localHotelSuggestions(trip)), [hotelBookings.length, aiHotels, trip]);
 
   const askClaudeHotels = async () => {
@@ -302,6 +312,9 @@ export function App() {
               <div className="title-meta">
                 {trip.travellers} traveller{trip.travellers > 1 ? 's' : ''}, {days.length} day{days.length === 1 ? '' : 's'}
                 {hotelBookings.length === 1 ? `, ${hotelBookings[0].title}` : hotelBookings.length > 1 ? `, ${hotelBookings.length} hotels` : ''}
+                <button type="button" className="mobile-meta-toggle" aria-expanded={datesOpenMobile} onClick={() => setDatesOpenMobile(!datesOpenMobile)}>
+                  {datesOpenMobile ? 'Hide dates' : `${fmtDay(trip.start)} – ${fmtDay(trip.end)}`}
+                </button>
               </div>
             </div>
             {FEATURES.group && (
@@ -314,7 +327,7 @@ export function App() {
             )}
             <button className="icon-btn" onClick={() => setModal({ kind: 'settings' })} aria-label="Settings"><IGear /></button>
           </div>
-          <div className="dates">
+          <div className={`dates desktop-only-dates ${datesOpenMobile ? 'open' : ''}`}>
             <label>Start<input type="date" value={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, e.target.value, t.end < e.target.value ? e.target.value : t.end)); }} /></label>
             <label>End<input type="date" value={trip.end} min={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, t.start, e.target.value)); }} /></label>
           </div>
@@ -384,7 +397,13 @@ export function App() {
               </>
             )}
             {sims.map((s, i) => (
-              <DayBlock key={s.date} sim={s} index={i} trip={trip} planKey={planKey} onDrop={onDrop}
+              <DayBlock key={s.date} sim={s} index={i} trip={trip} planKey={planKey}
+                focused={!focusDay || focusDay === s.date}
+                isDaySelected={focusDay === s.date}
+                onToggleDay={(d) => setFocusDay((cur) => (cur === d ? null : d))}
+                hotPlace={hotPlace}
+                onHot={setHotPlace}
+                onDrop={onDrop}
                 onMove={handleMove}
                 onDir={(to) => setModal({ kind: 'dir', to, base: dayEndpoints(trip, s.date).start })}
                 onFood={(place, meal, at) => setModal({ kind: 'food', place, meal, at })} />
@@ -524,7 +543,8 @@ export function App() {
       </aside>
 
       <main className="mapwrap">
-        <MapView pins={pins} lines={lines} googleKey={googleKey || undefined} fitKey={`${trip.places.length}-${planKey}-${allBases.map((b) => b.name).join(',')}`}
+        <MapView pins={pins} lines={lines} googleKey={googleKey || undefined} fitKey={`${trip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
+          onHover={setHotPlace}
           onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
           onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }} />
         <div className="toast" data-open={picking || toastOpen ? 'true' : 'false'} style={picking ? { pointerEvents: 'auto' } : undefined} role="status" aria-live="polite">
@@ -532,11 +552,20 @@ export function App() {
             <>Tap the map where the place is · <button className="linkbtn" style={{ color: '#fff' }} onClick={() => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: null } : { kind: 'add', picked: null, draft: p.draft }); }}>Cancel</button></>
           ) : toastText}
         </div>
-        <div className="legend" aria-hidden>
-          {sims.map((s, i) => (s.rows.length ? <div key={s.date}><i style={{ background: dayColor(i) }} />{fmtDay(s.date)}</div> : null))}
-          {trip.wishlist.length > 0 && <div><i style={{ background: '#6B7280' }} />Wishlist</div>}
-          <div className="note" style={{ marginTop: 4 }}>Solid: train · Dotted: walk</div>
-        </div>
+        {sims.some((s) => s.rows.length > 0) && (
+          <div className="map-hud" role="group" aria-label="Filter route by day">
+            <div className="hud-pills">
+              <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => setFocusDay(null)}>All days</button>
+              {sims.map((s, i) => (s.rows.length ? (
+                <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date}
+                  onClick={() => setFocusDay((cur) => (cur === s.date ? null : s.date))}>
+                  <i style={{ background: dayColor(i) }} />Day {i + 1}
+                </button>
+              ) : null))}
+            </div>
+            <div className="hud-key" aria-hidden>Solid: train · Dotted: walk</div>
+          </div>
+        )}
       </main>
 
       {shownModal?.kind === 'import' && <ImportSheet open={modal?.kind === 'import'} onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} googleKey={googleKey || undefined} />}
@@ -569,7 +598,7 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip
   return (
     <div className="controls">
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className={`btn ${trip.planned ? 'ink' : ''}`} data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>{trip.planned ? 'Plan again' : 'Smart Auto-Plan'}</button>
+        <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>{trip.planned ? 'Plan again' : 'Smart Auto-Plan'}</button>
         <button className="ghost" onClick={onAdd} style={{ whiteSpace: 'nowrap' }}><IPlus />Add place</button>
       </div>
       <div className="seg" role="group" aria-label="Fastest, balanced or cheapest">
@@ -593,13 +622,27 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip
   );
 }
 
-interface DayProps { sim: DaySim; index: number; trip: Trip; planKey: number; onDrop: (to: ISODate | 'wish', i?: number) => (e: DragEvent) => void; onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit') => void; onDir: (to: LatLng & { name: string }) => void; onFood: (p: Place, meal: 'lunch' | 'dinner', at: number) => void }
+interface DayProps {
+  sim: DaySim;
+  index: number;
+  trip: Trip;
+  planKey: number;
+  focused: boolean;
+  isDaySelected: boolean;
+  onToggleDay: (d: ISODate) => void;
+  hotPlace: string | null;
+  onHot: (id: string | null) => void;
+  onDrop: (to: ISODate | 'wish', i?: number) => (e: DragEvent) => void;
+  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit') => void;
+  onDir: (to: LatLng & { name: string }) => void;
+  onFood: (p: Place, meal: 'lunch' | 'dinner', at: number) => void;
+}
 
-function DayBlock({ sim, index, trip, planKey, onDrop, onMove, onDir, onFood }: DayProps) {
+function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleDay, hotPlace, onHot, onDrop, onMove, onDir, onFood }: DayProps) {
   const [over, setOver] = useState(false);
   const events = trip.bookings.flatMap((b) => localEvents(b).filter((e) => e.date === sim.date).map((e) => ({ b, e })));
   type Item = { at: number; node: ReactNode };
-  const items: Item[] = sim.rows.map((r, j) => ({ at: r.start - 0.1, node: <StopRow key={r.place.id} r={r} j={j} date={sim.date} windowStart={sim.window.start} trip={trip} planKey={planKey} onDrop={onDrop} onMove={onMove} onDir={onDir} onFood={onFood} /> }));
+  const items: Item[] = sim.rows.map((r, j) => ({ at: r.start - 0.1, node: <StopRow key={r.place.id} r={r} j={j} date={sim.date} windowStart={sim.window.start} trip={trip} planKey={planKey} hot={hotPlace === r.place.id} onHot={onHot} onDrop={onDrop} onMove={onMove} onDir={onDir} onFood={onFood} /> }));
   events.forEach(({ b, e }, k) => items.push({ at: toMin(e.time), node: (
     <div key={`e${k}`} className="stop bkg">
       <div className="t">{e.time}</div>
@@ -611,8 +654,14 @@ function DayBlock({ sim, index, trip, planKey, onDrop, onMove, onDir, onFood }: 
   const ep = dayEndpoints(trip, sim.date);
   const movedHotel = ep.start.name !== ep.end.name;
   return (
-    <section className={`day ${over ? 'drop' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { setOver(false); onDrop(sim.date)(e); }} aria-label={`Day ${index + 1}`}>
-      <h3><span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#9CA3AF' }} />Day {index + 1} · {fmtDay(sim.date)}<span className="meta">{sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen}` : ''}` : ''}</span></h3>
+    <section className={`day ${over ? 'drop' : ''} ${focused ? '' : 'dim'}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { setOver(false); onDrop(sim.date)(e); }} aria-label={`Day ${index + 1}`}>
+      <h3>
+        <button type="button" className="day-toggle" aria-pressed={isDaySelected} onClick={() => onToggleDay(sim.date)} title={isDaySelected ? 'Show all days on map' : `Focus Day ${index + 1} on map`}>
+          <span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#9CA3AF' }} />
+          <span>Day {index + 1} · {fmtDay(sim.date)}</span>
+        </button>
+        <span className="meta">{sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen}` : ''}` : ''}</span>
+      </h3>
       {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start.name} to ${ep.end.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
@@ -624,21 +673,26 @@ function DayBlock({ sim, index, trip, planKey, onDrop, onMove, onDir, onFood }: 
   );
 }
 
-function StopRow({ r, j, date, windowStart, trip, planKey, onDrop, onMove, onDir, onFood }: { r: Row; j: number; date: ISODate; windowStart: number; trip: Trip; planKey: number } & Pick<DayProps, 'onDrop' | 'onMove' | 'onDir' | 'onFood'>) {
+function StopRow({ r, j, date, windowStart, trip, planKey, hot, onHot, onDrop, onMove, onDir, onFood }: { r: Row; j: number; date: ISODate; windowStart: number; trip: Trip; planKey: number; hot: boolean; onHot: (id: string | null) => void } & Pick<DayProps, 'onDrop' | 'onMove' | 'onDir' | 'onFood'>) {
   const p = r.place;
   const [dragging, setDragging] = useState(false);
   const tags: ReactNode[] = [];
-  if (p.fixed) tags.push(<span key="f" className="tag lock">ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
+  if (p.fixed) tags.push(<span key="f" className="meta-inline lock">Ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
   r.problems.forEach((pr) => tags.push(<span key={pr} className="tag warn">{PROBLEM[pr]}</span>));
-  if (!r.problems.includes('closed') && p.closedNote) tags.push(<span key="o" className="tag">open today</span>);
-  if (r.wait >= 10) tags.push(<span key="w" className="tag">wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
+  if (!r.problems.includes('closed') && p.closedNote) tags.push(<span key="o" className="meta-inline">Open today</span>);
+  if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
   const meal = p.meal ?? (r.start <= 13 * 60 && r.end >= 11 * 60 + 30 ? 'lunch' : r.end >= 18 * 60 ? 'dinner' : null);
   if (meal && FEATURES.food) tags.push(<button key="m" className="tag meal" onClick={() => onFood(p, meal, meal === 'lunch' ? Math.max(r.end, 11 * 60 + 30) : Math.max(r.end, 18 * 60))}>{meal === 'lunch' ? 'Lunch nearby' : 'Dinner nearby'}</button>);
   const leaveAt = r.arrive - r.leg.min;
   return (
     <>
-      <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>{j === 0 && leaveAt > windowStart ? `leave ${toHM(leaveAt)} · ` : ''}{r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen}` : ''}</div>
-      <div className={`stop ${dragging ? 'dragging' : ''}`} key={`${p.id}-${planKey}`} draggable
+      <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
+        {j === 0 && leaveAt > windowStart ? <><b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
+        {r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen}` : ''}
+      </div>
+      <div className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`} key={`${p.id}-${planKey}`} draggable
+        onMouseEnter={() => onHot(p.id)}
+        onMouseLeave={() => onHot(null)}
         onDragStart={(e) => { e.dataTransfer.setData('text/place', p.id); e.dataTransfer.effectAllowed = 'move'; setDragging(true); }} onDragEnd={() => setDragging(false)}
         onDrop={onDrop(date, j)} onDragOver={(e) => e.preventDefault()}>
         <div className="t">{toHM(r.start)}</div>

@@ -4,7 +4,7 @@ const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap:
 export const IPlane = () => <svg viewBox="0 0 24 24" {...S}><path d="M10.5 13.5 3 11l1.5-1.5 7.5 1L16.5 6c1-1 2.5-1.5 3-1s0 2-1 3l-4.5 4.5 1 7.5L13.5 21 11 13.5" /></svg>;
 export const IBed = () => <svg viewBox="0 0 24 24" {...S}><path d="M3 18V7M3 13h18v5M21 13a3 3 0 0 0-3-3h-7v3" /><circle cx="7" cy="10.5" r="1.6" /></svg>;
 export const INav = () => <svg viewBox="0 0 24 24" {...S}><path d="M3 11l18-8-8 18-2-8-8-2z" /></svg>;
-export const IMove = () => <svg viewBox="0 0 24 24" {...S}><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" /></svg>;
+export const IMove = () => <svg viewBox="0 0 24 24" {...S}><circle cx="12" cy="5" r="1.25" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" /><circle cx="12" cy="19" r="1.25" fill="currentColor" stroke="none" /></svg>;
 export const ITrash = () => <svg viewBox="0 0 24 24" {...S}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>;
 export const IPlus = () => <svg viewBox="0 0 24 24" {...S}><path d="M12 5v14M5 12h14" /></svg>;
 export const ISearch = () => <svg viewBox="0 0 24 24" {...S}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;

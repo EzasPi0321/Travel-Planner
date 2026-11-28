@@ -3,24 +3,49 @@ import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap, useMapEvent
 import L from 'leaflet';
 import type { LatLng } from '../types';
 
-export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air' }
-export interface Line { id: string; points: LatLng[]; color: string; dashed?: boolean }
+export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air'; dimmed?: boolean; hot?: boolean }
+export interface Line { id: string; points: LatLng[]; color: string; dashed?: boolean; dimmed?: boolean }
 
-interface Props { pins: Pin[]; lines: Line[]; onPick?: (p: LatLng) => void; onPin?: (id: string) => void; fitKey: string; googleKey?: string }
+interface Props { pins: Pin[]; lines: Line[]; onPick?: (p: LatLng) => void; onPin?: (id: string) => void; onHover?: (id: string | null) => void; fitKey: string; googleKey?: string }
 
 const icon = (p: Pin) => L.divIcon({
   className: '',
-  html: `<div class="pin ${p.kind === 'base' ? 'base' : ''}" style="background:${p.color}">${p.text}</div>`,
+  html: `<div class="pin ${p.kind === 'base' ? 'base' : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}" style="background:${p.color}">${p.text}</div>`,
   iconSize: [26, 26], iconAnchor: [13, 13],
 });
+
+/** Smooth quadratic Bezier arc between two points so outbound and return routes separate cleanly. */
+function arcPoints(a: LatLng, b: LatLng, curve = 0.14): [number, number][] {
+  const dx = b.lng - a.lng;
+  const dy = b.lat - a.lat;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.002) return [[a.lat, a.lng], [b.lat, b.lng]];
+  const mx = (a.lng + b.lng) / 2;
+  const my = (a.lat + b.lat) / 2;
+  const cx = mx - dy * curve;
+  const cy = my + dx * curve;
+  const pts: [number, number][] = [];
+  const steps = 14;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    pts.push([u * u * a.lat + 2 * u * t * cy + t * t * b.lat, u * u * a.lng + 2 * u * t * cx + t * t * b.lng]);
+  }
+  return pts;
+}
 
 function Fit({ pins, fitKey }: { pins: Pin[]; fitKey: string }) {
   const map = useMap();
   useEffect(() => {
-    const pts = pins.filter((p) => p.kind !== 'air').map((p) => [p.pos.lat, p.pos.lng] as [number, number]);
-    if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 14 });
-    else if (pts.length === 1) map.setView(pts[0], 13);
-    // fit only when the set of places changes, not on every re-render
+    const active = pins.filter((p) => p.kind !== 'air' && !p.dimmed);
+    const pts = (active.length ? active : pins.filter((p) => p.kind !== 'air')).map((p) => [p.pos.lat, p.pos.lng] as [number, number]);
+    const portraitMobile = typeof window !== 'undefined' && window.innerWidth <= 820 && window.innerHeight > window.innerWidth;
+    if (pts.length > 1) {
+      map.fitBounds(L.latLngBounds(pts), portraitMobile
+        ? { paddingTopLeft: [24, 54], paddingBottomRight: [24, 58], maxZoom: 14 }
+        : { padding: [48, 48], maxZoom: 14 });
+    } else if (pts.length === 1) map.setView(pts[0], 13);
+    // fit only when the set of places or focused day changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey]);
   useEffect(() => { const t = setTimeout(() => map.invalidateSize(), 200); return () => clearTimeout(t); }, [map]);
@@ -168,7 +193,7 @@ function GoogleMapView({ pins, lines, onPick, onPin, fitKey, googleKey, onFallba
   return <div ref={ref} style={{ width: '100%', height: '100%' }} />;
 }
 
-export function MapView({ pins, lines, onPick, onPin, fitKey, googleKey }: Props) {
+export function MapView({ pins, lines, onPick, onPin, onHover, fitKey, googleKey }: Props) {
   const icons = useMemo(() => new Map(pins.map((p) => [p.id, icon(p)])), [pins]);
   const [fallback, setFallback] = useState(false);
 
@@ -185,11 +210,19 @@ export function MapView({ pins, lines, onPick, onPin, fitKey, googleKey }: Props
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         maxZoom={18}
       />
+      {lines.filter((l) => !l.dimmed).map((l) => (
+        <Polyline key={`${l.id}-halo`} positions={l.points.length === 2 ? arcPoints(l.points[0], l.points[1]) : l.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: '#FFFFFF', weight: l.dashed ? 5 : 6.5, opacity: 0.9, dashArray: l.dashed ? '2 8' : undefined, lineCap: 'round' }} interactive={false} />
+      ))}
       {lines.map((l) => (
-        <Polyline key={l.id} positions={l.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: l.color, weight: l.dashed ? 3 : 4, opacity: 0.85, dashArray: l.dashed ? '2 8' : undefined, lineCap: 'round' }} />
+        <Polyline key={l.id} positions={l.points.length === 2 ? arcPoints(l.points[0], l.points[1]) : l.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: l.color, weight: l.dimmed ? 2.5 : (l.dashed ? 3 : 4), opacity: l.dimmed ? 0.16 : 0.92, dashArray: l.dashed ? '2 8' : undefined, lineCap: 'round' }} interactive={false} />
       ))}
       {pins.map((p) => (
-        <Marker key={p.id} position={[p.pos.lat, p.pos.lng]} icon={icons.get(p.id)!} interactive={!onPick} eventHandlers={onPick ? undefined : { click: () => onPin?.(p.id) }}>
+        <Marker key={p.id} position={[p.pos.lat, p.pos.lng]} icon={icons.get(p.id)!} zIndexOffset={p.hot ? 900 : p.dimmed ? -100 : 0} interactive={!onPick}
+          eventHandlers={onPick ? undefined : {
+            click: () => onPin?.(p.id),
+            mouseover: () => onHover?.(p.id),
+            mouseout: () => onHover?.(null),
+          }}>
           <Tooltip direction="right" offset={[12, 0]} opacity={0.95}>{p.label}</Tooltip>
         </Marker>
       ))}
