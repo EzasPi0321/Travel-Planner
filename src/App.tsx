@@ -445,7 +445,7 @@ export function App() {
                 </div>
               </div>
             </Expander>
-            <p className="note">Paste a flight or hotel confirmation email. {apiKey ? <>{AI_MODEL} reads it with your key.</> : <>This device reads it and sends nothing.</>}</p>
+            <p className="note">Paste a flight or hotel confirmation email. {apiKey ? <>{AI_MODEL} reads it with your key.</> : <>This device reads it. Only a hotel's name goes online, to find it on the map.</>}</p>
             {sync ? (
               <div className="card-b" style={{ marginBottom: 12 }}>
                 <div className="sh-sub" style={{ fontWeight: 600, color: 'var(--ink)' }}>Email forwarding active</div>

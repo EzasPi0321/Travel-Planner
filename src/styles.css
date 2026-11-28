@@ -450,6 +450,8 @@ h2:first-child { margin-top: 0; }
 .sh-sub { font-size: 12px; color: var(--mute); }
 .sh b { font-size: 17px; font-weight: 600; }
 .sb { overflow: auto; min-height: 0; }
+/* a soft fade at the bottom edge says there is more below; at the end it only covers the 32 px bottom padding */
+.sb::after { content: ""; display: block; position: sticky; bottom: 0; height: 28px; margin-top: -28px; background: linear-gradient(rgba(255, 255, 255, 0), var(--paper)); pointer-events: none; }
 .sf { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
 
 /* import & forms */
