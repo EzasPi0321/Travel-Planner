@@ -52,3 +52,10 @@
   2. **Scrubber bottom clearance in `fitBounds`:** Reserved `{ top: 56, bottom: 96, left: 48, right: 48 }` when `scrub` is active on desktop (`src/ui/MapView.tsx`) so Day 1 pin `1` stays cleanly framed above `.scrub-bar`.
   3. **Mobile attribution & pace affordance:** Moved `.map-attr` to `bottom: 14px` on `<= 820px` portrait (`src/styles.css`) so attribution clears the sheet edge, and surfaced the active pace (`Mon, 7 Dec – Wed, 9 Dec · Balanced`) on the mobile disclosure button (`src/App.tsx`).
   4. **Button repetition & label collisions:** Converted row-level `.dir` buttons to subtle icon buttons and enabled `text-optional: true` / `text-padding: 16` on vector ward labels (`src/ui/mapStyle.ts`).
+
+## 6. Critique Round 4 (Fresh Critic) & Fixes Verified on `main`
+- **Critic Scores:** Interaction `5.5 / 10`, Visuals & Graphics `6.0 / 10`, Average `5.75 / 10` (pre-fix Round 4).
+- **Fixes Applied & Re-verified (`14` test files / `94` tests passed, `0` console errors across `360`–`1440`):**
+  1. **Fixed MapLibre pin transform overwrite (`pin-wrap`):** Wrapped `.pin` inside `.pin-wrap` in `src/ui/MapView.tsx` so MapLibre's `translate(...)` no longer cancels `.pin.hot` (`scale(1.28)` + outer halo) and added `.pin-callout` (`Tsukiji Outer Market`) during scrubbing/hover.
+  2. **Segmented day scrubber ticks:** Added numbered stop/time ticks (`1 · 10:30` .. `4 · 15:30`) to `.scrub-bar` in `src/App.tsx` with active stop highlighting.
+  3. **Removed endpoint V-spikes & formatted yen totals:** Anchored corridor `laneOffset` endpoints at station hubs (`src/plan/routeGeo.ts`) and formatted day fare totals with `.toLocaleString()` (`¥1,060` in `src/App.tsx`).

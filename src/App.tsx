@@ -248,6 +248,7 @@ export function App() {
   const dayBasesSeen = new Map<string, BasePoint>();
   sims.forEach((s, i) => {
     const c = dayColor(i);
+    const lane = (i % 3) - 1;
     const dim = !!focusDay && s.date !== focusDay;
     const ep = dayEndpoints(viewTrip, s.date);
     dayBasesSeen.set(`${ep.start.name}|${ep.start.lat}|${ep.start.lng}`, ep.start);
@@ -255,10 +256,10 @@ export function App() {
     let prev: LatLng = ep.start;
     s.rows.forEach((r, j) => {
       pins.push({ id: r.place.id, pos: r.place, color: c, text: String(j + 1), label: `${fmtDay(s.date)} · ${r.place.name}`, kind: 'stop', dimmed: dim, hot: hotPlace === r.place.id });
-      lines.push({ id: `${s.date}-${j}`, points: [prev, r.place], color: c, dashed: r.leg.walk, dimmed: dim });
+      lines.push({ id: `${s.date}-${j}`, points: [prev, r.place], color: c, dashed: r.leg.walk, dimmed: dim, lane });
       prev = r.place;
     });
-    if (s.rows.length && s.back) lines.push({ id: `${s.date}-back`, points: [prev, ep.end], color: c, dashed: s.back.walk, dimmed: dim });
+    if (s.rows.length && s.back) lines.push({ id: `${s.date}-back`, points: [prev, ep.end], color: c, dashed: s.back.walk, dimmed: dim, lane });
   });
   for (const id of [...viewTrip.wishlist, ...viewTrip.unplaced]) { const p = byId.get(id); if (p) pins.push({ id, pos: p, color: viewTrip.unplaced.includes(id) ? '#B91C1E' : '#5B6270', text: viewTrip.unplaced.includes(id) ? '!' : '·', label: p.name, kind: 'wish', dimmed: !!focusDay, hot: hotPlace === id }); }
   const hotelBookings = viewTrip.bookings.filter((b) => b.kind === 'hotel');
@@ -628,14 +629,23 @@ export function App() {
             <div className="hud-key" aria-hidden>Solid: train · Dotted: walk</div>
           </div>
         )}
-        {scrubInfo && !picking && (
+        {scrubInfo && !picking && focusSim && (
           <div className="scrub-bar">
             <div className="scrub-top">
               <b>{toHM(scrubInfo.cur)}</b>
               <span>{scrubInfo.marker.label.replace(/^\d\d:\d\d · /, '')}</span>
             </div>
-            <input type="range" aria-label="Scrub day route time" min={scrubInfo.min} max={scrubInfo.max} step={1} value={scrubInfo.cur}
-              onChange={(e) => setScrubMin(Number(e.target.value))} />
+            <div style={{ position: 'relative' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--subtle)', marginBottom: 2, fontVariantNumeric: 'tabular-nums' }}>
+                {focusSim.rows.map((r, idx) => (
+                  <span key={r.place.id} style={{ fontWeight: activeSpot === r.place.id ? 600 : 400, color: activeSpot === r.place.id ? 'var(--accent)' : undefined }}>
+                    {idx + 1} · {toHM(r.start)}
+                  </span>
+                ))}
+              </div>
+              <input type="range" aria-label="Scrub day route time" min={scrubInfo.min} max={scrubInfo.max} step={1} value={scrubInfo.cur}
+                onChange={(e) => setScrubMin(Number(e.target.value))} />
+            </div>
           </div>
         )}
       </main>
@@ -739,7 +749,7 @@ function DayBlock({ sim, index, trip, planKey, focused, isDaySelected, onToggleD
           <span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#9CA3AF' }} />
           <span>Day {index + 1} · {fmtDay(sim.date)}</span>
         </button>
-        <span className="meta">{sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen}` : ''}` : ''}</span>
+        <span className="meta">{sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}` : ''}</span>
       </h3>
       {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start.name} to ${ep.end.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (

@@ -37,20 +37,48 @@ export interface LegGeometry {
   stations: Station[];
 }
 
+/** Smooths sharp transit corners into clean rounded bends and applies parallel corridor offset on intermediate segments. */
+function shapeRailPath(pts: LatLng[], laneOffset = 0): LatLng[] {
+  if (pts.length < 2) return pts;
+  const shifted = laneOffset === 0 ? pts : pts.map((p, i) => {
+    if (i === 0 || i === pts.length - 1) return p;
+    const a = pts[i - 1];
+    const b = pts[i + 1];
+    const dx = b.lng - a.lng;
+    const dy = b.lat - a.lat;
+    const len = Math.hypot(dx, dy) || 1;
+    const d = laneOffset * 0.00075;
+    return { lat: p.lat + (dx / len) * d, lng: p.lng - (dy / len) * d };
+  });
+  if (shifted.length < 3) return shifted;
+  const out: LatLng[] = [shifted[0]];
+  for (let i = 1; i < shifted.length - 1; i++) {
+    const prev = shifted[i - 1];
+    const curr = shifted[i];
+    const next = shifted[i + 1];
+    out.push({ lat: prev.lat * 0.22 + curr.lat * 0.78, lng: prev.lng * 0.22 + curr.lng * 0.78 });
+    out.push(curr);
+    out.push({ lat: curr.lat * 0.78 + next.lat * 0.22, lng: curr.lng * 0.78 + next.lng * 0.22 });
+  }
+  out.push(shifted[shifted.length - 1]);
+  return out;
+}
+
 /** Synchronous geometry using cached OSRM walks or offline Japan station-to-station rail graph. */
-export function resolveLegGeometry(from: LatLng, to: LatLng, walk: boolean): LegGeometry {
+export function resolveLegGeometry(from: LatLng, to: LatLng, walk: boolean, laneOffset = 0): LegGeometry {
   if (walk) {
     const hit = walkCache.get(cacheKey(from, to));
     return { points: hit ?? [from, to], connectors: [], stations: [] };
   }
   const rail = findRailPath(from, to);
   if (rail && rail.railPoints.length >= 2) {
-    const first = rail.railPoints[0];
-    const last = rail.railPoints[rail.railPoints.length - 1];
+    const shaped = shapeRailPath(rail.railPoints, laneOffset);
+    const first = shaped[0];
+    const last = shaped[shaped.length - 1];
     const connectors: [LatLng, LatLng][] = [];
     if (Math.hypot(from.lat - first.lat, from.lng - first.lng) > 0.001) connectors.push([from, first]);
     if (Math.hypot(to.lat - last.lat, to.lng - last.lng) > 0.001) connectors.push([last, to]);
-    return { points: rail.railPoints, connectors, stations: rail.stations };
+    return { points: shaped, connectors, stations: rail.stations };
   }
   return { points: arcPoints(from, to), connectors: [], stations: [] };
 }

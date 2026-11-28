@@ -11,7 +11,7 @@ import { fetchWalkGeometry, resolveLegGeometry } from '../plan/routeGeo';
 import { TELEMETRY_STYLE } from './mapStyle';
 
 export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air'; dimmed?: boolean; hot?: boolean }
-export interface Line { id: string; points: LatLng[]; color: string; dashed?: boolean; dimmed?: boolean }
+export interface Line { id: string; points: LatLng[]; color: string; dashed?: boolean; dimmed?: boolean; lane?: number }
 export interface ScrubMarker { pos: LatLng; color: string; label: string }
 
 interface Props {
@@ -234,6 +234,8 @@ function VectorMapView({
 
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = pins.map((p) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'pin-wrap';
       const el = document.createElement('div');
       el.className = `pin ${p.kind === 'base' ? 'base' : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}`;
       el.style.background = p.color;
@@ -241,15 +243,22 @@ function VectorMapView({
       el.style.cursor = onPick ? 'crosshair' : 'pointer';
       el.textContent = p.text;
       el.title = p.label;
-      el.addEventListener('click', (ev) => {
+      wrap.appendChild(el);
+      if (p.hot) {
+        const tag = document.createElement('span');
+        tag.className = 'pin-callout';
+        tag.textContent = p.label.replace(/^[^·]+·\s*/, '');
+        wrap.appendChild(tag);
+      }
+      wrap.addEventListener('click', (ev) => {
         if (pickRef.current) return;
         ev.stopPropagation();
         pinRef.current?.(p.id);
       });
-      el.addEventListener('mouseenter', () => { if (!pickRef.current) hoverRef.current?.(p.id); });
-      el.addEventListener('mouseleave', () => { if (!pickRef.current) hoverRef.current?.(null); });
-      const marker = new maplibregl.Marker({ element: el }).setLngLat([p.pos.lng, p.pos.lat]).addTo(map);
-      if (p.hot) el.parentElement && (el.parentElement.style.zIndex = '90');
+      wrap.addEventListener('mouseenter', () => { if (!pickRef.current) hoverRef.current?.(p.id); });
+      wrap.addEventListener('mouseleave', () => { if (!pickRef.current) hoverRef.current?.(null); });
+      const marker = new maplibregl.Marker({ element: wrap }).setLngLat([p.pos.lng, p.pos.lat]).addTo(map);
+      if (p.hot) wrap.style.zIndex = '90';
       return marker;
     });
 
@@ -470,7 +479,7 @@ export function MapView({ pins, lines, scrub, onPick, onPin, onHover, fitKey, go
       color: l.color,
       dashed: l.dashed,
       dimmed: l.dimmed,
-      geo: l.points.length >= 2 ? resolveLegGeometry(l.points[0], l.points[l.points.length - 1], !!l.dashed) : { points: l.points, connectors: [], stations: [] },
+      geo: l.points.length >= 2 ? resolveLegGeometry(l.points[0], l.points[l.points.length - 1], !!l.dashed, l.lane ?? 0) : { points: l.points, connectors: [], stations: [] },
     })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lines, walkRev],
