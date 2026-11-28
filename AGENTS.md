@@ -34,3 +34,42 @@ RULES:
   upgrade --from <old version> --apply   run after a dependency bump
 To remove this block, run `astryx init --remove-agents`, which removes it from the agent files at the project root and in the folder you run it in; from any other file it leaves, delete everything from ASTRYX:START to ASTRYX:END.
 <!-- ASTRYX:END -->
+
+## Context Window & Task-Pivot Auto-Handoff Protocol
+
+Trigger this handoff immediately if **EITHER** condition occurs:
+- **Context Threshold:** Conversation length or token usage reaches **60%** of the context window.
+- **Task Pivot:** The user introduces a new feature, distinct bugfix, unrelated module, or major shift in scope after completing (or pausing) the current task.
+
+### Execution Steps
+1. **Pause** before starting the new task or continuing implementation.
+2. **Update Documentation:** Finalize any active architectural specs, READMEs, or task checklists in the workspace for the current workstream.
+3. **Write Handoff Artifact:** Create or overwrite `.ai/HANDOFF.md` in the project root using the schema below. Include only high-signal facts, exact file paths, active signatures, and immediate next steps—strip resolved debugging logs and filler.
+4. **Automatically Start & Trigger Next Session:**
+   - **Antigravity (`ConversationService`):** Use the `conversations` skill (`POST http://$ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/CreateConversation` with `projectId` set to `$ANTIGRAVITY_PROJECT_ID` when present) and pass `"prompt": [{"text": "Read .ai/HANDOFF.md and execute Step 1."}]` (append the user's new task if triggered by a task pivot), then link the created conversation.
+   - **Claude Code / Other Agents:** Spawn a fresh sub-agent or new session with `.ai/HANDOFF.md` (plus the new task on a pivot) as initial context and begin execution immediately. If the environment requires manual reset, output `[HANDOFF TRIGGERED: 60% LIMIT OR NEW TASK — SAVED TO .ai/HANDOFF.md]` and instruct the user to open a new chat with `"Read .ai/HANDOFF.md and execute Step 1."`.
+
+### `.ai/HANDOFF.md` Schema
+```markdown
+# DEV SESSION HANDOFF PAYLOAD
+## 1. Trigger & Scope
+- **Handoff Trigger:** [60% Context Threshold / Task Pivot to: <new task>]
+- **Current/Previous Goal:** [1-sentence summary of the active or just-paused task]
+- **Tech Stack & Runtime:** [Languages, frameworks, versions, environment]
+- **Hard Constraints:** [Linting, performance, or API contracts]
+## 2. Git & Repository State
+- **Branch & Commit:** `[branch]` @ `[hash]` (Clean / Dirty - list uncommitted files)
+- **Active File Tree:** [Relevant paths only]
+- **Modified/Created Files:** [Path + 1-line change summary]
+## 3. Architecture & Decisions
+- **Key Architectural Decisions (ADRs):** [Decision + rationale]
+- **Schemas, Interfaces & Signatures:** [Exact types, DB schemas, endpoints, signatures]
+- **Updated Documentation/Plans:** [Latest checklist or design doc state]
+## 4. Active Issues & Edge Cases
+- **Failing Tests / Known Bugs:** [Exact errors or failing tests]
+- **Environment/Config Gotchas:** [Env vars, build flags, local services]
+## 5. Immediate Next Steps
+1. `[exact-file-path]` — [First code change, new task entry point, or command]
+2. `[exact-file-path]` — [Second action]
+3. [Exact verification/test command]
+```
