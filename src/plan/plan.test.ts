@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Booking, Place, Trip } from '../types';
 import { autoPlan, checkPlan, poolOf, applyPlan } from './autoplan';
-import { simulateDay, dayWindow } from './schedule';
+import { simulateDay, dayWindow, dayEndpoints } from './schedule';
 import { addBookings, addPlace, movePlace, passAdvice, setDates, summarize, removePlace, updatePlace } from './trip';
 import { leg, mapsLink } from './geo';
 import { seedTrip } from '../data/seed';
@@ -123,7 +123,7 @@ describe('honest reasons (build challenge S3)', () => {
   it('a place in Kyoto is too far for a day from a Tokyo hotel', () => {
     const t = addPlace(seedTrip(), { id: 'kyoto', name: 'Fushimi Inari', lat: 34.9671, lng: 135.7727, dur: 90, open: '06:00', close: '18:00' });
     const r = autoPlan(t);
-    expect(r.unplaced.find((u) => u.id === 'kyoto')?.why).toBe('Too far from where you stay to fit in one day.');
+    expect(r.unplaced.find((u) => u.id === 'kyoto')?.why).toBe('Too far from your hotel for those days.');
     expect(checkPlan(t, r)).toEqual([]);
   });
 });
@@ -283,5 +283,43 @@ describe('must-not-break properties ledger', () => {
     expect(r.days['2026-12-08']).toContain('kiyomizu');
     const sum = summarize(applyPlan(t, r, 1));
     expect(sum.tokyoOnly).toBe(false);
+  });
+
+  it('hotel bookings drive start and end positions per day, including checkout->checkin transitions', () => {
+    const hotelA: Booking = {
+      id: 'hA',
+      kind: 'hotel',
+      title: 'Hotel Kiri Tokyo Station',
+      events: [
+        { type: 'checkin', date: '2026-12-07', time: '15:00', where: 'Hotel Kiri Tokyo Station', pos: { lat: 35.6812, lng: 139.7671 } },
+        { type: 'checkout', date: '2026-12-09', time: '11:00', where: 'Hotel Kiri Tokyo Station', pos: { lat: 35.6812, lng: 139.7671 } },
+      ],
+    };
+    const hotelB: Booking = {
+      id: 'hB',
+      kind: 'hotel',
+      title: 'Kyoto Station Hotel',
+      events: [
+        { type: 'checkin', date: '2026-12-09', time: '15:00', where: 'Kyoto Station Hotel', pos: { lat: 34.9858, lng: 135.7588 } },
+        { type: 'checkout', date: '2026-12-11', time: '11:00', where: 'Kyoto Station Hotel', pos: { lat: 34.9858, lng: 135.7588 } },
+      ],
+    };
+    const sensoji = CATALOGUE.find((p) => p.id === 'sensoji')!;
+    const fushimi = CATALOGUE.find((p) => p.id === 'fushimi')!;
+    const t = blank({
+      start: '2026-12-07',
+      end: '2026-12-10',
+      places: [sensoji, fushimi],
+      wishlist: ['sensoji', 'fushimi'],
+      bookings: [hotelA, hotelB],
+    });
+    expect(dayEndpoints(t, '2026-12-07')).toMatchObject({ start: { name: 'Hotel Kiri Tokyo Station' }, end: { name: 'Hotel Kiri Tokyo Station' } });
+    expect(dayEndpoints(t, '2026-12-08')).toMatchObject({ start: { name: 'Hotel Kiri Tokyo Station' }, end: { name: 'Hotel Kiri Tokyo Station' } });
+    expect(dayEndpoints(t, '2026-12-09')).toMatchObject({ start: { name: 'Hotel Kiri Tokyo Station' }, end: { name: 'Kyoto Station Hotel' } });
+    expect(dayEndpoints(t, '2026-12-10')).toMatchObject({ start: { name: 'Kyoto Station Hotel' }, end: { name: 'Kyoto Station Hotel' } });
+
+    const r = autoPlan(t, 1);
+    expect(checkPlan(t, r, 1)).toEqual([]);
+    expect(r.unplaced).toEqual([]);
   });
 });

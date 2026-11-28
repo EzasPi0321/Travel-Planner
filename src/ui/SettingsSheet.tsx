@@ -1,10 +1,7 @@
 import { useState } from 'react';
-import type { ISODate, Trip } from '../types';
+import type { Trip } from '../types';
 import { Sheet } from './Sheet';
-import { BASES } from '../data/places';
 import { AI_MODEL } from '../import/model';
-import { fmtDay, tripDays } from '../dates';
-import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
 import { createSyncedTrip, joinSyncedTrip, pullSyncedTrip, saveSync, type SyncConfig } from '../sync';
 
 const KEY = 'travel-planner.anthropic-key';
@@ -31,43 +28,11 @@ export function SettingsSheet({ trip, onTrip, onKey, onGoogleKey, sync, onSync, 
   const [key, setKey] = useState(loadKey());
   const [gKey, setGKey] = useState(loadGoogleKey());
   const [confirm, setConfirm] = useState(false);
-  const [baseQ, setBaseQ] = useState('');
-  const [baseHits, setBaseHits] = useState<PlaceHit[]>([]);
-  const [baseBusy, setBaseBusy] = useState(false);
   const [serverUrl, setServerUrl] = useState(sync?.serverUrl ?? 'http://localhost:8787');
   const [joinCode, setJoinCode] = useState('');
   const [syncMsg, setSyncMsg] = useState('');
-  const [daySelect, setDaySelect] = useState(false);
 
   const row = { opacity: 1, animation: 'none' } as const;
-  const days = tripDays(trip.start, trip.end);
-
-  const searchBase = async () => {
-    if (!baseQ.trim()) return;
-    setBaseBusy(true);
-    try { setBaseHits(await searchJapanPlaces(baseQ, gKey || undefined)); }
-    catch { setBaseHits([]); }
-    finally { setBaseBusy(false); }
-  };
-
-  const applyBase = (b: { name: string; lat: number; lng: number }) => {
-    onTrip((t) => ({ ...t, base: b, planned: false }));
-    setBaseHits([]);
-    setBaseQ('');
-  };
-
-  const setDayBase = (d: ISODate, baseName: string) => {
-    if (!baseName) {
-      onTrip((t) => {
-        const next = { ...(t.dayBases ?? {}) };
-        delete next[d];
-        return { ...t, dayBases: Object.keys(next).length ? next : undefined, planned: false };
-      });
-      return;
-    }
-    const found = BASES.find((x) => x.name === baseName);
-    if (found) onTrip((t) => ({ ...t, dayBases: { ...(t.dayBases ?? {}), [d]: { name: found.name, lat: found.lat, lng: found.lng } }, planned: false }));
-  };
 
   const startSync = async () => {
     setSyncMsg('');
@@ -104,45 +69,7 @@ export function SettingsSheet({ trip, onTrip, onKey, onGoogleKey, sync, onSync, 
         <h2>Trip</h2>
         <label className="fr" style={row}><span>Name</span><input value={trip.name} maxLength={40} onChange={(e) => onTrip((t) => ({ ...t, name: e.target.value || 'Trip' }))} /></label>
         <label className="fr" style={row}><span>Travellers</span><input type="number" min={1} max={12} value={trip.travellers} onChange={(e) => onTrip((t) => ({ ...t, travellers: Math.min(12, Math.max(1, Math.round(+e.target.value) || 1)) }))} /></label>
-        <label className="fr" style={row}><span>Staying near</span>
-          <select value={BASES.some((b) => b.name === trip.base.name) ? trip.base.name : '_custom'}
-            onChange={(e) => { const b = BASES.find((x) => x.name === e.target.value); if (b) applyBase({ name: b.name, lat: b.lat, lng: b.lng }); }}>
-            {!BASES.some((b) => b.name === trip.base.name) && <option value="_custom">{trip.base.name} (custom)</option>}
-            {BASES.map((b) => <option key={b.name} value={b.name}>{b.city} — {b.name}</option>)}
-          </select>
-        </label>
-        <div className="fr" style={row}><span>Find hotel</span>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <input value={baseQ} placeholder="Search any city or hotel in Japan…" onChange={(e) => setBaseQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && searchBase()} />
-            <button type="button" className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!baseQ.trim() || baseBusy} onClick={searchBase}>{baseBusy ? '…' : 'Set'}</button>
-          </div>
-        </div>
-        {baseHits.length > 0 && (
-          <div className="card-b" style={{ marginBottom: 8 }}>
-            {baseHits.slice(0, 4).map((h) => (
-              <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
-                <div className="n">{h.name}<small>{h.subtitle}</small></div>
-                <button type="button" className="chip" onClick={() => applyBase({ name: h.name, lat: h.lat, lng: h.lng })}>Use</button>
-              </div>
-            ))}
-          </div>
-        )}
-        <p className="note">Each day's route starts and ends at your staying area. <button type="button" className="linkbtn" onClick={() => setDaySelect(!daySelect)}>{daySelect ? 'Hide per-day bases' : 'Staying in different cities on different days?'}</button></p>
-
-        {daySelect && (
-          <div className="card-b" style={{ marginTop: 8 }}>
-            <div className="eyebrow">Per-day staying base</div>
-            {days.map((d, i) => (
-              <label key={d} className="fr" style={row}>
-                <span>Day {i + 1} · {fmtDay(d).split(',')[0]}</span>
-                <select value={trip.dayBases?.[d]?.name ?? ''} onChange={(e) => setDayBase(d, e.target.value)}>
-                  <option value="">Default ({trip.base.name})</option>
-                  {BASES.map((b) => <option key={b.name} value={b.name}>{b.city} — {b.name}</option>)}
-                </select>
-              </label>
-            ))}
-          </div>
-        )}
+        <p className="note">Daily routes start and end at your booked hotels for each day (on check-out → check-in day, you start at your old hotel and finish at the new one). Add hotels in the <b>Bookings</b> tab.</p>
 
         <h2>Google Maps & Places</h2>
         <label className="fr" style={row}><span>Google key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="AIza…" value={gKey} onChange={(e) => setGKey(e.target.value.trim())} /></label>

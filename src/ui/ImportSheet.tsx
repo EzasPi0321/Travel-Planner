@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { parseEmail, type Field, type Parsed, type ParseResult, type Span, type When } from '../import/parse';
-import { toBooking } from '../import/toBookings';
+import { resolveHotelPos, toBooking } from '../import/toBookings';
 import type { Booking } from '../types';
 import * as SAMPLES from '../import/fixtures/emails';
 import { IBed, IPlane } from './icons';
 import { isISO } from '../dates';
+import { searchJapanPlaces } from '../search/placesSearch';
 
 const SAMPLE_LIST: [string, string][] = [
   ['Flight, AU style', SAMPLES.FLIGHT_SOUTHERN_CROSS],
@@ -15,9 +16,9 @@ const SAMPLE_LIST: [string, string][] = [
 ];
 
 export type Reader = (text: string) => Promise<ParseResult>;
-interface Props { onClose: () => void; onAdd: (b: Booking[]) => void; aiReader?: Reader; aiName?: string }
+interface Props { onClose: () => void; onAdd: (b: Booking[]) => void; aiReader?: Reader; aiName?: string; googleKey?: string }
 
-export function ImportSheet({ onClose, onAdd, aiReader, aiName }: Props) {
+export function ImportSheet({ onClose, onAdd, aiReader, aiName, googleKey }: Props) {
   const [text, setText] = useState('');
   const [res, setRes] = useState<ParseResult | null>(null);
   const [items, setItems] = useState<Parsed[]>([]);
@@ -89,7 +90,24 @@ export function ImportSheet({ onClose, onAdd, aiReader, aiName }: Props) {
             </>
           ) : (
             <>
-              <button className="btn" disabled={!items.length || bad} onClick={() => onAdd(items.map(toBooking))}>{items.length > 1 ? `Add ${items.length} bookings` : 'Add to trip'}</button>
+              <button className="btn" disabled={!items.length || bad || busy} onClick={async () => {
+                setBusy(true);
+                try {
+                  const built = await Promise.all(items.map(async (item) => {
+                    if (item.kind !== 'hotel') return toBooking(item);
+                    const name = item.name.value.trim();
+                    let pos = resolveHotelPos(name);
+                    if (name) {
+                      try {
+                        const hits = await searchJapanPlaces(name, googleKey);
+                        if (hits[0]) pos = { lat: hits[0].lat, lng: hits[0].lng };
+                      } catch { /* fall back to built-in hotel pos */ }
+                    }
+                    return toBooking(item, pos);
+                  }));
+                  onAdd(built);
+                } finally { setBusy(false); }
+              }}>{items.length > 1 ? `Add ${items.length} bookings` : 'Add to trip'}</button>
               <button className="ghost" onClick={() => { setRes(null); setItems([]); }}>Paste another</button>
               {bad && <span className="note">Check the highlighted dates: arrival must be after departure, and check-out after check-in.</span>}
             </>

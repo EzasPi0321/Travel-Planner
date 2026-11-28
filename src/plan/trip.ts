@@ -1,7 +1,7 @@
 // Every change to a trip is a pure function here, so the rules can be tested without a screen.
 import type { Booking, ISODate, Place, Trip } from '../types';
 import { tripDays, isISO } from '../dates';
-import { baseForDay, dayWindow, simulateDay, type DaySim } from './schedule';
+import { dayEndpoints, dayWindow, simulateDay, type DaySim } from './schedule';
 import { bookingRange } from '../import/toBookings';
 
 /** Where a place is: 'wish', 'unplaced' or a date. */
@@ -88,7 +88,10 @@ export function removeBooking(t: Trip, id: string): Trip { return { ...t, bookin
 /** Every day of the trip, simulated in its current order. */
 export function simulateTrip(t: Trip, weight: 0 | 1 | 2 = t.weight, allTrain = false): DaySim[] {
   const byId = new Map(t.places.map((p) => [p.id, p]));
-  return tripDays(t.start, t.end).map((d) => simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), baseForDay(t, d), dayWindow(d, t.bookings), weight, allTrain));
+  return tripDays(t.start, t.end).map((d) => {
+    const ep = dayEndpoints(t, d);
+    return simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), ep.start, dayWindow(d, t.bookings), weight, allTrain, ep.end);
+  });
 }
 
 /** The baseline the savings are measured against: the places in their current order
@@ -136,7 +139,10 @@ export function summarize(t: Trip, weight: 0 | 1 | 2 = t.weight): Summary {
   const baseMove = base.reduce((s, d) => s + d.moveMin, 0), baseYen = base.reduce((s, d) => s + d.yen, 0);
   const legsAll = sims.flatMap((d) => [...d.rows.map((r) => r.leg), ...(d.back ? [d.back] : [])]);
   const scheduled = sims.flatMap((d) => d.rows.map((r) => r.place));
-  const tokyoOnly = isTokyoArea(t.base.lat, t.base.lng) && scheduled.every((p) => isTokyoArea(p.lat, p.lng)) && Object.values(t.dayBases ?? {}).every((b) => isTokyoArea(b.lat, b.lng));
+  const tokyoOnly = tripDays(t.start, t.end).every((d) => {
+    const ep = dayEndpoints(t, d);
+    return isTokyoArea(ep.start.lat, ep.start.lng) && isTokyoArea(ep.end.lat, ep.end.lng);
+  }) && scheduled.every((p) => isTokyoArea(p.lat, p.lng));
   return {
     moveMin, yen: yen * t.travellers, baseMove, baseYen: baseYen * t.travellers,
     savedMin: baseMove - moveMin, savedYen: (baseYen - yen) * t.travellers,

@@ -110,7 +110,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead }: Serv
         if (!fullEmail.trim()) return json(res, 400, { error: 'Empty email body' });
 
         const parsed = aiRead ? await aiRead(fullEmail) : parseEmail(fullEmail);
-        const bookings = parsed.bookings.map(toBooking);
+        const bookings = parsed.bookings.map((b) => toBooking(b));
         const resAdd = addBookings(rec.trip, bookings);
         const added = bookings.length - resAdd.skipped;
         const next: StoredTrip = {

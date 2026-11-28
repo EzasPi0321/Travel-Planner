@@ -9,13 +9,14 @@ import { DirectionsSheet } from './ui/DirectionsSheet';
 import { SettingsSheet, loadGoogleKey, loadKey } from './ui/SettingsSheet';
 import { MapView, type Line, type Pin } from './ui/MapView';
 import { IBed, IGear, IMove, INav, IPlane, IPlus, ITrash } from './ui/icons';
-import { localEvents } from './import/toBookings';
+import { localEvents, newId, resolveHotelPos } from './import/toBookings';
 import { AI_MODEL } from './import/model';
 import { autoPlan, applyPlan } from './plan/autoplan';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, simulateTrip, summarize, updatePlace } from './plan/trip';
-import { baseForDay, type DaySim, type Row } from './plan/schedule';
+import { dayEndpoints, type BasePoint, type DaySim, type Row } from './plan/schedule';
 import { FEATURES, FoodSheet, ExpensesPane, downloadIcs, resetFeatures } from './features';
 import { loadSync, pullSyncedTrip, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
+import { searchJapanPlaces, type PlaceHit } from './search/placesSearch';
 
 const DAY_COLORS = ['#2F5D8A', '#B3261E', '#3B7D4F', '#8A5A9E', '#B5651D', '#1F7A7A', '#6B4E2E'];
 const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length];
@@ -40,6 +41,10 @@ export function App() {
   const [sync, setSync] = useState<SyncConfig | null>(loadSync);
   const [planKey, setPlanKey] = useState(0);
   const [resets, setResets] = useState(0); // remounts feature panes after Start over, so nothing held in memory survives
+  const [addingHotel, setAddingHotel] = useState(false);
+  const [hotelForm, setHotelForm] = useState({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
+  const [hotelHits, setHotelHits] = useState<PlaceHit[]>([]);
+  const [hotelBusy, setHotelBusy] = useState(false);
   const pullingRef = useRef(false);
 
   const days = tripDays(trip.start, trip.end);
@@ -93,8 +98,8 @@ export function App() {
     if (added && next.planned) { next = runPlan(next.weight, next); msgs.push('Auto-Plan re-ran around your bookings.'); } else update(() => next);
     if (added && !msgs.length) msgs.push(`Added ${added} booking${added > 1 ? 's' : ''}.`);
     const hotel = added > 0 && bs.some((b) => b.kind === 'hotel');
-    if (hotel) msgs.push(`Routes start near ${next.base.name}. If your hotel is in another area, set it in`);
-    setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? before : undefined, settings: hotel });
+    if (hotel) msgs.push('Daily routes now start and end at your booked hotel.');
+    setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? before : undefined });
     setTab('plan');
   }
 
@@ -107,25 +112,27 @@ export function App() {
   // ---- map ----
   const pins: Pin[] = [];
   const lines: Line[] = [];
-  const dayBasesSeen = new Map<string, LatLng & { name: string }>();
+  const dayBasesSeen = new Map<string, BasePoint>();
   sims.forEach((s, i) => {
     const c = dayColor(i);
-    const dayBase = baseForDay(trip, s.date);
-    dayBasesSeen.set(`${dayBase.name}|${dayBase.lat}|${dayBase.lng}`, dayBase);
-    let prev: LatLng = dayBase;
+    const ep = dayEndpoints(trip, s.date);
+    dayBasesSeen.set(`${ep.start.name}|${ep.start.lat}|${ep.start.lng}`, ep.start);
+    dayBasesSeen.set(`${ep.end.name}|${ep.end.lat}|${ep.end.lng}`, ep.end);
+    let prev: LatLng = ep.start;
     s.rows.forEach((r, j) => {
       pins.push({ id: r.place.id, pos: r.place, color: c, text: String(j + 1), label: `${fmtDay(s.date)} · ${r.place.name}`, kind: 'stop' });
       lines.push({ id: `${s.date}-${j}`, points: [prev, r.place], color: c, dashed: r.leg.walk });
       prev = r.place;
     });
-    if (s.rows.length && s.back) lines.push({ id: `${s.date}-back`, points: [prev, dayBase], color: c, dashed: s.back.walk });
+    if (s.rows.length && s.back) lines.push({ id: `${s.date}-back`, points: [prev, ep.end], color: c, dashed: s.back.walk });
   });
   for (const id of [...trip.wishlist, ...trip.unplaced]) { const p = byId.get(id); if (p) pins.push({ id, pos: p, color: trip.unplaced.includes(id) ? '#B3261E' : '#8b8579', text: trip.unplaced.includes(id) ? '!' : '·', label: p.name, kind: 'wish' }); }
-  const extraBases = [...dayBasesSeen.values()].filter((b) => b.name !== trip.base.name || b.lat !== trip.base.lat || b.lng !== trip.base.lng);
-  pins.push({ id: '_base', pos: trip.base, color: 'var(--ink)', text: 'H', label: `Staying near ${trip.base.name}`, kind: 'base' });
-  extraBases.forEach((b, k) => pins.push({ id: `_base_${k}`, pos: b, color: 'var(--ink)', text: 'H', label: `Staying near ${b.name}`, kind: 'base' }));
+  const allBases = [...dayBasesSeen.values()];
+  if (!allBases.length) allBases.push(trip.base);
+  allBases.forEach((b, k) => pins.push({ id: `_base_${k}`, pos: b, color: 'var(--ink)', text: 'H', label: `Hotel: ${b.name}`, kind: 'base' }));
 
   const nights = Math.max(0, days.length - 1);
+  const hotelBookings = trip.bookings.filter((b) => b.kind === 'hotel');
 
   const outsideBookings = useMemo(
     () => trip.bookings.flatMap((b) => localEvents(b).filter((e) => !days.includes(e.date)).map((e) => ({ b, e }))),
@@ -147,7 +154,9 @@ export function App() {
         <div className="head">
           <div className="title-row">
             <div style={{ flex: 1 }}>
-              <div className="eyebrow">{trip.travellers} traveller{trip.travellers > 1 ? 's' : ''} · near {trip.base.name.replace(' area', '')}</div>
+              <div className="eyebrow">
+                {trip.travellers} traveller{trip.travellers > 1 ? 's' : ''} · {hotelBookings.length === 1 ? hotelBookings[0].title : hotelBookings.length > 1 ? `${hotelBookings.length} hotels` : 'no hotel booked yet'}
+              </div>
               <h1>{trip.name}</h1>
             </div>
             <button className="icon-btn" onClick={() => setModal({ kind: 'settings' })} aria-label="Settings"><IGear /></button>
@@ -175,7 +184,7 @@ export function App() {
             {sims.map((s, i) => (
               <DayBlock key={s.date} sim={s} index={i} trip={trip} fresh={fresh} planKey={planKey} onDrop={onDrop}
                 onMove={handleMove}
-                onDir={(to) => setModal({ kind: 'dir', to, base: baseForDay(trip, s.date) })}
+                onDir={(to) => setModal({ kind: 'dir', to, base: dayEndpoints(trip, s.date).start })}
                 onFood={(place, meal, at) => setModal({ kind: 'food', place, meal, at })} />
             ))}
             {outsideBookings.length > 0 && (
@@ -202,7 +211,70 @@ export function App() {
           </div>
         ) : (
           <div className="pane" key="bookings"><div className="pad">
-            <button className="btn wide" onClick={() => setModal({ kind: 'import' })}>Import a booking</button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn" style={{ flex: 1 }} onClick={() => setModal({ kind: 'import' })}>Import email</button>
+              <button className="ghost" style={{ whiteSpace: 'nowrap' }} onClick={() => {
+                setHotelForm({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
+                setHotelHits([]);
+                setAddingHotel(!addingHotel);
+              }}>+ Add hotel</button>
+            </div>
+            {addingHotel && (
+              <div className="card-b" style={{ marginTop: 10 }}>
+                <div className="eyebrow">Add a hotel stay</div>
+                <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Hotel</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input value={hotelForm.name} placeholder="e.g. Hotel Gracery Shinjuku or Kyoto" onChange={(e) => setHotelForm({ ...hotelForm, name: e.target.value })} />
+                    <button type="button" className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!hotelForm.name.trim() || hotelBusy} onClick={async () => {
+                      setHotelBusy(true);
+                      try { setHotelHits(await searchJapanPlaces(hotelForm.name, googleKey || undefined)); }
+                      catch { setHotelHits([]); }
+                      finally { setHotelBusy(false); }
+                    }}>{hotelBusy ? '…' : 'Find'}</button>
+                  </div>
+                </div>
+                {hotelHits.length > 0 && (
+                  <div style={{ margin: '6px 0' }}>
+                    {hotelHits.slice(0, 4).map((h) => (
+                      <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
+                        <div className="n">{h.name}<small>{h.subtitle}</small></div>
+                        <button type="button" className="chip" onClick={() => {
+                          setHotelForm({ ...hotelForm, name: h.name, lat: String(h.lat), lng: String(h.lng) });
+                          setHotelHits([]);
+                        }}>Pick</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Dates</span>
+                  <div className="two">
+                    <input type="date" aria-label="Hotel check-in" value={hotelForm.checkIn} onChange={(e) => setHotelForm({ ...hotelForm, checkIn: e.target.value })} />
+                    <input type="date" aria-label="Hotel check-out" value={hotelForm.checkOut} onChange={(e) => setHotelForm({ ...hotelForm, checkOut: e.target.value })} />
+                  </div>
+                </div>
+                <div className="samples">
+                  <button type="button" className="btn" style={{ fontSize: 14, padding: '8px 14px' }}
+                    disabled={!hotelForm.name.trim() || hotelForm.checkOut <= hotelForm.checkIn}
+                    onClick={() => {
+                      const pos = Number.isFinite(parseFloat(hotelForm.lat)) && Number.isFinite(parseFloat(hotelForm.lng))
+                        ? { lat: parseFloat(hotelForm.lat), lng: parseFloat(hotelForm.lng) }
+                        : resolveHotelPos(hotelForm.name);
+                      const b: Booking = {
+                        id: newId('b'),
+                        kind: 'hotel',
+                        title: hotelForm.name.trim(),
+                        events: [
+                          { type: 'checkin', date: hotelForm.checkIn, time: '15:00', where: hotelForm.name.trim(), pos },
+                          { type: 'checkout', date: hotelForm.checkOut, time: '11:00', where: hotelForm.name.trim(), pos },
+                        ],
+                      };
+                      setAddingHotel(false);
+                      onAddBookings([b]);
+                    }}>Save hotel stay</button>
+                  <button type="button" className="ghost" onClick={() => setAddingHotel(false)}>Cancel</button>
+                </div>
+              </div>
+            )}
             <p className="note">Paste a flight or hotel confirmation email{apiKey ? <>; {AI_MODEL} reads it with your key</> : <>; it is read on this device</>}.</p>
             {sync ? (
               <div className="card-b" style={{ marginBottom: 12 }}>
@@ -237,9 +309,9 @@ export function App() {
       </aside>
 
       <main className="mapwrap">
-        <MapView pins={pins} lines={lines} googleKey={googleKey || undefined} fitKey={`${trip.places.length}-${planKey}-${trip.base.name}-${Object.keys(trip.dayBases ?? {}).length}`}
+        <MapView pins={pins} lines={lines} googleKey={googleKey || undefined} fitKey={`${trip.places.length}-${planKey}-${allBases.map((b) => b.name).join(',')}`}
           onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
-          onPin={picking ? undefined : (id) => { const p = id === '_base' ? trip.base : id.startsWith('_base_') ? extraBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }} />
+          onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }} />
         {picking && <div className="toast" style={{ pointerEvents: 'auto' }}>Tap the map where the place is · <button className="linkbtn" style={{ color: '#fff' }} onClick={() => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: null } : { kind: 'add', picked: null, draft: p.draft }); }}>Cancel</button></div>}
         {toast && !picking && <div className="toast" role="status">{toast}</div>}
         <div className="legend" aria-hidden>
@@ -249,7 +321,7 @@ export function App() {
         </div>
       </main>
 
-      {modal?.kind === 'import' && <ImportSheet onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} />}
+      {modal?.kind === 'import' && <ImportSheet onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} googleKey={googleKey || undefined} />}
       {modal?.kind === 'add' && <AddPlaceSheet have={new Set(trip.places.map((p) => p.id))} draft={modal.draft} picked={modal.picked} googleKey={googleKey || undefined} onClose={() => setModal(null)}
         onPickMode={(draft) => { setModal(null); setPicking({ draft }); setTall(false); }}
         onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); flash(`${p.name} added to the wishlist`); }} />}
@@ -324,12 +396,14 @@ function DayBlock({ sim, index, trip, fresh, planKey, onDrop, onMove, onDir, onF
     </div>) }));
   items.sort((a, b) => a.at - b.at);
   const w = sim.window;
+  const ep = dayEndpoints(trip, sim.date);
+  const movedHotel = ep.start.name !== ep.end.name;
   return (
     <section className={`day ${over ? 'drop' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { setOver(false); onDrop(sim.date)(e); }} aria-label={`Day ${index + 1}`}>
       <h3><span className="dot" style={{ background: sim.rows.length ? dayColor(index) : 'var(--gray, #9a9488)' }} />Day {index + 1} · {fmtDay(sim.date)}<span className="meta">{sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen}` : ''}` : ''}</span></h3>
-      {w.why && <div className="zone">Free from {toHM(w.start)} to {toHM(w.end)}: {w.why}.</div>}
+      {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start.name} → ${ep.end.name}${w.why ? ` · ` : ''}` : ''}{w.why ? `Free from ${toHM(w.start)} to ${toHM(w.end)}: ${w.why}.` : ''}</div>}
       {items.length ? items.map((it) => it.node) : <div className="empty">{w.end - w.start < 60 ? 'No free time this day.' : 'Nothing planned. Drag a place here.'}</div>}
-      {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.walk ? 'walk' : 'train'} {sim.back.min} min back to {baseForDay(trip, sim.date).name}, about {toHM(sim.backAt)}</div>}
+      {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.walk ? 'walk' : 'train'} {sim.back.min} min back to {ep.end.name}, about {toHM(sim.backAt)}</div>}
     </section>
   );
 }

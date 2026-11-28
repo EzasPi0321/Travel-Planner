@@ -12,9 +12,14 @@ export function crowKm(a: LatLng, b: LatLng): number {
 export const DETOUR = 1.3;
 export const streetKm = (a: LatLng, b: LatLng) => crowKm(a, b) * DETOUR;
 
-/** Estimates, not timetables. Walking 4.8 km/h. Train: 8 min to reach and wait at the station, then 2.2 min per km. */
+/** Estimates, not timetables. Walking 4.8 km/h. Train: urban subway up to 25 km, regional/Shinkansen beyond. */
 export const walkMin = (a: LatLng, b: LatLng) => Math.max(1, Math.round(streetKm(a, b) * 12.5));
-export const trainMin = (a: LatLng, b: LatLng) => Math.round(8 + streetKm(a, b) * 2.2);
+export function trainMin(a: LatLng, b: LatLng): number {
+  const k = streetKm(a, b);
+  if (k <= 25) return Math.round(8 + k * 2.2);
+  if (k <= 80) return Math.round(63 + (k - 25) * 0.9);
+  return Math.round(112.5 + (k - 80) * 0.52);
+}
 
 /** IC-card fare estimate in yen per adult, by distance band (Tokyo Metro is ¥180 to ¥330). */
 export function fare(a: LatLng, b: LatLng): number {

@@ -8,11 +8,11 @@ import { StatusBar } from 'expo-status-bar';
 
 import type { Booking, ISODate, LatLng, Place, Trip } from '../src/types';
 import { seedTrip } from '../src/data/seed';
-import { BASES, CATALOGUE } from '../src/data/places';
+import { CATALOGUE } from '../src/data/places';
 import { fmtDay, hm, isISO, toHM, tripDays } from '../src/dates';
 import { autoPlan, applyPlan } from '../src/plan/autoplan';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, simulateTrip, summarize, updatePlace } from '../src/plan/trip';
-import { baseForDay } from '../src/plan/schedule';
+import { dayEndpoints } from '../src/plan/schedule';
 import { mapsLink } from '../src/plan/geo';
 import { parseEmail } from '../src/import/parse';
 import { toBooking, localEvents, newId } from '../src/import/toBookings';
@@ -180,7 +180,7 @@ export default function App() {
       Alert.alert('No booking found', parsed.notes.join('\n') || 'Paste a flight or hotel confirmation email.');
       return;
     }
-    const bs = parsed.bookings.map(toBooking);
+    const bs = parsed.bookings.map((b) => toBooking(b));
     const r = addBookings(trip, bs);
     setTrip(r.trip);
     setEmailText('');
@@ -268,9 +268,9 @@ export default function App() {
           <Marker coordinate={{ latitude: trip.base.lat, longitude: trip.base.lng }} title={`Base: ${trip.base.name}`} pinColor="#1F2A44" />
           {sims.map((s, i) => {
             const c = dayColor(i);
-            const b = baseForDay(trip, s.date);
+            const ep = dayEndpoints(trip, s.date);
             const coords = s.rows.length
-              ? [{ latitude: b.lat, longitude: b.lng }, ...s.rows.map((r) => ({ latitude: r.place.lat, longitude: r.place.lng })), { latitude: b.lat, longitude: b.lng }]
+              ? [{ latitude: ep.start.lat, longitude: ep.start.lng }, ...s.rows.map((r) => ({ latitude: r.place.lat, longitude: r.place.lng })), { latitude: ep.end.lat, longitude: ep.end.lng }]
               : [];
             return (
               <React.Fragment key={s.date}>
@@ -303,7 +303,7 @@ export default function App() {
       <View style={st.panel}>
         <View style={st.header}>
           <View style={{ flex: 1 }}>
-            <Text style={st.eyebrow}>{trip.travellers} TRAVELLERS · NEAR {trip.base.name.toUpperCase()}</Text>
+            <Text style={st.eyebrow}>{trip.travellers} TRAVELLERS · {trip.bookings.filter((b) => b.kind === 'hotel').length ? `${trip.bookings.filter((b) => b.kind === 'hotel').length} HOTEL(S)` : 'NO HOTEL BOOKED'}</Text>
             <Text style={st.h1}>{trip.name} ({days.length}d)</Text>
           </View>
           <Pressable style={st.ghostBtn} onPress={() => setSheet('settings')}><Text style={st.ghostText}>Settings</Text></Pressable>
@@ -562,15 +562,7 @@ export default function App() {
               <TextInput style={[st.input, { flex: 1 }]} value={trip.start} onChangeText={(v) => { if (isISO(v)) setTrip((t) => setDates(t, v, t.end < v ? v : t.end)); }} />
               <TextInput style={[st.input, { flex: 1 }]} value={trip.end} onChangeText={(v) => { if (isISO(v)) setTrip((t) => setDates(t, t.start, v)); }} />
             </View>
-            <Text style={st.dayTitle}>Staying near</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
-              {BASES.map((b) => (
-                <Pressable key={b.name} style={[st.chip, trip.base.name === b.name && st.chipActive, { marginRight: 6 }]}
-                  onPress={() => setTrip((t) => ({ ...t, base: { name: b.name, lat: b.lat, lng: b.lng }, planned: false }))}>
-                  <Text style={[st.chipText, trip.base.name === b.name && st.chipTextActive]}>{b.city} · {b.name}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <Text style={st.note}>Daily routes start and end at your booked hotels for each day (checkout → checkin on transition days). Add hotels in Bookings.</Text>
             <Text style={[st.dayTitle, { marginTop: 12 }]}>Google Places API key (optional)</Text>
             <TextInput style={st.input} secureTextEntry placeholder="AIza..." value={googleKey} onChangeText={(v) => { setGoogleKey(v.trim()); AsyncStorage.setItem(GKEY, v.trim()).catch(() => {}); }} />
             <Text style={[st.dayTitle, { marginTop: 12 }]}>Sync & Email Forwarding Server</Text>
