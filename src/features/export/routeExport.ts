@@ -3,12 +3,12 @@ import { simulateTrip } from '../../plan/trip';
 import { dayEndpoints } from '../../plan/schedule';
 import type { LatLng, Place, Trip } from '../../types';
 
-const labelFor = (p: { name?: string; city?: string; lat: number; lng: number }) =>
-  p.name ? `${p.name}${p.city ? `, ${p.city}` : ''}, Japan` : `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+const labelFor = (p: { name?: string; area?: string; city?: string; lat: number; lng: number }) =>
+  p.name ? `${p.name}${p.area ? `, ${p.area}` : ''}${p.city ? `, ${p.city}` : ''}, Japan` : `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 
 /** Build a multi-stop Google Maps directions URL for a day's stops.
  *  Google Maps URL API does not support waypoints with travelmode=transit,
- *  so multi-stop routes omit travelmode (or use walking when single-stop). */
+ *  so multi-stop routes use travelmode=walking (avoids toll-highway driving defaults). */
 export function googleMapsDayUrl(
   places: Place[],
   start?: LatLng & { name?: string },
@@ -30,12 +30,9 @@ export function googleMapsDayUrl(
     api: '1',
     origin: labelFor(origin),
     destination: labelFor(dest),
+    travelmode: capped.length ? 'walking' : 'transit',
   });
-  if (capped.length) {
-    params.set('waypoints', capped.map(labelFor).join('|'));
-  } else {
-    params.set('travelmode', 'transit');
-  }
+  if (capped.length) params.set('waypoints', capped.map(labelFor).join('|'));
   return { url: `https://www.google.com/maps/dir/?${params.toString()}`, truncated };
 }
 
@@ -64,8 +61,11 @@ export function formatTripItinerary(trip: Trip): string {
     }
     const ep = dayEndpoints(trip, sim.date);
     for (const r of sim.rows) {
-      lines.push(`- ${toHM(r.start)}–${toHM(r.end)} **${r.place.name}** (${r.place.area ?? r.place.city ?? 'Stop'}, ${r.place.dur} min)`);
+      const ticket = r.place.fixed ? ` · Ticket ${r.place.fixed.time}` : '';
+      lines.push(`- ${toHM(r.start)}–${toHM(r.end)} **${r.place.name}** (${r.place.area ?? r.place.city ?? 'Stop'}, ${r.place.dur} min${ticket})`);
     }
+    const route = googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start, ep.end);
+    if (route) lines.push(`  [Open route in Google Maps](${route.url})`);
     if (sim.back) {
       lines.push(`  _Back to ${ep.end.name} ~${toHM(sim.backAt)} (${hm(sim.moveMin)} moving${sim.yen ? `, ¥${sim.yen.toLocaleString()}` : ''})_`);
     }

@@ -58,6 +58,10 @@ Return ONLY a JSON array of objects with fields: name, city, area, lat (number i
   if (!match) throw new Error('BAD_JSON');
   const parsed = JSON.parse(match[0]) as Array<Record<string, unknown>>;
   if (!Array.isArray(parsed)) throw new Error('BAD_JSON');
+  const knownNames = new Set([
+    ...CATALOGUE.map((p) => p.name.trim().toLowerCase()),
+    ...trip.places.map((p) => p.name.trim().toLowerCase()),
+  ]);
   const out: Place[] = [];
   for (const raw of parsed.slice(0, 6)) {
     const candidate = {
@@ -74,8 +78,11 @@ Return ONLY a JSON array of objects with fields: name, city, area, lat (number i
     };
     const checked = placeSchema.safeParse(candidate);
     if (!checked.success) continue;
+    const normName = checked.data.name.toLowerCase();
+    if (knownNames.has(normName)) continue;
     if (!inJapan(checked.data.lat, checked.data.lng)) continue;
     if (checked.data.open && checked.data.close && checked.data.open >= checked.data.close) continue;
+    knownNames.add(normName);
     out.push(checked.data);
     if (out.length >= 4) break;
   }

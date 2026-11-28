@@ -14,6 +14,7 @@ describe('route & itinerary export', () => {
     expect(res).toBeTruthy();
     expect(res!.url.startsWith('https://www.google.com/maps/dir/?')).toBe(true);
     expect(res!.url).toContain('waypoints=');
+    expect(res!.url).toContain('travelmode=walking');
     expect(res!.url).not.toContain('travelmode=transit');
     expect(new URL(res!.url).searchParams.get('waypoints')).toContain(places[0].name);
     expect(googleMapsDayUrl([])).toBeNull();
@@ -41,13 +42,19 @@ describe('curated place suggestions', () => {
 });
 
 describe('shiftTripDates', () => {
-  it('shifts planned days along with new dates without wiping the plan', () => {
+  it('shifts planned days along with new dates while keeping fixed ticket dates unchanged', () => {
     const t = applyPlan(seedTrip(), autoPlan(seedTrip(), 1), 1);
     const origCount = Object.values(t.days).flat().length;
+    const ticketed = t.places.filter((p) => p.fixed);
     const shifted = shiftTripDates(t, '2026-12-10', '2026-12-12');
     expect(shifted.start).toBe('2026-12-10');
     expect(shifted.end).toBe('2026-12-12');
     expect(shifted.planned).toBe(true);
-    expect(Object.values(shifted.days).flat().length).toBe(origCount);
+    expect(Object.values(shifted.days).flat().length).toBe(origCount - ticketed.length);
+    for (const p of ticketed) {
+      const updated = shifted.places.find((x) => x.id === p.id)!;
+      expect(updated.fixed?.date).toBe(p.fixed?.date);
+      expect(shifted.wishlist).toContain(p.id);
+    }
   });
 });

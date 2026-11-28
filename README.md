@@ -71,7 +71,9 @@ Good to know:
 - **Smart Auto-Plan.** Groups places into one area per day, then times each day. It never puts a place on a day it is closed, never schedules a visit outside opening hours, keeps tickets at their time, starts after your landing and ends three hours before your flight. What does not fit is listed with the reason, never dropped.
 - **Fastest, Balanced, Cheapest.** A slider that sets when to walk instead of taking the train. It shows the minutes and yen saved against your order before Auto-Plan, and whether a Tokyo Subway 24, 48 or 72-hour ticket pays off.
 - **Move things yourself.** Drag stops between days on a computer, or use the move menu on any screen. A hand-made order that breaks a rule is flagged ("Closed this day", "Closes before you finish").
-- **Directions.** Every place, hotel and airport has a Directions button: an estimate from your location (or your hotel area) and an **Open in Google Maps** link that starts from where you are.
+- **Directions & route export.** Every place, hotel and airport has a Directions button, each planned day has a **Route** link to open the full multi-stop route in Google Maps, and you can copy or download the itinerary as `.md`.
+- **Place suggestions.** Add Place recommends unvisited stops matching your trip's cities and meals offline, or asks Claude when a key is saved.
+- **Date availability poll.** In a group trip, friends tap dates they are free in **Plan with friends** and apply the best overlapping window.
 - **Food nearby.** Lunch and dinner stops open restaurant cards with Google ratings next to Tabelog-style scores. These are **sample data** for now.
 
 ## What is estimated

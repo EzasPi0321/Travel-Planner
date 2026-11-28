@@ -163,4 +163,19 @@ describe('the server under friends who overlap, lie or send junk (review round 1
       expect(r.headers.get('access-control-allow-headers')).toContain('x-member-token');
     });
   });
+
+  it('S10 spoofed X-Forwarded-For headers cannot bypass trip creation rate limits', async () => {
+    await withServer(async (url) => {
+      let got429 = false;
+      for (let i = 0; i < 35; i++) {
+        const r = await fetch(`${url}/api/shared`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.0.0.${i}` },
+          body: '{}',
+        });
+        if (r.status === 429) { got429 = true; break; }
+      }
+      expect(got429).toBe(true);
+    });
+  });
 });

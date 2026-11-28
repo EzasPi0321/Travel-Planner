@@ -34,7 +34,7 @@ class MapErrorBoundary extends Component<{ children: ReactNode }, { err: string 
   render() {
     if (!this.state.err) return this.props.children;
     return (
-      <div className="pad" style={{ padding: 24 }}>
+      <div className="pad">
         <h2>Map paused</h2>
         <p className="note">{this.state.err}</p>
         <button type="button" className="ghost" onClick={() => this.setState({ err: null })}>Try map again</button>
@@ -746,8 +746,13 @@ export function App() {
         onRename={(p) => { groupApi.renameMe(p); flash('Profile saved'); }}
         onApplyDates={(start, end) => {
           const before = trip;
-          const after = shiftTripDates(before, start, end);
-          update((t) => shiftTripDates(t, start, end));
+          const shifted = shiftTripDates(before, start, end);
+          const after = before.planned ? (() => {
+            const r = autoPlan(shifted, shifted.weight);
+            return { ...applyPlan(shifted, r, shifted.weight), unplacedWhy: Object.fromEntries(r.unplaced.map((u) => [u.id, u.why])) };
+          })() : shifted;
+          update(() => after);
+          if (before.planned) setPlanKey((k) => k + 1);
           setModal(null);
           setBanner({ text: `Trip dates updated to ${fmtDay(start)} – ${fmtDay(end)}.`, undo: { before, after } });
         }} />}

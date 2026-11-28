@@ -151,6 +151,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
             end={group.state.trip.end}
             meId={group.me.id}
             members={people}
+            places={group.state.trip.places}
             poll={group.state.datePoll ?? {}}
             onVote={(dates) => group.act({ kind: 'datePoll', dates })}
             onApplyDates={(start, end) => { onApplyDates?.(start, end); }}

@@ -255,7 +255,7 @@ export function diffTrips(a: Trip, b: Trip): Change[] {
     });
   }
   const patch: Record<string, unknown> = {};
-  for (const k of META_KEYS) if (!same(a[k], b[k])) patch[k] = b[k] === undefined ? null : b[k];
+  for (const k of META_KEYS) if (!same(cur[k], b[k])) patch[k] = b[k] === undefined ? null : b[k];
   if (Object.keys(patch).length) out.push({ kind: 'meta', patch: patch as Extract<Change, { kind: 'meta' }>['patch'] });
   const aB = new Set(a.bookings.map((x) => x.id)), bB = new Set(b.bookings.map((x) => x.id));
   const added = b.bookings.filter((x) => !aB.has(x.id));

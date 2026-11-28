@@ -69,7 +69,8 @@ export function setDates(t: Trip, start: ISODate, end: ISODate): Trip {
   };
 }
 
-/** Shift trip dates by moving planned days along with the new start date, keeping the plan intact. */
+/** Shift trip dates by moving non-ticketed planned stops along with the new start date.
+ *  Timed tickets keep their real calendar date (moving to the wishlist if outside the new range). */
 export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
   if (!isISO(start) || !isISO(end)) return t;
   if (end < start) end = start;
@@ -79,10 +80,30 @@ export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
     const dt = new Date(Date.parse(`${d}T00:00:00Z`) + delta * 86400000);
     return dt.toISOString().slice(0, 10);
   };
+  const byId = new Map(t.places.map((p) => [p.id, p]));
   const shiftedDays: Record<ISODate, string[]> = {};
-  for (const [d, ids] of Object.entries(t.days)) shiftedDays[shiftISO(d)] = ids;
-  const shiftedPlaces = t.places.map((p) => (p.fixed ? { ...p, fixed: { ...p.fixed, date: shiftISO(p.fixed.date) } } : p));
-  return setDates({ ...t, start, end, days: shiftedDays, places: shiftedPlaces }, start, end);
+  const extraWish: string[] = [];
+  for (const [d, ids] of Object.entries(t.days)) {
+    const nd = shiftISO(d);
+    for (const id of ids) {
+      const p = byId.get(id);
+      if (p?.fixed) {
+        if (p.fixed.date >= start && p.fixed.date <= end) {
+          (shiftedDays[p.fixed.date] ??= []).push(id);
+        } else {
+          extraWish.push(id);
+        }
+      } else {
+        (shiftedDays[nd] ??= []).push(id);
+      }
+    }
+  }
+  const out = setDates(
+    { ...t, start, end, days: shiftedDays, wishlist: [...t.wishlist, ...extraWish.filter((id) => !t.wishlist.includes(id))] },
+    start,
+    end,
+  );
+  return { ...out, planned: t.planned };
 }
 
 /** Add bookings, skip ones already here (same kind and reference), stretch the dates to fit. */

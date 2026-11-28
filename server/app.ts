@@ -35,8 +35,13 @@ function json(res: ServerResponse, status: number, body: unknown) {
 const MAX_TRIPS = 500;
 const buckets = new Map<string, { count: number; resetAt: number }>();
 function rateOk(req: IncomingMessage, key: string, max: number, windowMs: number): boolean {
-  const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'local').split(',')[0].trim();
-  const k = `${key}:${ip}`;
+  const flyIp = req.headers['fly-client-ip'];
+  const rawIp = typeof flyIp === 'string' && flyIp.trim()
+    ? flyIp.trim()
+    : (process.env.TRUST_PROXY === '1' && typeof req.headers['x-forwarded-for'] === 'string'
+      ? req.headers['x-forwarded-for'].split(',').pop()?.trim()
+      : req.socket.remoteAddress) ?? 'local';
+  const k = `${key}:${rawIp}`;
   const now = Date.now();
   const cur = buckets.get(k);
   if (!cur || now > cur.resetAt) {
