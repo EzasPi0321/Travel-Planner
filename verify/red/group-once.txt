@@ -1,0 +1,5 @@
+FAIL group-once: seeded defect: removed the already-applied check, so a resent change applies twice
+   × group trip change log (sampled) > C3 a change sent twice is applied once, and the version counts applied changes 16ms
+     → log 0: expected [ { version: 1, …(13) }, …(3) ] to deeply equal [ { version: 1, …(13) }, …(3) ]
+ FAIL  src/collab/changes.test.ts > group trip change log (sampled) > C3 a change sent twice is applied once, and the version counts applied changes
+AssertionError: log 0: expected [ { version: 1, …(13) }, …(3) ] to deeply equal [ { version: 1, …(13) }, …(3) ]

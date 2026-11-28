@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Trip } from '../types';
 import { applyAll, applyChange, diffTrips, envelope, normalize, startShared, type Envelope, type Member } from './changes';
-import { addPlace, movePlace, removePlace, setDates } from '../plan/trip';
+import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates } from '../plan/trip';
 import { autoPlan, applyPlan, poolOf } from '../plan/autoplan';
 import { seedTrip, emptyTrip } from '../data/seed';
 import { CATALOGUE } from '../data/places';
@@ -28,6 +28,8 @@ function edit(t: Trip, r: () => number, who: string): { es: Envelope[]; next: Tr
   else if (k < 0.6 && ids.length) next = removePlace(t, pick(ids));
   else if (k < 0.7) next = applyPlan(t, autoPlan(t, 1), 1);
   else if (k < 0.75) next = setDates(t, t.start, pick([t.end, '2026-12-10', '2026-12-08']));
+  else if (k < 0.8) next = t.bookings.length && r() < 0.5 ? removeBooking(t, pick(t.bookings).id)
+    : addBookings(t, [{ id: `bk-${who}-${Math.floor(r() * 1e9)}`, kind: 'hotel', title: 'Hotel', events: [{ type: 'checkin', date: t.start, time: '15:00', where: 'Shinjuku' }] }]).trip;
   else if (k < 0.9 && ids.length) return { es: [envelope(who, { kind: 'vote', placeId: pick(ids), on: r() < 0.7 })], next: null };
   else if (ids.length) return { es: [envelope(who, { kind: 'comment', comment: { id: `cm-${who}-${Math.floor(r() * 1e9)}`, placeId: pick(ids), author: who, text: 'looks good', at: '' } })], next: null };
   return { es: diffTrips(t, next).map((c) => envelope(who, c)), next };
@@ -50,6 +52,7 @@ describe('group trip change log (sampled)', () => {
         expect(s.trip.unplaced).toEqual(ref.unplaced);
         expect(s.trip.places).toEqual(ref.places);
         expect([s.trip.start, s.trip.end, s.trip.planned]).toEqual([ref.start, ref.end, ref.planned]);
+        expect(s.trip.bookings.map((b) => b.id), `trip ${n} step ${step} bookings`).toEqual(ref.bookings.map((b) => b.id));
         expect(everyPlaceOnce(s.trip)).toBe(true);
       }
     }
@@ -84,6 +87,16 @@ describe('group trip change log (sampled)', () => {
     const s1 = applyChange(applyChange(s0, e), e);
     expect(s1.trip.places.filter((p) => p.id === 'twice')).toHaveLength(1);
     expect(s1.version).toBe(s0.version + 1);
+    // any change, resent at any later point (a retry after a dropped reply), changes nothing
+    const r = rng(33);
+    for (let n = 0; n < 150; n++) {
+      const log: Envelope[] = ['aki', 'ben'].map((id) => envelope(id, { kind: 'join', member: member(id) }));
+      let s = applyAll(startShared(seedTrip()), log);
+      for (let i = 0; i < 10; i++) { const es = randomEdit(s.trip, r, r() < 0.5 ? 'aki' : 'ben'); log.push(...es); s = applyAll(s, es); }
+      const withRetries = log.flatMap((e, i) => (r() < 0.4 ? [e, log[Math.floor(r() * (i + 1))]] : [e]));
+      const t = applyAll(startShared(seedTrip()), withRetries);
+      expect([t.trip, t.votes, t.comments, t.version], `log ${n}`).toEqual([s.trip, s.votes, s.comments, s.version]);
+    }
   });
 
   it('C4 replaying the log from the start gives the same trip on every device', () => {

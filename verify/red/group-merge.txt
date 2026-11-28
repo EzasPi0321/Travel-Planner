@@ -1,0 +1,5 @@
+FAIL group-merge: seeded defect: arrange drops places a friend already put in that bucket, and normalize no longer rescues the orphans
+   × group trip change log (sampled) > C2 edits from several members arriving in any order: no place lost or doubled, votes at most one per member 13ms
+     → trip 0: expected false to be true // Object.is equality
+ FAIL  src/collab/changes.test.ts > group trip change log (sampled) > C2 edits from several members arriving in any order: no place lost or doubled, votes at most one per member
+AssertionError: trip 0: expected false to be true // Object.is equality

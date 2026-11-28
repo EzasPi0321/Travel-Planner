@@ -1,0 +1,9 @@
+FAIL group-members: seeded defect: removed the member check, so a stranger's change applies
+   × group trip change log (sampled) > C5 a change from someone who never joined changes nothing 7ms
+     → expected { trip: { version: 1, …(12) }, …(10) } to be { trip: { version: 1, …(12) }, …(10) } // Object.is equality
+   × group costs and checklist > C7 costs and checklist items are credited to whoever made them, and a stranger cannot add one 1ms
+     → expected [ { id: 't1', …(4) }, …(1) ] to deeply equal [ { id: 't1', …(4) } ]
+ FAIL  src/collab/changes.test.ts > group trip change log (sampled) > C5 a change from someone who never joined changes nothing
+AssertionError: expected { trip: { version: 1, …(12) }, …(10) } to be { trip: { version: 1, …(12) }, …(10) } // Object.is equality
+ FAIL  src/collab/changes.test.ts > group costs and checklist > C7 costs and checklist items are credited to whoever made them, and a stranger cannot add one
+AssertionError: expected [ { id: 't1', …(4) }, …(1) ] to deeply equal [ { id: 't1', …(4) } ]
