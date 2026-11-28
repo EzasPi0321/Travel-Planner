@@ -98,14 +98,16 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
           <p className={`note ${alive ? 'ok-note' : ''}`} role="status">
             {alive === null ? 'Checking the server…' : alive ? 'Server found.' : <>No server answers at this address. Run <code>npm run server</code> on the computer that hosts the trip.</>}
           </p>
+          {alive && /^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) && <p className="note">This server address only works on this computer. For friends on your Wi-Fi, run <code>npm run friends</code>. Then use the address it prints.</p>}
           {err && <div className="notes"><p>{err}</p></div>}
-          <p className="note">Anyone with the link can see and edit this trip, so share it only with the people you travel with. Your name and colour are all that is stored about you.</p>
+          <p className="note">Anyone with the link can see and edit this trip. Share it only with your travel group. The app keeps only your name and colour.</p>
         </div>
       </Sheet>
     );
   }
 
   const link = shareLink(appUrl, group.session);
+  const localOnly = /^https?:\/\/(localhost|127\.|\[::1\])/i.test(link);
   const people = group.state.members.filter((m) => m.id !== 'email');
   const recent = [...group.state.recent].reverse().filter((e) => e.author !== 'email' || e.change.kind === 'addBookings').slice(0, 12);
   return (
@@ -121,7 +123,8 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
             } catch { /* share cancelled */ }
           }}>{copied ? <><ICheck />Copied</> : <><ICopy />Share</>}</button>
         </div>
-        <p className="note">Anyone with this link can see and edit the trip. It works while the server at {group.session.serverUrl} is running and reachable from your friends' phones.</p>
+        <p className="note">Anyone with this link can see and edit the trip. Friends need to reach the server at {group.session.serverUrl}, and it must stay running.</p>
+        {localOnly && <div className="notes"><p>This link only works on this computer. To invite friends on your Wi-Fi, run <code>npm run friends</code>. Open the address it prints and share from there.</p></div>}
         {!group.online && <div className="notes"><p>Can't reach the server. Your changes are kept on this device and sent when it is back{group.pending ? ` (${group.pending} waiting)` : ''}.</p></div>}
 
         <h2>People</h2>
@@ -180,7 +183,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, error }: 
         )}
         {(error || err) && <div className="notes"><p>{error || err}</p></div>}
         <ProfileFields name={name} color={color} taken={taken} onName={setName} onColor={setColor} />
-        <p className="note">Your name and colour show next to the places you add, your votes and your costs. Nothing else about you is stored. Your own trip on this device is kept and comes back if you leave.</p>
+        <p className="note">Your name and colour show next to the places you add, your votes and your costs. The app keeps nothing else about you. Your own trip on this device is kept and comes back if you leave.</p>
       </div>
     </Sheet>
   );
