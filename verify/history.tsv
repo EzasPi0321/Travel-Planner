@@ -149,3 +149,28 @@ ts	id	event	commit	hash	note	result
 2026-11-28T16:21:45Z	plan-cheaper	sync	abefbbe	bfab84704b0fcba6	read the diff: only addPlace in trip.ts changed (keeps planned); P8 compares Fastest, Balanced and Cheapest plans and never calls addPlace, so the model is unchanged; no new defect seeded because the changed line is outside what P8 runs	holds
 2026-11-28T16:21:46Z	plan-cheaper	run	abefbbe	bfab84704b0fcba6	exit 0, 4.1 s	holds
 2026-11-28T16:21:50Z	trip-edits	run	abefbbe	c1a79d1cd9f6135d	exit 0, 3.6 s	holds
+2026-11-28T16:40:56Z	group-moves	add	2077cec	24de53fd374ed8c6	When friends move places on their own copies at the same time, each place ends where the last move to arrive put it, and a place nobody moved stays where it was (moves travel one place at a time, never as whole lists)	unchecked
+2026-11-28T16:40:57Z	group-fields	add	2077cec	24de53fd374ed8c6	Two friends editing different fields of one place at the same time both keep their edit	unchecked
+2026-11-28T16:40:57Z	group-gate	add	2077cec	24de53fd374ed8c6	A change that breaks the change schema (a place with no or an impossible position, a meta that sets places, days or dates, a move to a day outside the trip, an unknown kind) changes nothing	unchecked
+2026-11-28T16:40:58Z	group-undo	add	2077cec	7bfbb7b0fa1b1e1d	Undo after removing a place brings it back where it was, with its votes, comments and who added it, and keeps every change friends made in between	unchecked
+2026-11-28T16:40:58Z	server-overlap	add	2077cec	b63f0d674c961b0f	Two requests to one shared trip that overlap in time, even when one body arrives slowly, are both applied and get different versions	unchecked
+2026-11-28T16:40:59Z	server-members	add	2077cec	b63f0d674c961b0f	The server applies a change only when it comes with the secret of the member it claims to be from, refuses junk, sets every time itself, and never sends secrets to anyone	unchecked
+2026-11-28T16:40:59Z	server-file	add	2077cec	b63f0d674c961b0f	The data file is replaced whole on every save, and a file that cannot be read is moved aside and never written over	unchecked
+2026-11-28T16:41:00Z	group-merge	amend	2077cec	24de53fd374ed8c6	was {"property":"When friends edit their own copies at the same time and the changes arrive in any order, no added place is lost or doubled and each member votes at most once per place (two layers: arrange keeps what is already in a bucket, normalize puts any orphan back in the wishlist; the red run breaks both)","covers":"src/collab/changes.ts,src/collab/changes.test.ts","command":"npx vitest run src/collab/changes.test.ts -t \"C2|C6\"","level":"sampled"} evidence: review round 1: changes travel as single moves and field patches behind a schema; seeded defects re-run in verify/red/group-merge.txt	unchecked
+2026-11-28T16:41:00Z	group-once	amend	2077cec	24de53fd374ed8c6	was {"property":"A change sent again at any later point, such as a retry after a dropped reply, changes nothing: trip, votes, comments and version match the log without retries","covers":"src/collab/changes.ts,src/collab/changes.test.ts","command":"npx vitest run src/collab/changes.test.ts -t \"C3\"","level":"sampled"} evidence: review round 1: changes travel as single moves and field patches behind a schema; seeded defects re-run in verify/red/group-once.txt	unchecked
+2026-11-28T16:41:01Z	group-replay	amend	2077cec	24de53fd374ed8c6	was {"property":"The changes diffTrips makes from any app edit (places, days, dates, bookings) rebuild exactly the edited trip, and replaying the log from the start gives the same trip on every device","covers":"src/collab/changes.ts,src/collab/changes.test.ts","command":"npx vitest run src/collab/changes.test.ts -t \"C1|C4\"","level":"sampled"} evidence: review round 1: changes travel as single moves and field patches behind a schema; seeded defects re-run in verify/red/group-replay.txt	unchecked
+2026-11-28T16:41:01Z	group-members	amend	2077cec	24de53fd374ed8c6	was {"property":"Only members who joined can change the trip, costs or checklist; a stranger's change is ignored, and a cost id is used once","covers":"src/collab/changes.ts,src/collab/changes.test.ts","command":"npx vitest run src/collab/changes.test.ts -t \"C5|C7\"","level":"sampled"} evidence: review round 1: changes travel as single moves and field patches behind a schema; seeded defects re-run in verify/red/group-members.txt	unchecked
+2026-11-28T16:41:06Z	server-access	run	2077cec	32cb91aa3d212016	exit 0, 4.3 s	holds
+2026-11-28T16:41:10Z	server-access	sync	2077cec	32cb91aa3d212016	read the diff: shared endpoints now read the body before the record, check a schema and member secrets; trip codes and the inbound secret are unchanged; S-tests green	holds
+2026-11-28T16:41:11Z	group-merge	run	2077cec	24de53fd374ed8c6	exit 0, 4.2 s	holds
+2026-11-28T16:41:15Z	group-once	run	2077cec	24de53fd374ed8c6	exit 0, 4.1 s	holds
+2026-11-28T16:41:20Z	group-replay	run	2077cec	24de53fd374ed8c6	exit 0, 4.4 s	holds
+2026-11-28T16:41:25Z	group-members	run	2077cec	24de53fd374ed8c6	exit 0, 4.2 s	holds
+2026-11-28T16:41:30Z	group-moves	run	2077cec	24de53fd374ed8c6	exit 0, 4.5 s	holds
+2026-11-28T16:41:35Z	group-fields	run	2077cec	24de53fd374ed8c6	exit 0, 4.1 s	holds
+2026-11-28T16:41:39Z	group-gate	run	2077cec	24de53fd374ed8c6	exit 0, 4.1 s	holds
+2026-11-28T16:41:44Z	group-undo	run	2077cec	7bfbb7b0fa1b1e1d	exit 0, 3.9 s	holds
+2026-11-28T16:41:48Z	server-overlap	run	2077cec	b63f0d674c961b0f	exit 0, 4.1 s	holds
+2026-11-28T16:41:53Z	server-members	run	2077cec	b63f0d674c961b0f	exit 0, 4.3 s	holds
+2026-11-28T16:41:57Z	server-file	run	2077cec	b63f0d674c961b0f	exit 0, 4 s	holds
+2026-11-28T16:42:02Z	server-access	run	2077cec	32cb91aa3d212016	exit 0, 4.5 s	holds

@@ -1,0 +1,4 @@
+FAIL group-gate: seeded defect: applyChange applies a change that fails the schema
+   × edits made at the same time (review round 1, F2, F8, F3, F4) > C10 a change that breaks the rules changes nothing: a place with no position, a meta that replaces places or dates, an unknown kind 11ms
+     → {"kind":"addPlace","place":{"id":"bad","name":"Bad place"}}: expected { trip: { version: 1, …(12) }, …(10) } to be { trip: { version: 1, …(12) }, …(10) } // Object.is equality
+AssertionError: {"kind":"addPlace","place":{"id":"bad","name":"Bad place"}}: expected { trip: { version: 1, …(12) }, …(10) } to be { trip: { version: 1, …(12) }, …(10) } // Object.is equality

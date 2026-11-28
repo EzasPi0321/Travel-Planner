@@ -1,5 +1,7 @@
-FAIL group-merge: seeded defect: arrange drops places a friend already put in that bucket, and normalize no longer rescues the orphans
-   × group trip change log (sampled) > C2 edits from several members arriving in any order: no place lost or doubled, votes at most one per member 13ms
+FAIL group-merge: seeded defect: a move takes the place out but never puts it in, and normalize no longer rescues the orphan
+   × group trip change log (sampled) > C2 edits from several members arriving in any order: no place lost or doubled, votes at most one per member 17ms
      → trip 0: expected false to be true // Object.is equality
- FAIL  src/collab/changes.test.ts > group trip change log (sampled) > C2 edits from several members arriving in any order: no place lost or doubled, votes at most one per member
+   × group trip change log (sampled) > C6 the plan from Auto-Plan survives a friend adding a place at the same time 2ms
+     → expected [ 'ghibli-ben' ] to have a length of 14 but got 1
 AssertionError: trip 0: expected false to be true // Object.is equality
+AssertionError: expected [ 'ghibli-ben' ] to have a length of 14 but got 1

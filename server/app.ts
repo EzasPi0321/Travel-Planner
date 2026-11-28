@@ -6,6 +6,8 @@ import { toBooking } from '../src/import/toBookings';
 import { addBookings } from '../src/plan/trip';
 import type { StoredTrip, TripStore } from './store';
 import { applyAll, envelope, startShared, type Envelope, type Member } from '../src/collab/changes';
+import { checkEnvelope } from '../src/collab/schema';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize as normPath, resolve as resolvePath, sep } from 'node:path';
 
@@ -67,6 +69,12 @@ function validMember(m: unknown): m is Member {
     && typeof x.color === 'string' && /^#[0-9a-f]{6}$/i.test(x.color);
 }
 
+const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
+/** a secret for one member of one trip: the server keeps only its hash, the member's device keeps the secret */
+const issueToken = () => randomBytes(24).toString('base64url');
+const SNAPSHOT_EVERY_MS = 10 * 60 * 1000;
+const SNAPSHOTS_KEPT = 30;
+
 export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret, staticDir }: ServerOptions) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     if (req.method === 'OPTIONS') return json(res, 204, {});
@@ -84,30 +92,65 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
         if (!body.trip || body.trip.version !== 1) return json(res, 400, { error: 'Missing valid trip' });
         if (!validMember(body.member)) return json(res, 400, { error: 'Pick a name (up to 40 characters) and a colour' });
         const id = newTripCode();
-        const member = { ...body.member, name: body.member.name.trim(), joinedAt: new Date().toISOString() };
+        const member = { id: body.member.id, color: body.member.color, name: body.member.name.trim(), joinedAt: new Date().toISOString() };
+        const token = issueToken();
         let shared = startShared(body.trip);
         shared = applyAll(shared, [envelope(EMAIL_MEMBER.id, { kind: 'join', member: EMAIL_MEMBER }), envelope(member.id, { kind: 'join', member })]);
-        const rec: StoredTrip = { id, inboundEmail: `trip-${id}@${emailDomain}`, trip: shared.trip, forwardedLog: [], updatedAt: new Date().toISOString(), shared };
+        const rec: StoredTrip = { id, inboundEmail: `trip-${id}@${emailDomain}`, trip: shared.trip, forwardedLog: [], updatedAt: new Date().toISOString(), shared, tokens: { [member.id]: hashToken(token) } };
         store.set(rec);
-        return json(res, 201, { code: id, inboundEmail: rec.inboundEmail, state: shared });
+        return json(res, 201, { code: id, inboundEmail: rec.inboundEmail, state: shared, token });
       }
       const sharedMatch = /^\/api\/shared\/([a-z0-9]{4,24})(\/changes)?$/i.exec(path);
       if (sharedMatch) {
-        const rec = store.get(sharedMatch[1].toLowerCase());
-        if (!rec?.shared) return json(res, 404, { error: 'This trip link is not valid any more' });
+        const code = sharedMatch[1].toLowerCase();
         if (req.method === 'GET' && !sharedMatch[2]) {
+          const rec = store.get(code);
+          if (!rec?.shared) return json(res, 404, { error: 'This trip link is not valid any more' });
           const since = Number(url.searchParams.get('since') ?? -1);
           if (since === rec.shared.version) return json(res, 200, { version: since, unchanged: true });
           return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: rec.shared });
         }
         if (req.method === 'POST' && sharedMatch[2]) {
-          const body = JSON.parse(await readBody(req) || '{}') as { changes?: Envelope[] };
-          const changes = Array.isArray(body.changes) ? body.changes.slice(0, 200) : [];
-          const ok = changes.filter((e) => e && typeof e.id === 'string' && typeof e.author === 'string' && e.change && typeof e.change.kind === 'string'
-            && e.author !== EMAIL_MEMBER.id && (e.change.kind !== 'join' || validMember((e.change as { member?: unknown }).member)));
-          const shared = applyAll(rec.shared, ok);
-          store.set({ ...rec, shared, trip: shared.trip, updatedAt: new Date().toISOString() });
-          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: shared });
+          // Read the whole body first, then read, apply and save the trip with nothing awaited in between,
+          // so two friends' changes that overlap in time are both applied, one after the other.
+          const body = JSON.parse(await readBody(req) || '{}') as { changes?: unknown[] };
+          const rec = store.get(code);
+          if (!rec?.shared) return json(res, 404, { error: 'This trip link is not valid any more' });
+          const token = String(req.headers['x-member-token'] ?? '');
+          const tokens = { ...(rec.tokens ?? {}) };
+          const now = new Date().toISOString();
+          const accepted: Envelope[] = [];
+          const rejected: string[] = [];
+          let issued: string | undefined;
+          for (const raw of Array.isArray(body.changes) ? body.changes.slice(0, 200) : []) {
+            const e = checkEnvelope(raw);
+            const rawId = typeof (raw as { id?: unknown })?.id === 'string' ? (raw as { id: string }).id : '';
+            if (!e || e.author === EMAIL_MEMBER.id) { if (rawId) rejected.push(rawId); continue; }
+            const isMember = rec.shared.members.some((m) => m.id === e.author) || accepted.some((x) => x.change.kind === 'join' && x.author === e.author);
+            if (e.change.kind === 'join' && !isMember) {
+              if (e.change.member.id !== e.author || !validMember(e.change.member)) { rejected.push(e.id); continue; }
+              issued = issueToken();
+              tokens[e.author] = hashToken(issued);
+              accepted.push({ ...e, at: now, change: { kind: 'join', member: { ...e.change.member, name: e.change.member.name.trim(), joinedAt: now } } } as Envelope);
+              continue;
+            }
+            const want = tokens[e.author];
+            if (want === undefined && isMember) {
+              // a member from before tokens existed: the first device that speaks for them gets one
+              issued = token || issueToken();
+              tokens[e.author] = hashToken(issued);
+            } else if (!token || hashToken(token) !== want) { rejected.push(e.id); continue; }
+            accepted.push({ ...e, at: now } as Envelope);
+          }
+          let shared = applyAll(rec.shared, accepted);
+          // restore points: the trip as it was, at most every ten minutes, the last thirty kept in the data file
+          const snaps = rec.snapshots ?? [];
+          const lastSnap = snaps[snaps.length - 1];
+          const snapshots = shared.version !== rec.shared.version && (!lastSnap || Date.parse(now) - Date.parse(lastSnap.at) > SNAPSHOT_EVERY_MS)
+            ? [...snaps, { at: now, version: rec.shared.version, trip: rec.shared.trip }].slice(-SNAPSHOTS_KEPT) : snaps;
+          store.set({ ...rec, shared, trip: shared.trip, tokens, snapshots, updatedAt: now });
+          shared = store.get(code)!.shared!;
+          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: shared, rejected, ...(issued ? { token: issued } : {}) });
         }
       }
 

@@ -1,0 +1,4 @@
+FAIL group-undo: seeded defect: removing a place deletes its votes, so Undo brings it back without them
+   × edits made at the same time (review round 1, F2, F8, F3, F4) > C11 Undo after removing a place brings it back with its votes, comments and who added it, and keeps what friends did since 10ms
+     → expected undefined to deeply equal [ 'ben' ]
+AssertionError: expected undefined to deeply equal [ 'ben' ]

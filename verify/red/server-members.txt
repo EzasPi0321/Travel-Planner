@@ -1,0 +1,4 @@
+FAIL server-members: seeded defect: the server no longer checks the member secret, so anyone can send a change as anyone
+   × the server under friends who overlap, lie or send junk (review round 1, F1, F3, F7, F9) > S6 a member cannot send a change as someone else, and the server sets the time 34ms
+     → expected [] to deeply equal [ 'c-mx0mzmxo-hdu658-3' ]
+AssertionError: expected [] to deeply equal [ 'c-mx0mzmxo-hdu658-3' ]

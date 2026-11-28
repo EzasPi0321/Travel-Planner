@@ -1,6 +1,7 @@
 // Group trips: every edit travels as a small change, applied in order on the server.
 // Pure functions only, shared by the browser and the sync server, so both agree on what a change does.
 import type { Booking, ISODate, LatLng, Place, Trip } from '../types';
+import { checkChange } from './schema';
 import { addBookings, removeBooking, setDates } from '../plan/trip';
 
 export interface Member { id: string; name: string; color: string; joinedAt: string }
@@ -16,11 +17,16 @@ export type Change =
   | { kind: 'profile'; member: Member }
   | { kind: 'addPlace'; place: Place }
   | { kind: 'updatePlace'; place: Place }
+  /** set some fields of a place and clear others: two friends editing different fields both keep their edit */
+  | { kind: 'patchPlace'; id: string; patch: Partial<Omit<Place, 'id'>>; unset?: string[] }
+  /** put one place in a bucket at a position: a move never touches the other places in that bucket */
+  | { kind: 'move'; id: string; to: Bucket; index: number }
   | { kind: 'removePlace'; id: string }
   /** put these places, in this order, in a bucket; places already there but not listed keep their place after them */
   | { kind: 'arrange'; bucket: Bucket; ids: string[] }
   | { kind: 'setDates'; start: ISODate; end: ISODate }
-  | { kind: 'meta'; patch: Partial<Pick<Trip, 'name' | 'travellers' | 'weight' | 'planned' | 'unplacedWhy' | 'before' | 'base' | 'dayBases'>> }
+  /** trip settings; null clears an optional one */
+  | { kind: 'meta'; patch: { [K in 'name' | 'travellers' | 'weight' | 'planned' | 'unplacedWhy' | 'before' | 'base' | 'dayBases']?: Trip[K] | null } }
   | { kind: 'addBookings'; bookings: Booking[] }
   | { kind: 'removeBooking'; id: string }
   | { kind: 'vote'; placeId: string; on: boolean }
@@ -93,15 +99,16 @@ function arrange(t: Trip, bucket: Bucket, ids: string[]): Trip {
 /** Apply one change. A change whose id was already applied, or whose author never joined, changes nothing. */
 export function applyChange(s: SharedState, e: Envelope): SharedState {
   if (s.applied.includes(e.id)) return s;
-  const c = e.change;
+  const c = checkChange(e.change) as Change | null;
+  if (!c) return s; // breaks a rule in schema.ts: refused, never stored
   const isMember = s.members.some((m) => m.id === e.author);
   if (c.kind !== 'join' && !isMember) return s;
   let next: SharedState = { ...s };
   const t = s.trip;
   switch (c.kind) {
     case 'join':
-      if (c.member.id !== e.author) return s;
-      next.members = s.members.some((m) => m.id === c.member.id) ? s.members : [...s.members, c.member];
+      if (c.member.id !== e.author || s.members.some((m) => m.id === c.member.id)) return s;
+      next.members = [...s.members, c.member];
       break;
     case 'profile':
       if (c.member.id !== e.author) return s;
@@ -110,23 +117,43 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
     case 'addPlace':
       if (t.places.some((p) => p.id === c.place.id)) return s;
       next.trip = { ...t, places: [...t.places, c.place], wishlist: [...t.wishlist, c.place.id] };
-      next.addedBy = { ...s.addedBy, [c.place.id]: e.author };
+      if (!(c.place.id in s.addedBy)) next.addedBy = { ...s.addedBy, [c.place.id]: e.author };
       break;
     case 'updatePlace':
       if (!t.places.some((p) => p.id === c.place.id)) return s;
       next.trip = { ...t, places: t.places.map((p) => (p.id === c.place.id ? c.place : p)) };
       break;
+    case 'patchPlace': {
+      if (!t.places.some((p) => p.id === c.id)) return s;
+      next.trip = { ...t, places: t.places.map((p) => {
+        if (p.id !== c.id) return p;
+        const q: Record<string, unknown> = { ...p, ...c.patch };
+        for (const k of c.unset ?? []) delete q[k];
+        return q as unknown as Place;
+      }) };
+      break;
+    }
+    case 'move': {
+      if (!t.places.some((p) => p.id === c.id)) return s;
+      if (c.to !== 'wish' && c.to !== 'unplaced' && (c.to < t.start || c.to > t.end)) return s;
+      next.trip = moveTo(t, c.id, c.to, c.index);
+      break;
+    }
     case 'removePlace': {
       if (!t.places.some((p) => p.id === c.id)) return s;
+      // votes and comments stay with the id, hidden while the place is gone, so Undo brings them back
       next.trip = { ...t, places: t.places.filter((p) => p.id !== c.id) };
-      const { [c.id]: _gone, ...votes } = s.votes; void _gone;
-      next.votes = votes;
-      next.comments = s.comments.filter((x) => x.placeId !== c.id);
+      next.addedBy = { ...s.addedBy, [c.id]: s.addedBy[c.id] ?? '' }; // '' = nobody: a starter place stays uncredited if it comes back
       break;
     }
     case 'arrange': next.trip = arrange(t, c.bucket, c.ids); break;
     case 'setDates': next.trip = setDates(t, c.start, c.end); break;
-    case 'meta': next.trip = { ...t, ...c.patch }; break;
+    case 'meta': {
+      const q: Record<string, unknown> = { ...t };
+      for (const [k, v] of Object.entries(c.patch)) { if (v === null) delete q[k]; else q[k] = v; }
+      next.trip = q as unknown as Trip;
+      break;
+    }
     case 'addBookings': next.trip = addBookings(t, c.bookings).trip; break;
     case 'removeBooking': next.trip = removeBooking(t, c.id); break;
     case 'vote': {
@@ -172,34 +199,68 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
 
 export const applyAll = (s: SharedState, es: Envelope[]) => es.reduce(applyChange, s);
 
-/** Where each place sits. */
-function buckets(t: Trip): Map<Bucket, string[]> {
-  const m = new Map<Bucket, string[]>();
-  for (const [d, ids] of Object.entries(t.days)) m.set(d, ids);
-  m.set('wish', t.wishlist); m.set('unplaced', t.unplaced);
-  return m;
-}
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** The changes that turn trip `a` into trip `b`: how every existing edit in the app becomes shareable. */
+/** Take a place out of wherever it is and put it in a bucket at a position. */
+function moveTo(t: Trip, id: string, to: Bucket, index: number): Trip {
+  const out = (xs: string[]) => xs.filter((x) => x !== id);
+  const days = Object.fromEntries(Object.entries(t.days).map(([d, xs]) => [d, out(xs)]));
+  let wishlist = out(t.wishlist), unplaced = out(t.unplaced);
+  const put = (xs: string[]) => { const ys = [...xs]; ys.splice(Math.min(index, ys.length), 0, id); return ys; };
+  if (to === 'wish') wishlist = put(wishlist); else if (to === 'unplaced') unplaced = put(unplaced); else days[to] = put(days[to] ?? []);
+  return { ...t, days, wishlist, unplaced };
+}
+
+const META_KEYS = ['name', 'travellers', 'weight', 'planned', 'unplacedWhy', 'before', 'base', 'dayBases'] as const;
+
+/** The changes that turn trip `a` into trip `b`: how every existing edit in the app becomes shareable.
+ *  Places move one at a time and edits send only the fields that changed, so a friend's edit made at the
+ *  same moment on another part of the trip is never overwritten. */
 export function diffTrips(a: Trip, b: Trip): Change[] {
   const out: Change[] = [];
-  if (a.start !== b.start || a.end !== b.end) out.push({ kind: 'setDates', start: b.start, end: b.end });
+  // what the receiver will have after each change, so the moves below are computed against that
+  let cur = a;
+  if (a.start !== b.start || a.end !== b.end) { out.push({ kind: 'setDates', start: b.start, end: b.end }); cur = setDates(cur, b.start, b.end); }
   const aIds = new Map(a.places.map((p) => [p.id, p]));
-  const bIds = new Map(b.places.map((p) => [p.id, p]));
-  for (const p of b.places) { const old = aIds.get(p.id); if (!old) out.push({ kind: 'addPlace', place: p }); else if (!same(old, p)) out.push({ kind: 'updatePlace', place: p }); }
-  for (const p of a.places) if (!bIds.has(p.id)) out.push({ kind: 'removePlace', id: p.id });
-  const ab = buckets(a), bb = buckets(b);
-  for (const [k, ids] of bb) if (!same(ab.get(k) ?? [], ids) && ids.length) out.push({ kind: 'arrange', bucket: k, ids });
-  const keys = ['name', 'travellers', 'weight', 'planned', 'unplacedWhy', 'before', 'base', 'dayBases'] as const;
+  const bIds = new Set(b.places.map((p) => p.id));
+  for (const p of b.places) {
+    const old = aIds.get(p.id);
+    if (!old) { out.push({ kind: 'addPlace', place: p }); cur = { ...cur, places: [...cur.places, p], wishlist: [...cur.wishlist, p.id] }; continue; }
+    if (same(old, p)) continue;
+    const patch: Record<string, unknown> = {}; const unset: string[] = [];
+    for (const k of new Set([...Object.keys(old), ...Object.keys(p)]) as Set<keyof Place>) {
+      if (k === 'id' || same(old[k], p[k])) continue;
+      if (p[k] === undefined) unset.push(k); else patch[k] = p[k];
+    }
+    out.push({ kind: 'patchPlace', id: p.id, patch: patch as Partial<Omit<Place, 'id'>>, ...(unset.length ? { unset } : {}) });
+  }
+  for (const p of a.places) if (!bIds.has(p.id)) { out.push({ kind: 'removePlace', id: p.id }); cur = { ...cur, places: cur.places.filter((x) => x.id !== p.id) }; }
+  cur = normalize(cur);
+  // fix each bucket from the front: a place that is not where it should be gets one move
+  const want = [...Object.keys(b.days).sort().map((d) => [d, b.days[d]] as const), ['wish', b.wishlist] as const, ['unplaced', b.unplaced] as const];
+  for (const [k, ids] of want) {
+    ids.forEach((id, i) => {
+      const have = k === 'wish' ? cur.wishlist : k === 'unplaced' ? cur.unplaced : cur.days[k] ?? [];
+      if (have[i] === id) return;
+      out.push({ kind: 'move', id, to: k, index: i });
+      cur = moveTo(cur, id, k, i);
+    });
+  }
   const patch: Record<string, unknown> = {};
-  for (const k of keys) if (!same(a[k], b[k])) patch[k] = b[k];
+  for (const k of META_KEYS) if (!same(a[k], b[k])) patch[k] = b[k] === undefined ? null : b[k];
   if (Object.keys(patch).length) out.push({ kind: 'meta', patch: patch as Extract<Change, { kind: 'meta' }>['patch'] });
   const aB = new Set(a.bookings.map((x) => x.id)), bB = new Set(b.bookings.map((x) => x.id));
   const added = b.bookings.filter((x) => !aB.has(x.id));
   if (added.length) out.push({ kind: 'addBookings', bookings: added });
   for (const x of a.bookings) if (!bB.has(x.id)) out.push({ kind: 'removeBooking', id: x.id });
   return out;
+}
+
+const LOCAL: Member = { id: 'this-device', name: 'This device', color: '#000000', joinedAt: '' };
+/** Apply changes to a trip on this device, the same way the group server does. Undo uses it to reverse one action
+ *  on top of whatever friends did since. */
+export function applyTripChanges(t: Trip, cs: Change[]): Trip {
+  return applyAll({ ...startShared(t), members: [LOCAL] }, cs.map((c) => envelope(LOCAL.id, c))).trip;
 }
 
 let seq = 0;

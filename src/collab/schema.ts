@@ -1,0 +1,100 @@
+// What a change may contain. The server checks every change against this before it applies it, and applyChange
+// refuses anything that fails it, so one bad change (a client bug, an old app version, a hostile member) can never
+// put a place with no position, an unknown field or a whole new trip into the group.
+import { z } from 'zod';
+
+const id = z.string().min(1).max(80);
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const lat = z.number().min(-90).max(90);
+const lng = z.number().min(-180).max(180);
+const text = (n: number) => z.string().max(n);
+const bucket = z.union([isoDate, z.literal('wish'), z.literal('unplaced')]);
+const named = z.object({ lat, lng, name: z.string().min(1).max(120) });
+
+const placeFields = {
+  name: z.string().trim().min(1).max(120),
+  city: text(80).optional(),
+  area: text(80).optional(),
+  dur: z.number().min(0).max(24 * 60),
+  open: hm.optional(),
+  close: hm.optional(),
+  closedDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  closedNote: text(200).optional(),
+  meal: z.enum(['lunch', 'dinner']).optional(),
+  morning: z.boolean().optional(),
+  fee: z.number().min(0).max(1_000_000).optional(),
+  custom: z.boolean().optional(),
+  fixed: z.object({ date: isoDate, time: hm }).optional(),
+  lat,
+  lng,
+};
+export const placeSchema = z.object({ id, ...placeFields });
+/** the optional fields a patch may clear */
+export const CLEARABLE = ['city', 'area', 'open', 'close', 'closedDays', 'closedNote', 'meal', 'morning', 'fee', 'custom', 'fixed'] as const;
+
+const bookingSchema = z.object({
+  id,
+  kind: z.enum(['flight', 'hotel']),
+  title: z.string().min(1).max(200),
+  ref: text(80).optional(),
+  price: text(80).optional(),
+  detail: text(500).optional(),
+  events: z.array(z.object({ type: z.enum(['arrive', 'depart', 'checkin', 'checkout']), date: isoDate, time: hm, where: text(120), pos: z.object({ lat, lng }).optional() })).max(20),
+});
+
+export const memberSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{2,40}$/i),
+  name: z.string().trim().min(1).max(40),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  joinedAt: text(40),
+});
+
+const idList = z.array(id).max(500);
+/** the trip fields a `meta` change may set: never places, days, bookings or dates (those have their own changes) */
+const metaPatch = z.object({
+  name: z.string().trim().min(1).max(80),
+  travellers: z.number().int().min(1).max(30),
+  weight: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  planned: z.boolean(),
+  unplacedWhy: z.record(id, text(300)),
+  before: z.object({ days: z.record(isoDate, idList), wishlist: idList, unplaced: idList }),
+  base: named,
+  dayBases: z.record(isoDate, named),
+}).partial().strict();
+
+export const changeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('join'), member: memberSchema }),
+  z.object({ kind: z.literal('profile'), member: memberSchema }),
+  z.object({ kind: z.literal('addPlace'), place: placeSchema }),
+  z.object({ kind: z.literal('updatePlace'), place: placeSchema }),
+  z.object({ kind: z.literal('patchPlace'), id, patch: z.object(placeFields).partial().strict(), unset: z.array(z.enum(CLEARABLE)).max(CLEARABLE.length).optional() }),
+  z.object({ kind: z.literal('removePlace'), id }),
+  z.object({ kind: z.literal('move'), id, to: bucket, index: z.number().int().min(0).max(500) }),
+  z.object({ kind: z.literal('arrange'), bucket, ids: idList }),
+  z.object({ kind: z.literal('setDates'), start: isoDate, end: isoDate }).refine((c) => c.start <= c.end),
+  z.object({ kind: z.literal('meta'), patch: metaPatch }),
+  z.object({ kind: z.literal('addBookings'), bookings: z.array(bookingSchema).min(1).max(20) }),
+  z.object({ kind: z.literal('removeBooking'), id }),
+  z.object({ kind: z.literal('vote'), placeId: id, on: z.boolean() }),
+  z.object({ kind: z.literal('comment'), comment: z.object({ id, placeId: id, author: text(40), text: z.string().trim().min(1).max(500), at: text(40) }) }),
+  z.object({ kind: z.literal('removeComment'), id }),
+  z.object({ kind: z.literal('addExpense'), expense: z.object({ id, what: z.string().trim().min(1).max(120), amount: z.number().positive().max(100_000_000), currency: z.enum(['JPY', 'AUD', 'USD']), paidBy: text(40), split: z.array(text(40)).min(1).max(30), date: isoDate }) }),
+  z.object({ kind: z.literal('removeExpense'), id }),
+  z.object({ kind: z.literal('rates'), rates: z.object({ AUD: z.number().positive().max(100_000), USD: z.number().positive().max(100_000) }).partial().strict() }),
+  z.object({ kind: z.literal('addTodo'), todo: z.object({ id, text: z.string().trim().min(1).max(120) }) }),
+  z.object({ kind: z.literal('setTodo'), id, done: z.boolean() }),
+  z.object({ kind: z.literal('removeTodo'), id }),
+]);
+
+export const envelopeSchema = z.object({ id, author: z.string().min(1).max(40), at: text(40), change: changeSchema });
+
+/** The change as it may be applied, with unknown fields dropped, or null when it breaks a rule. */
+export function checkChange(c: unknown) {
+  const r = changeSchema.safeParse(c);
+  return r.success ? r.data : null;
+}
+export function checkEnvelope(e: unknown) {
+  const r = envelopeSchema.safeParse(e);
+  return r.success ? r.data : null;
+}

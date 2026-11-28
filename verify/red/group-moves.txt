@@ -1,0 +1,4 @@
+FAIL group-moves: seeded defect: a move of a place that is on a day is ignored, so a friend's move is lost
+   × edits made at the same time (review round 1, F2, F8, F3, F4) > C8 when friends move places on their own copies at once, each place ends where its last-arriving move put it, and an unmoved place stays put 14ms
+     → trip 0 round 0: teamlab: expected '2026-12-07' to be '2026-12-08' // Object.is equality
+AssertionError: trip 0 round 0: teamlab: expected '2026-12-07' to be '2026-12-08' // Object.is equality

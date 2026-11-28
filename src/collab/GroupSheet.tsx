@@ -14,6 +14,8 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'profile': return `${who} updated their profile`;
     case 'addPlace': return `${who} added ${c.place.name}`;
     case 'updatePlace': return `${who} edited ${c.place.name}`;
+    case 'patchPlace': return `${who} edited ${place(c.id)}`;
+    case 'move': return c.to === 'wish' ? `${who} moved places to the wishlist` : c.to === 'unplaced' ? `${who} updated the did-not-fit list` : `${who} rearranged the days`;
     case 'removePlace': return `${who} removed a place`;
     case 'arrange': return c.bucket === 'wish' ? `${who} moved places to the wishlist` : c.bucket === 'unplaced' ? `${who} updated the did-not-fit list` : `${who} rearranged ${new Date(c.bucket + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}`;
     case 'setDates': return `${who} changed the dates`;
@@ -111,7 +113,9 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   const link = shareLink(appUrl, group.session);
   const localOnly = /^https?:\/\/(localhost|127\.|\[::1\])/i.test(link);
   const people = group.state.members.filter((m) => m.id !== 'email');
-  const recent = [...group.state.recent].reverse().filter((e) => e.author !== 'email' || e.change.kind === 'addBookings').slice(0, 12);
+  // one line for a run of the same thing by the same person (Auto-Plan sends a move per place)
+  const recent = [...group.state.recent].reverse().filter((e) => e.author !== 'email' || e.change.kind === 'addBookings')
+    .filter((e, i, xs) => i === 0 || xs[i - 1].author !== e.author || describe(xs[i - 1], group.state) !== describe(e, group.state)).slice(0, 12);
   return (
     <Sheet open={open} eyebrow={`${people.length} ${people.length === 1 ? 'person' : 'people'} in this trip`} title="Plan with friends" onClose={onClose}>
       <div className="pad">
@@ -154,7 +158,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
         {leaving ? (
           <div className="samples"><span className="note">Stop syncing on this device? Your own trip from before you joined comes back. Friends keep the group trip.</span>
             <button className="ghost" onClick={() => setLeaving(false)}>Cancel</button>
-            <button className="btn" style={{ background: 'var(--err)' }} onClick={() => { group.leave(); onClose(); }}>Leave the group</button></div>
+            <button className="btn" style={{ background: 'var(--err)' }} onClick={() => { if (group.leave()) onClose(); }}>Leave the group</button></div>
         ) : <button className="ghost" onClick={() => setLeaving(true)}>Leave this group trip</button>}
       </div>
     </Sheet>

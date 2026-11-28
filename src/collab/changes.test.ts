@@ -1,14 +1,14 @@
 // Properties of the group-trip change log (sampled, seeded). Rows in verify/ledger.tsv point at these tests by name.
 import { describe, expect, it } from 'vitest';
 import type { Trip } from '../types';
-import { applyAll, applyChange, diffTrips, envelope, normalize, startShared, type Envelope, type Member } from './changes';
+import { applyAll, applyChange, applyTripChanges, diffTrips, envelope, normalize, startShared, type Bucket, type Envelope, type Member } from './changes';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates } from '../plan/trip';
 import { autoPlan, applyPlan, poolOf } from '../plan/autoplan';
 import { seedTrip, emptyTrip } from '../data/seed';
 import { CATALOGUE } from '../data/places';
 
 const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
-const member = (id: string): Member => ({ id, name: id, color: '#000', joinedAt: '2026-11-28T00:00:00Z' });
+const member = (id: string): Member => ({ id, name: id, color: '#000000', joinedAt: '2026-11-28T00:00:00Z' });
 const joined = (t: Trip, ids: string[]) => applyAll(startShared(t), ids.map((id) => envelope(id, { kind: 'join', member: member(id) })));
 const everyPlaceOnce = (t: Trip) => {
   const all = [...Object.values(t.days).flat(), ...t.wishlist, ...t.unplaced];
@@ -143,5 +143,87 @@ describe('group costs and checklist', () => {
     ]);
     expect(s.expenses.map((x) => x.what)).toEqual(['Ramen']);
     expect(s.todos).toEqual([{ id: 't1', text: 'Suica on phone', done: true, addedBy: 'ben', doneBy: 'aki' }]);
+  });
+});
+
+const whereIs = (t: Trip, id: string): Bucket | null => (t.wishlist.includes(id) ? 'wish' : t.unplaced.includes(id) ? 'unplaced' : Object.keys(t.days).find((d) => t.days[d].includes(id)) ?? null);
+
+describe('edits made at the same time (review round 1, F2, F8, F3, F4)', () => {
+  it('C8 when friends move places on their own copies at once, each place ends where its last-arriving move put it, and an unmoved place stays put', () => {
+    const r = rng(88);
+    for (let n = 0; n < 200; n++) {
+      const t0 = applyPlan(seedTrip(), autoPlan(seedTrip(), 1), 1);
+      let server = joined(t0, ['aki', 'ben', 'chloe']);
+      const ids = server.trip.places.map((p) => p.id);
+      const days = Object.keys(server.trip.days);
+      const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
+      for (let round = 0; round < 4; round++) {
+        const base = server.trip;
+        // each friend makes one or two moves on the same (now stale) copy
+        const batches = ['aki', 'ben', 'chloe'].map((w) => {
+          let mine = base;
+          for (let k = 0; k < 1 + Math.floor(r() * 2); k++) mine = movePlace(mine, pick(ids), r() < 0.25 ? 'wish' : pick(days), Math.floor(r() * 5));
+          return diffTrips(base, mine).map((c) => envelope(w, c));
+        });
+        const arriving = batches.flat().sort(() => r() - 0.5);
+        const before = server.trip;
+        server = applyAll(server, arriving);
+        const last = new Map<string, Bucket>();
+        for (const e of arriving) if (e.change.kind === 'move') last.set(e.change.id, e.change.to);
+        for (const id of ids) expect(whereIs(server.trip, id), `trip ${n} round ${round}: ${id}`).toBe(last.get(id) ?? whereIs(before, id));
+      }
+      expect(everyPlaceOnce(server.trip)).toBe(true);
+    }
+  });
+
+  it('C9 two friends editing different fields of one place both keep their edit', () => {
+    const r = rng(99);
+    const fields: [keyof Trip['places'][number], () => unknown][] = [['dur', () => 30 + Math.floor(r() * 200)], ['name', () => `Name ${Math.floor(r() * 1e6)}`], ['fee', () => Math.floor(r() * 3000)], ['closedNote', () => 'Closed for works'], ['open', () => '08:30']];
+    for (let n = 0; n < 200; n++) {
+      let s = joined(seedTrip(), ['aki', 'ben']);
+      const p = s.trip.places[Math.floor(r() * s.trip.places.length)];
+      const i = Math.floor(r() * fields.length); const j = (i + 1 + Math.floor(r() * (fields.length - 1))) % fields.length;
+      const [fa, va] = fields[i], [fb, vb] = fields[j];
+      const a = { ...p, [fa]: va() }, b = { ...p, [fb]: vb() };
+      const ea = diffTrips(s.trip, { ...s.trip, places: s.trip.places.map((x) => (x.id === p.id ? a : x)) }).map((c) => envelope('aki', c));
+      const eb = diffTrips(s.trip, { ...s.trip, places: s.trip.places.map((x) => (x.id === p.id ? b : x)) }).map((c) => envelope('ben', c));
+      s = applyAll(s, r() < 0.5 ? [...ea, ...eb] : [...eb, ...ea]);
+      const got = s.trip.places.find((x) => x.id === p.id)!;
+      expect([got[fa], got[fb]], `trip ${n}: ${String(fa)} and ${String(fb)}`).toEqual([a[fa], b[fb]]);
+    }
+  });
+
+  it('C10 a change that breaks the rules changes nothing: a place with no position, a meta that replaces places or dates, an unknown kind', () => {
+    const s0 = joined(seedTrip(), ['aki']);
+    const bad = [
+      { kind: 'addPlace', place: { id: 'bad', name: 'Bad place' } },
+      { kind: 'addPlace', place: { ...CATALOGUE[0], id: 'nan', lat: Number.NaN } },
+      { kind: 'meta', patch: { places: [], days: {} } },
+      { kind: 'meta', patch: { start: '2030-01-01' } },
+      { kind: 'patchPlace', id: s0.trip.places[0].id, patch: { lat: 999 } },
+      { kind: 'move', id: s0.trip.places[0].id, to: '2099-01-01', index: 0 },
+      { kind: 'wipe' },
+    ];
+    for (const c of bad) expect(applyChange(s0, envelope('aki', c as never)), JSON.stringify(c)).toBe(s0);
+  });
+
+  it('C11 Undo after removing a place brings it back with its votes, comments and who added it, and keeps what friends did since', () => {
+    let s = joined(seedTrip(), ['aki', 'ben']);
+    const victim = s.trip.wishlist[0];
+    s = applyAll(s, [envelope('ben', { kind: 'vote', placeId: victim, on: true }), envelope('ben', { kind: 'comment', comment: { id: 'c1', placeId: victim, author: 'ben', text: 'yes', at: '' } })]);
+    const addedBy = s.addedBy[victim];
+    const before = s.trip, after = removePlace(before, victim);
+    s = applyAll(s, diffTrips(before, after).map((c) => envelope('aki', c)));
+    // Ben adds a place and moves another while the Undo banner is up
+    const benTrip = movePlace(addPlace(s.trip, { ...CATALOGUE[3], id: 'ben-pick' }), s.trip.wishlist[1], Object.keys(s.trip.days)[0] ?? s.trip.start, 0);
+    s = applyAll(s, diffTrips(s.trip, benTrip).map((c) => envelope('ben', c)));
+    const undone = applyTripChanges(s.trip, diffTrips(after, before));
+    s = applyAll(s, diffTrips(s.trip, undone).map((c) => envelope('aki', c)));
+    expect(whereIs(s.trip, victim)).toBe(whereIs(before, victim));
+    expect(s.trip.places.some((p) => p.id === 'ben-pick')).toBe(true);
+    expect(whereIs(s.trip, before.wishlist[1])).toBe(whereIs(benTrip, before.wishlist[1]));
+    expect(s.votes[victim]).toEqual(['ben']);
+    expect(s.comments.filter((c) => c.placeId === victim)).toHaveLength(1);
+    expect(s.addedBy[victim] || undefined).toBe(addedBy || undefined); // still credited to whoever added it, or to nobody
   });
 });

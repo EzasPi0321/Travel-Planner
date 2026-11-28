@@ -11,6 +11,7 @@ import { SettingsSheet, loadGoogleKey, loadKey } from './ui/SettingsSheet';
 import { MapView, type Line, type Pin, type ScrubMarker } from './ui/MapView';
 import { interpolateAlongPath, resolveLegGeometry } from './plan/routeGeo';
 import { IBed, ICheck, ICopy, IGear, IMove, INav, IPlane, IPlus, ITrash, IUsers, Spinner } from './ui/icons';
+import { applyTripChanges, diffTrips } from './collab/changes';
 import { useGroup, readJoinLink, peekGroup, type Session } from './collab/useGroup';
 import { GroupSheet, JoinSheet, Avatar } from './collab/GroupSheet';
 import { GroupContext, PlaceSocial, TalkSheet } from './features/talk/PlaceTalk';
@@ -61,7 +62,9 @@ export function App() {
   const [tab, setTab] = useState<'plan' | 'bookings' | 'money'>('plan');
   const [modal, setModal] = useState<Modal>(null);
   const [shownModal, setShownModal] = useState<Modal>(null);
-  const [banner, setBanner] = useState<{ text: string; undo?: Trip; settings?: boolean } | null>(null);
+  /** undo: the trip just before and just after one action. Undo reverses that action on top of the trip as it is now,
+   *  so whatever friends did in between stays. */
+  const [banner, setBanner] = useState<{ text: string; undo?: { before: Trip; after: Trip }; settings?: boolean } | null>(null);
   const [toastText, setToastText] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
   const toastTimerRef = useRef<number | undefined>(undefined);
@@ -249,7 +252,7 @@ export function App() {
     if (added && !msgs.length) msgs.push(`Added ${added} booking${added > 1 ? 's' : ''}.`);
     const hotel = added > 0 && bs.some((b) => b.kind === 'hotel');
     if (hotel) msgs.push('Daily routes now start and end at your booked hotel.');
-    setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? before : undefined });
+    setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? { before, after: next } : undefined });
     setTab('plan');
   }
 
@@ -287,8 +290,9 @@ export function App() {
     });
     if (s.rows.length && s.back) lines.push({ id: `${s.date}-back`, points: [prev, ep.end], color: c, dashed: s.back.walk, dimmed: dim, lane });
   });
+  const hasPos = (p: { lat: number; lng: number }) => Number.isFinite(p.lat) && Number.isFinite(p.lng);
   const friendOf = (id: string) => { if (!group) return undefined; const m = group.state.members.find((x) => x.id === group.state.addedBy[id]); return m && m.id !== 'email' && m.id !== group.me.id ? m : undefined; };
-  for (const id of [...viewTrip.wishlist, ...viewTrip.unplaced]) { const p = byId.get(id); const by = friendOf(id); const off = viewTrip.unplaced.includes(id); if (p) pins.push({ id, pos: p, color: off ? '#B91C1E' : by ? by.color : '#5B6270', text: off ? '!' : by ? (by.name.trim()[0] ?? '').toUpperCase() : '', label: p.name, kind: 'wish', dimmed: !!focusDay, hot: hotPlace === id }); }
+  for (const id of [...viewTrip.wishlist, ...viewTrip.unplaced]) { const p = byId.get(id); if (p && !hasPos(p)) continue; const by = friendOf(id); const off = viewTrip.unplaced.includes(id); if (p) pins.push({ id, pos: p, color: off ? '#B91C1E' : by ? by.color : '#5B6270', text: off ? '!' : by ? (by.name.trim()[0] ?? '').toUpperCase() : '', label: p.name, kind: 'wish', dimmed: !!focusDay, hot: hotPlace === id }); }
   const hotelBookings = viewTrip.bookings.filter((b) => b.kind === 'hotel');
   const allBases = [...dayBasesSeen.values()];
   if (!allBases.length) allBases.push(viewTrip.base);
@@ -370,7 +374,7 @@ export function App() {
       const name = byId.get(id)?.name ?? 'Place';
       const before = trip;
       update((t) => removePlace(t, id));
-      setBanner({ text: `Removed ${name}.`, undo: before });
+      setBanner({ text: `Removed ${name}.`, undo: { before, after: removePlace(before, id) } });
       return;
     }
     update((t) => movePlace(t, id, to));
@@ -431,7 +435,7 @@ export function App() {
                 <span>
                   {banner.text}
                   {banner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}
-                  {banner.undo && <> <button className="linkbtn" onClick={() => { update(() => banner.undo!); setBanner(null); }}>Undo</button></>}
+                  {banner.undo && <> <button className="linkbtn" onClick={() => { const u = banner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
                 </span>
                 <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss">×</button>
               </div>
@@ -594,7 +598,9 @@ export function App() {
               </div>
             </Expander>
             <p className="note">Paste a flight or hotel confirmation email. {apiKey ? <>{AI_MODEL} reads it with your key.</> : <>This device reads it. Only a hotel's name goes online, to find it on the map.</>}</p>
-            {sync ? (
+            {group ? (
+              <p className="note">Forward confirmations to <b style={{ userSelect: 'all' }}>{groupApi.inboundEmail || 'the group address (shown once the server answers)'}</b>. They land in this group trip for everyone.</p>
+            ) : sync ? (
               <div className="card-b" style={{ marginBottom: 12 }}>
                 <div className="sh-sub" style={{ fontWeight: 600, color: 'var(--ink)' }}>Email forwarding active</div>
                 <div className="note" style={{ marginTop: 4 }}>Forward confirmations to <b style={{ userSelect: 'all' }}>{sync.inboundEmail}</b> · Sync code: <b>{sync.tripId}</b></div>
@@ -631,7 +637,7 @@ export function App() {
                 <div><b>{b.title}</b> {b.ref && <span className="code">{b.ref}</span>}
                   <div className="d">{b.events.map((e, i) => <div key={i}>{EVENT_LABEL[e.type]} {fmtDay(e.date)} {e.time} · {e.where}</div>)}{b.price && <div>{b.price}</div>}</div>
                 </div>
-                <button className="icon-btn" aria-label={`Remove ${b.title}`} onClick={() => { const before = trip; update((t) => removeBooking(t, b.id)); setBanner({ text: `Removed ${b.title}.`, undo: before }); }}><ITrash /></button>
+                <button className="icon-btn" aria-label={`Remove ${b.title}`} onClick={() => { const before = trip; update((t) => removeBooking(t, b.id)); setBanner({ text: `Removed ${b.title}.`, undo: { before, after: removeBooking(before, b.id) } }); }}><ITrash /></button>
               </div>
             )) : <div className="empty">No bookings yet</div>}
             {Checklist && <Checklist key={`todos-${resets}`} />}
@@ -702,7 +708,7 @@ export function App() {
         onClose={() => { setModal(null); window.history.replaceState(null, '', window.location.pathname); }} />}
       {shownModal?.kind === 'talk' && group && FEATURES.talk && (() => { const p = trip.places.find((x) => x.id === shownModal.placeId); return p ? <TalkSheet open={modal?.kind === 'talk'} place={p} group={group} onClose={() => setModal(null)} /> : null; })()}
       {shownModal?.kind === 'settings' && <SettingsSheet open={modal?.kind === 'settings'} trip={trip} onTrip={update} onKey={setApiKey} onGoogleKey={setGoogleKey} sync={sync} onSync={setSync}
-        onReset={(kind) => { reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); saveSync(null); setSync(null); setResets((n) => n + 1); setBanner(null); }} onClose={() => setModal(null)} />}
+        onReset={(kind) => { if (group && !group.leave()) return; reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); saveSync(null); setSync(null); setResets((n) => n + 1); setBanner(null); }} onClose={() => setModal(null)} />}
     </div>
     </GroupContext.Provider>
   );

@@ -54,7 +54,9 @@ Good to know:
 
 - **Anyone with the link can see and edit the trip.** There are no accounts. Your name and colour are all that is stored about you.
 - **The host's computer must stay on** with `npm run friends` running. Friends on other networks need the server on a public host; nothing is deployed for you.
-- **Edits made offline are kept** on the phone and sent when it reconnects. Two people editing at the same moment both keep their changes: the server applies every change in order (see `src/collab/changes.ts` and its tests).
+- **Edits made offline are kept** on the phone and sent when it reconnects. Changes travel one at a time: adding, moving or editing a place only touches that place, and only the fields you changed. So when two people edit at the same moment, both edits are kept. When two people move the *same* place, the move that reaches the server last wins. The rules are checked in `src/collab/changes.test.ts` and `server/shared.test.ts`.
+- **Each person can only send changes as themselves.** Joining gives your device a secret for that trip. The server checks it on every change, sets every time itself, and refuses any change that breaks the rules in `src/collab/schema.ts`.
+- **Restore points.** The server keeps the trip as it was, at most one copy every ten minutes and the last 30, inside its data file (`snapshots` on each trip). There is no restore button yet.
 - **Leaving the group** brings back the trip you had on that device before you joined.
 
 `docs/MARKET.md` compares the app with Wanderlog, TripIt, Splitwise and NAVITIME, and says which missing features were built and why.

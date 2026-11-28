@@ -1,0 +1,4 @@
+FAIL server-file: seeded defect: an unreadable data file is not moved aside, so the next save writes over it
+   × the server under friends who overlap, lie or send junk (review round 1, F1, F3, F7, F9) > S8 the data file is replaced whole, and a file that cannot be read is kept aside, never written over 6ms
+     → expected undefined to be truthy
+AssertionError: expected undefined to be truthy

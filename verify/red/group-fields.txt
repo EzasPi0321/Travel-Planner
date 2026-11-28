@@ -1,0 +1,4 @@
+FAIL group-fields: seeded defect: diffTrips sends every field of an edited place, so the last edit overwrites the other
+   × edits made at the same time (review round 1, F2, F8, F3, F4) > C9 two friends editing different fields of one place both keep their edit 8ms
+     → trip 0: dur and open: expected [ 101, '09:00' ] to deeply equal [ 101, '08:30' ]
+AssertionError: trip 0: dur and open: expected [ 101, '09:00' ] to deeply equal [ 101, '08:30' ]
