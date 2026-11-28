@@ -94,3 +94,18 @@ ts	id	event	commit	hash	note	result
 2026-11-28T11:10:35Z	email-reader	sync	20eac14	5fd705d4ed0f3367	F3: findHotelName accepts 'thanks for booking' and keeps two capitalised words after the hotel word; dates and times untouched; new test on the Sakura Hotel Jimbocho email; reran green	holds
 2026-11-28T11:10:35Z	trip-storage	run	20eac14	765581ee50e885c7	exit 0, 3.7 s	holds
 2026-11-28T11:10:39Z	trip-storage	sync	20eac14	765581ee50e885c7	F1: useTrip now loads a trip saved by another tab (storage event) and skips the echo save; loadTrip and saveTrip unchanged; two-tab browser probe keeps plan and import; reran green	holds
+2026-11-28T11:11:36Z	plan-no-loss	run	d2a8aa0	54f4dded66aa53c9	exit 0, 5.4 s	holds
+2026-11-28T11:11:41Z	plan-closed-days	run	d2a8aa0	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-28T11:11:46Z	plan-hours	run	d2a8aa0	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-28T11:11:52Z	plan-bookings	run	d2a8aa0	54f4dded66aa53c9	exit 0, 5.2 s	holds
+2026-11-28T11:11:57Z	plan-time-sums	run	d2a8aa0	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-28T11:12:02Z	plan-finishes	run	d2a8aa0	54f4dded66aa53c9	exit 0, 3.8 s	holds
+2026-11-28T11:12:06Z	expenses-balance	run	d2a8aa0	0f61d013782d697e	exit 0, 3.7 s	holds
+2026-11-28T11:12:10Z	trip-edits	run	d2a8aa0	9756fc30adbdd4be	exit 0, 3.8 s	holds
+2026-11-28T11:12:13Z	email-reader	run	d2a8aa0	5fd705d4ed0f3367	exit 0, 3.9 s	holds
+2026-11-28T11:12:17Z	calendar-export	run	d2a8aa0	282e079471534034	exit 0, 3.7 s	holds
+2026-11-28T11:12:21Z	trip-storage	run	d2a8aa0	765581ee50e885c7	exit 0, 3.8 s	holds
+2026-11-28T11:12:25Z	plan-stable	run	d2a8aa0	54f4dded66aa53c9	exit 0, 6.8 s	holds
+2026-11-28T11:12:31Z	plan-cheaper	run	d2a8aa0	7ac38807b065dcd4	exit 0, 4.4 s	holds
+2026-11-28T11:14:55Z	trip-storage	run	d2a8aa0	8fe155bb1abcbdf6	exit 0, 3.8 s	holds
+2026-11-28T11:14:59Z	trip-storage	sync	d2a8aa0	8fe155bb1abcbdf6	round 2 F1: reset takes an optional next trip (empty or sample); loadTrip/saveTrip unchanged; new emptyTrip test; reran green	holds

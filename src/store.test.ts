@@ -20,3 +20,11 @@ describe('saving and loading a trip', () => {
     expect(saveTrip(seedTrip(), { setItem: () => { throw new Error('quota'); } })).toBe(false);
   });
 });
+
+describe('starting over (review round 2, F1)', () => {
+  it('an empty trip has no places or bookings and three days from today', async () => {
+    const { emptyTrip } = await import('./data/seed');
+    const t = emptyTrip(new Date(2027, 2, 5));
+    expect([t.places.length, t.wishlist.length, t.bookings.length, t.start, t.end]).toEqual([0, 0, 0, '2027-03-05', '2027-03-07']);
+  });
+});

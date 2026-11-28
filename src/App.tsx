@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { useTrip } from './store';
 import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from './types';
 import { tripDays, fmtDay, toHM, hm, toMin } from './dates';
-import { seedTrip } from './data/seed';
+import { seedTrip, emptyTrip } from './data/seed';
 import { ImportSheet } from './ui/ImportSheet';
 import { AddPlaceSheet } from './ui/AddPlaceSheet';
 import { DirectionsSheet } from './ui/DirectionsSheet';
@@ -516,7 +516,7 @@ export function App() {
       {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.base ?? trip.base} onClose={() => setModal(null)} />}
       {shownModal?.kind === 'food' && FoodSheet && <FoodSheet open={modal?.kind === 'food'} place={shownModal.place} meal={shownModal.meal} at={shownModal.at} onClose={() => setModal(null)} />}
       {shownModal?.kind === 'settings' && <SettingsSheet open={modal?.kind === 'settings'} trip={trip} onTrip={update} onKey={setApiKey} onGoogleKey={setGoogleKey} sync={sync} onSync={setSync}
-        onReset={() => { reset(); resetFeatures(); saveSync(null); setSync(null); setResets((n) => n + 1); setBanner(null); }} onClose={() => setModal(null)} />}
+        onReset={(kind) => { reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); saveSync(null); setSync(null); setResets((n) => n + 1); setBanner(null); }} onClose={() => setModal(null)} />}
     </div>
   );
 }

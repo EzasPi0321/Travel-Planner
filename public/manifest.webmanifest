@@ -1,0 +1,13 @@
+{
+  "name": "Travel Planner",
+  "short_name": "Trips",
+  "description": "Plan a Japan trip: dates, bookings from email, Smart Auto-Plan on a map.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F3F4F6",
+  "theme_color": "#F3F4F6",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

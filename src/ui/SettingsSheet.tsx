@@ -23,7 +23,8 @@ interface Props {
   onGoogleKey: (k: string) => void;
   sync: SyncConfig | null;
   onSync: (c: SyncConfig | null) => void;
-  onReset: () => void;
+  /** 'empty' starts a blank trip; 'sample' loads the Tokyo sample */
+  onReset: (kind: 'empty' | 'sample') => void;
   onClose: () => void;
 }
 
@@ -141,9 +142,10 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
 
         <h2>Reset</h2>
         {confirm ? (
-          <div className="samples"><span className="note">Delete this trip, places and bookings from this browser?</span>
+          <div className="samples"><span className="note">This deletes the current trip, its places and bookings from this browser.</span>
             <button className="ghost" autoFocus onClick={() => setConfirm(false)}>Cancel</button>
-            <button className="btn" style={{ background: 'var(--err)' }} onClick={() => { onReset(); onClose(); }}>Delete trip</button></div>
+            <button className="btn" style={{ background: 'var(--err)' }} onClick={() => { onReset('empty'); onClose(); }}>Start an empty trip</button>
+            <button className="ghost" onClick={() => { onReset('sample'); onClose(); }}>Load the Tokyo sample</button></div>
         ) : <button className="ghost" onClick={() => setConfirm(true)}>Start a fresh trip</button>}
       </div>
     </Sheet>

@@ -49,5 +49,5 @@ export function useTrip(seed: () => Trip) {
     return () => window.removeEventListener('storage', onStorage);
   }, [seed]);
   const update = useCallback((f: (t: Trip) => Trip) => setTrip((t) => f(t)), []);
-  return { trip, update, saved, reset: () => { clearSaved(); setTrip(seed()); } };
+  return { trip, update, saved, reset: (next: Trip = seed()) => { clearSaved(); setTrip(next); } };
 }

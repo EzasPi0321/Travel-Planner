@@ -1,9 +1,9 @@
 // Keeps the app usable with no network: the page and its files come from this cache when the network fails.
 // Map tiles are not cached here (OpenStreetMap asks apps not to bulk-cache tiles); the browser's own cache keeps recent ones.
-const CACHE = 'travel-planner-v1';
+const CACHE = 'travel-planner-v2';
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './icon.svg'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './icon.svg', './manifest.webmanifest'])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
