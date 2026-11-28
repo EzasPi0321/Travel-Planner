@@ -1,5 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+// Astryx: reset, then component styles, then the theme (imported by ./astryx-themes). Order matters.
+import '@astryxdesign/core/reset.css';
+import '@astryxdesign/core/astryx.css';
+import { Theme } from '@astryxdesign/core/theme';
+import { themes, defaultThemeSlug } from './astryx-themes';
+// the app's own styles come last so they win where they set the same thing
 import 'leaflet/dist/leaflet.css';
 import './styles.css';
 import { App } from './App';
@@ -11,6 +17,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Theme theme={themes[defaultThemeSlug]}>
+      <App />
+    </Theme>
   </StrictMode>,
 );

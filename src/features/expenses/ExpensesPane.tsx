@@ -46,7 +46,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   };
   const [draft, setDraft] = useState({ what: '', amount: '', currency: 'JPY' as Currency, paidBy: 0, split: [] as number[] });
   const [deleted, setDeleted] = useState<{ item: Expense; index: number } | null>(null);
-  const undoTimer = useRef<number>();
+  const undoTimer = useRef<number | undefined>(undefined);
   const [shaking, triggerShake] = useShake();
   const whatRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
