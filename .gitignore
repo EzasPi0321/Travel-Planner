@@ -14,3 +14,7 @@ Thumbs.db
 # screenshot runs
 mockups/*/.shots/
 tsconfig.tsbuildinfo
+.vite/
+server/data/
+mobile/.expo/
+

@@ -262,4 +262,26 @@ describe('must-not-break properties ledger', () => {
     expect(dt).toBeLessThan(500);
     expect(checkPlan(t, r, 1)).toEqual([]);
   });
+
+  it('multi-city Japan: per-day bases route Tokyo days from Tokyo and Kyoto days from Kyoto', () => {
+    const sensoji = CATALOGUE.find((p) => p.id === 'sensoji')!;
+    const fushimi = CATALOGUE.find((p) => p.id === 'fushimi')!;
+    const kiyomizu = CATALOGUE.find((p) => p.id === 'kiyomizu')!;
+    const t = blank({
+      start: '2026-12-07',
+      end: '2026-12-08',
+      places: [sensoji, fushimi, kiyomizu],
+      wishlist: ['sensoji', 'fushimi', 'kiyomizu'],
+      dayBases: {
+        '2026-12-08': { name: 'Kyoto Station area', lat: 34.9858, lng: 135.7588 },
+      },
+    });
+    const r = autoPlan(t, 1);
+    expect(checkPlan(t, r, 1)).toEqual([]);
+    expect(r.days['2026-12-07']).toContain('sensoji');
+    expect(r.days['2026-12-08']).toContain('fushimi');
+    expect(r.days['2026-12-08']).toContain('kiyomizu');
+    const sum = summarize(applyPlan(t, r, 1));
+    expect(sum.tokyoOnly).toBe(false);
+  });
 });

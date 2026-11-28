@@ -1,7 +1,7 @@
 // Every change to a trip is a pure function here, so the rules can be tested without a screen.
 import type { Booking, ISODate, Place, Trip } from '../types';
 import { tripDays, isISO } from '../dates';
-import { dayWindow, simulateDay, type DaySim } from './schedule';
+import { baseForDay, dayWindow, simulateDay, type DaySim } from './schedule';
 import { bookingRange } from '../import/toBookings';
 
 /** Where a place is: 'wish', 'unplaced' or a date. */
@@ -88,7 +88,7 @@ export function removeBooking(t: Trip, id: string): Trip { return { ...t, bookin
 /** Every day of the trip, simulated in its current order. */
 export function simulateTrip(t: Trip, weight: 0 | 1 | 2 = t.weight, allTrain = false): DaySim[] {
   const byId = new Map(t.places.map((p) => [p.id, p]));
-  return tripDays(t.start, t.end).map((d) => simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), t.base, dayWindow(d, t.bookings), weight, allTrain));
+  return tripDays(t.start, t.end).map((d) => simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), baseForDay(t, d), dayWindow(d, t.bookings), weight, allTrain));
 }
 
 /** The baseline the savings are measured against: the places in their current order
@@ -125,18 +125,22 @@ export function passAdvice(dailyFares: number[]): PassAdvice {
   return { payg, best, save: payg - best.yen };
 }
 
-export interface Summary { moveMin: number; yen: number; baseMove: number; baseYen: number; savedMin: number; savedYen: number; walks: number; legs: number; pass: PassAdvice; travellers: number }
-/** Minutes and yen for the whole group against the baseline. The pass only covers subway rides, so it is advice, not counted. */
+export interface Summary { moveMin: number; yen: number; baseMove: number; baseYen: number; savedMin: number; savedYen: number; walks: number; legs: number; pass: PassAdvice; tokyoOnly: boolean; travellers: number }
+const isTokyoArea = (lat: number, lng: number) => lat >= 35.5 && lat <= 35.85 && lng >= 139.5 && lng <= 139.95;
+
+/** Minutes and yen for the whole group against the baseline. The pass only covers Tokyo subway rides, so it is advice only for Tokyo trips. */
 export function summarize(t: Trip, weight: 0 | 1 | 2 = t.weight): Summary {
   const sims = simulateTrip(t, weight);
   const base = simulateTrip(baselineTrip(t), weight, true);
   const moveMin = sims.reduce((s, d) => s + d.moveMin, 0), yen = sims.reduce((s, d) => s + d.yen, 0);
   const baseMove = base.reduce((s, d) => s + d.moveMin, 0), baseYen = base.reduce((s, d) => s + d.yen, 0);
   const legsAll = sims.flatMap((d) => [...d.rows.map((r) => r.leg), ...(d.back ? [d.back] : [])]);
+  const scheduled = sims.flatMap((d) => d.rows.map((r) => r.place));
+  const tokyoOnly = isTokyoArea(t.base.lat, t.base.lng) && scheduled.every((p) => isTokyoArea(p.lat, p.lng)) && Object.values(t.dayBases ?? {}).every((b) => isTokyoArea(b.lat, b.lng));
   return {
     moveMin, yen: yen * t.travellers, baseMove, baseYen: baseYen * t.travellers,
     savedMin: baseMove - moveMin, savedYen: (baseYen - yen) * t.travellers,
     walks: legsAll.filter((l) => l.walk).length, legs: legsAll.length,
-    pass: passAdvice(sims.map((d) => d.yen)), travellers: t.travellers,
+    pass: passAdvice(sims.map((d) => d.yen)), tokyoOnly, travellers: t.travellers,
   };
 }

@@ -1,6 +1,6 @@
 # Travel Planner
 
-Plan a Tokyo trip in one place: pick your dates, paste your flight and hotel emails, add the places you want to see, and let **Smart Auto-Plan** sort them into days on a map. It keeps closed days, opening hours, ticket times and flights, and shows how many minutes and yen it saved.
+Plan a Japan trip in one place: pick your dates, paste or forward your flight and hotel emails, add places anywhere in Japan, and let **Smart Auto-Plan** sort them into days on a map (Google Maps with your own key, or Leaflet/OpenStreetMap free). Runs on Web, Desktop (Electron), and Mobile (Expo for iOS & Android).
 
 ![Auto-Plan sorting a Tokyo wishlist into three coloured days](docs/screenshot.png)
 
@@ -8,14 +8,32 @@ Plan a Tokyo trip in one place: pick your dates, paste your flight and hotel ema
 
 You need Node 20 or newer.
 
+### Web
 ```
 npm install
 npm run dev
 ```
+Then open http://localhost:5173. `npm test` runs all checks, `npm run build` produces `dist/`.
 
-Then open the address it prints (usually http://localhost:5173). Everything saves in your browser.
+### Desktop app (Electron)
+```
+cd desktop && npm install
+cd .. && npm run desktop
+```
+Package an installer with `cd desktop && npm run dist`.
 
-`npm test` runs the checks (planner rules, the email reader, savings maths). `npm run build` makes a static site in `dist/` that any static host can serve.
+### Mobile app (Expo for iOS & Android)
+```
+cd mobile && npm install
+npx expo start
+```
+Set `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY` and `EXPO_PUBLIC_GOOGLE_MAPS_IOS_KEY` in `mobile/.env` for native Google Maps (`eas build` in `mobile/eas.json` builds `.apk` / `.ipa` in the cloud).
+
+### Sync & Email Forwarding Server
+```
+npm run server
+```
+Starts the sync API and `POST /api/inbound` email webhook on `http://localhost:8787`. Connect in **Settings → Sync & email forwarding** to share trips across Desktop, iOS and Android and ingest forwarded confirmation emails.
 
 ## What it does
 

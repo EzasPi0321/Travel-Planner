@@ -60,3 +60,4 @@ export function simulateDay(date: ISODate, places: Place[], base: LatLng, w: Win
 }
 
 export const byId = (t: Trip) => new Map(t.places.map((p) => [p.id, p]));
+export const baseForDay = (t: Pick<Trip, 'base' | 'dayBases'>, date: ISODate) => t.dayBases?.[date] ?? t.base;

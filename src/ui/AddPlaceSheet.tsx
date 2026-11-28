@@ -4,6 +4,7 @@ import { CATALOGUE } from '../data/places';
 import { Sheet } from './Sheet';
 import { DOW, isISO } from '../dates';
 import { newId } from '../import/toBookings';
+import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
 
 interface Props {
   have: Set<string>;
@@ -13,14 +14,23 @@ interface Props {
   onClose: () => void;
   picked: LatLng | null;
   onPickMode: (draft: Partial<Place>) => void;
+  googleKey?: string;
 }
 
-export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, onPickMode }: Props) {
+const CITIES = ['All', 'Tokyo', 'Kyoto', 'Osaka', 'Nara', 'Hakone', 'Kamakura', 'Hiroshima', 'Kanazawa', 'Sapporo', 'Fukuoka'];
+
+export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, onPickMode, googleKey }: Props) {
   const init = editing ?? draft;
   const [q, setQ] = useState('');
+  const [city, setCity] = useState('All');
   const [mode, setMode] = useState<'search' | 'own'>(init || picked ? 'own' : 'search');
+  const [liveHits, setLiveHits] = useState<PlaceHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchErr, setSearchErr] = useState('');
   const [own, setOwn] = useState(() => ({
     name: init?.name ?? '',
+    city: init?.city ?? '',
+    area: init?.area ?? '',
     dur: String(init?.dur ?? 60),
     open: init?.open ?? (editing ? '' : '09:00'),
     close: init?.close ?? (editing ? '' : '18:00'),
@@ -30,18 +40,54 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
     fixedDate: init?.fixed?.date ?? '',
     fixedTime: init?.fixed?.time ?? '',
   }));
+
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return CATALOGUE.filter((p) => !s || p.name.toLowerCase().includes(s) || (p.area ?? '').toLowerCase().includes(s));
-  }, [q]);
+    return CATALOGUE.filter((p) => {
+      const c = p.city ?? 'Tokyo';
+      if (city !== 'All' && c !== city && !(city === 'Hakone' && (c === 'Fujiyoshida' || c === 'Nikko')) && !(city === 'Kanazawa' && c === 'Takayama')) return false;
+      return !s || p.name.toLowerCase().includes(s) || (p.area ?? '').toLowerCase().includes(s) || c.toLowerCase().includes(s);
+    });
+  }, [q, city]);
+
   const lat = parseFloat(own.lat), lng = parseFloat(own.lng);
   const hoursOk = (!own.open && !own.close) || (!!own.open && !!own.close && own.open < own.close);
   const fixedOk = (!own.fixedDate && !own.fixedTime) || (isISO(own.fixedDate) && /^([01]\d|2[0-3]):[0-5]\d$/.test(own.fixedTime));
   const ownOk = !!own.name.trim() && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && +own.dur >= 10 && +own.dur <= 600 && hoursOk && fixedOk;
 
+  const runLiveSearch = async (query: string) => {
+    if (!query.trim()) return;
+    setSearching(true); setSearchErr('');
+    try {
+      const res = await searchJapanPlaces(query, googleKey);
+      setLiveHits(res);
+      if (!res.length) setSearchErr(`No results found in Japan for "${query.trim()}".`);
+    } catch (e) {
+      setSearchErr((e as Error).message);
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const applyHit = (h: PlaceHit) => {
+    setOwn({
+      ...own,
+      name: h.name,
+      city: h.city ?? own.city,
+      area: h.subtitle.split(',')[0]?.trim() || own.area,
+      lat: String(h.lat),
+      lng: String(h.lng),
+      open: h.open ?? own.open,
+      close: h.close ?? own.close,
+    });
+    setMode('own');
+  };
+
   const buildDraft = (): Partial<Place> => ({
     ...(editing ?? {}),
     name: own.name.trim(),
+    city: own.city.trim() || undefined,
+    area: own.area.trim() || undefined,
     lat: Number.isFinite(lat) ? lat : init?.lat,
     lng: Number.isFinite(lng) ? lng : init?.lng,
     dur: Math.min(600, Math.max(10, Math.round(+own.dur) || 60)),
@@ -62,33 +108,88 @@ export function AddPlaceSheet({ have, editing, draft, onAdd, onClose, picked, on
   });
 
   return (
-    <Sheet eyebrow={editing ? 'Edit place' : 'Add a place'} title={editing ? editing.name : mode === 'search' ? 'Find a place in Tokyo' : 'Add your own place'} onClose={onClose}
+    <Sheet eyebrow={editing ? 'Edit place' : 'Add a place'} title={editing ? editing.name : mode === 'search' ? 'Find a place in Japan' : 'Add your own place'} onClose={onClose}
       foot={mode === 'own' ? <>
         <button className="btn" disabled={!ownOk} onClick={() => onAdd(buildPlace())}>{editing ? 'Save changes' : 'Add to wishlist'}</button>
         {!editing && <button className="ghost" onClick={() => setMode('search')}>Back to search</button>}
       </> : undefined}>
       {mode === 'search' ? (
         <div className="pad">
-          <input className="paste" style={{ minHeight: 0, fontFamily: 'var(--serif)', fontSize: 16 }} autoFocus placeholder="Search places or areas: Ueno, garden, museum…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search places" />
-          <div style={{ marginTop: 8 }}>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input className="paste" style={{ minHeight: 0, fontFamily: 'var(--serif)', fontSize: 16, flex: 1 }} autoFocus
+              placeholder="Search anywhere in Japan: Kyoto, ramen, Nara, Shibuya…" value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && runLiveSearch(q)} aria-label="Search places" />
+            <button className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
+              {searching ? 'Searching…' : googleKey ? 'Google Search' : 'Search Japan'}
+            </button>
+          </div>
+          <div className="samples" style={{ marginTop: 8 }}>
+            {CITIES.map((c) => (
+              <button key={c} type="button" className="chip" aria-pressed={city === c}
+                style={city === c ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
+                onClick={() => setCity(c)}>{c}</button>
+            ))}
+          </div>
+
+          {liveHits.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <div className="eyebrow">{googleKey ? 'Google Places results' : 'OpenStreetMap Japan results'}</div>
+              {liveHits.map((h) => (
+                <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
+                  <div className="n">{h.name}<small>{h.subtitle}{h.open ? ` · ${h.open}–${h.close}` : ''}</small></div>
+                  <div className="acts" style={{ gap: 4 }}>
+                    <button className="chip" onClick={() => applyHit(h)}>Edit</button>
+                    <button className="chip" style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}
+                      onClick={() => onAdd({ id: newId('p'), name: h.name, city: h.city, area: h.subtitle.split(',')[0]?.trim(), lat: h.lat, lng: h.lng, dur: 60, open: h.open, close: h.close, custom: true })}>Add</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {searchErr && <p className="note" style={{ color: 'var(--accent)' }}>{searchErr}</p>}
+
+          <div style={{ marginTop: 10 }}>
             {hits.map((p) => (
               <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
-                <div className="n">{p.name}<small>{p.area}{p.open ? ` · ${p.open}–${p.close}` : ''}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.fee ? ` · ¥${p.fee.toLocaleString()}` : ' · free'}</small></div>
+                <div className="n">{p.name}<small>{p.city ? `${p.city} · ` : ''}{p.area}{p.open ? ` · ${p.open}–${p.close}` : ''}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.fee ? ` · ¥${p.fee.toLocaleString()}` : ' · free'}</small></div>
                 {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => onAdd({ ...p })}>Add</button>}
               </div>
             ))}
-            {!hits.length && <div className="empty">Nothing in the built-in list matches “{q}”. Add it as your own place.</div>}
+            {!hits.length && !liveHits.length && <div className="empty">Nothing in the built-in list matches “{q}”. Tap {googleKey ? 'Google Search' : 'Search Japan'} above or add it manually.</div>}
           </div>
-          <button className="ghost" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Add your own place by name and map position</button>
-          <p className="note">Hours and closed days are typical values. Check before you go.</p>
+          <button className="ghost" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Add your own place by name, search or map position</button>
+          <p className="note">Built-in hours and closed days are typical values. Check before you go.</p>
         </div>
       ) : (
         <div className="pad">
+          {!editing && (
+            <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+              <input className="paste" style={{ minHeight: 0, fontFamily: 'var(--serif)', fontSize: 15, flex: 1 }}
+                placeholder={googleKey ? 'Search Google Places to auto-fill…' : 'Search Japan places to auto-fill…'}
+                value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runLiveSearch(q)} />
+              <button type="button" className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
+                {searching ? '…' : googleKey ? 'Google Search' : 'Search'}
+              </button>
+            </div>
+          )}
+          {liveHits.length > 0 && !editing && (
+            <div className="card-b" style={{ marginBottom: 10 }}>
+              <div className="eyebrow">Pick a match</div>
+              {liveHits.slice(0, 5).map((h) => (
+                <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
+                  <div className="n">{h.name}<small>{h.subtitle}</small></div>
+                  <button type="button" className="chip" onClick={() => { applyHit(h); setLiveHits([]); }}>Use</button>
+                </div>
+              ))}
+            </div>
+          )}
+          {searchErr && <p className="note" style={{ color: 'var(--accent)' }}>{searchErr}</p>}
           <label className="fr" style={{ opacity: 1, animation: 'none' }}><span>Name</span><input value={own.name} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
           <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Position</span>
             <div className="two"><input aria-label="Latitude" inputMode="decimal" value={own.lat} onChange={(e) => setOwn({ ...own, lat: e.target.value })} placeholder="35.68" /><input aria-label="Longitude" inputMode="decimal" value={own.lng} onChange={(e) => setOwn({ ...own, lng: e.target.value })} placeholder="139.76" /></div>
           </div>
-          <button className="linkbtn" style={{ margin: '2px 0 8px 100px', fontSize: 13.5 }} onClick={() => onPickMode(buildDraft())}>Tap the map to set the position</button>
+          <button type="button" className="linkbtn" style={{ margin: '2px 0 8px 100px', fontSize: 13.5 }} onClick={() => onPickMode(buildDraft())}>Tap the map to set the position</button>
           <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Open</span><div className="two"><input type="time" aria-label="Opens" value={own.open} onChange={(e) => setOwn({ ...own, open: e.target.value })} /><input type="time" aria-label="Closes" value={own.close} onChange={(e) => setOwn({ ...own, close: e.target.value })} /></div></div>
           <label className="fr" style={{ opacity: 1, animation: 'none' }}><span>Minutes there</span><input type="number" min={10} max={600} step={5} value={own.dur} onChange={(e) => setOwn({ ...own, dur: e.target.value })} /></label>
           <div className="fr" style={{ opacity: 1, animation: 'none' }}><span>Closed on</span>

@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "server": "tsx server/index.ts",
+    "desktop": "npm run build && npm --prefix desktop start",
     "test": "vitest run",
     "typecheck": "tsc -b"
   },
@@ -24,6 +26,7 @@
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "4.3.4",
     "jsdom": "25.0.1",
+    "tsx": "^4.23.15",
     "typescript": "5.6.3",
     "vite": "5.4.11",
     "vitest": "2.1.8"

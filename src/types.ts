@@ -6,6 +6,7 @@ export interface LatLng { lat: number; lng: number }
 export interface Place extends LatLng {
   id: string;
   name: string;
+  city?: string;
   area?: string;
   /** minutes to spend there */
   dur: number;
@@ -59,8 +60,10 @@ export interface Trip {
   /** why Auto-Plan could not fit each unplaced place */
   unplacedWhy?: Record<string, string>;
   bookings: Booking[];
-  /** where you sleep; routes start and end here */
+  /** where you sleep by default; routes start and end here unless overridden for a day */
   base: LatLng & { name: string };
+  /** optional per-day base (e.g. Kyoto hotel on days 3-5 of a multi-city Japan trip) */
+  dayBases?: Record<ISODate, LatLng & { name: string }>;
   /** 0 fastest, 1 balanced, 2 cheapest */
   weight: 0 | 1 | 2;
   planned: boolean;
