@@ -19,7 +19,7 @@ import { AI_MODEL } from './import/model';
 import { autoPlan, applyPlan } from './plan/autoplan';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { dayEndpoints, type BasePoint, type DaySim, type Row } from './plan/schedule';
-import { FEATURES, FoodSheet, ExpensesPane, downloadIcs, resetFeatures } from './features';
+import { FEATURES, FoodSheet, ExpensesPane, downloadIcs, resetFeatures, Checklist } from './features';
 import { loadSync, pullSyncedTrip, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import { searchJapanPlaces, type PlaceHit } from './search/placesSearch';
 import { localHotelSuggestions, type HotelSuggestion } from './import/hotelSearch';
@@ -518,6 +518,7 @@ export function App() {
                 <button className="icon-btn" aria-label={`Remove ${b.title}`} onClick={() => { const before = trip; update((t) => removeBooking(t, b.id)); setBanner({ text: `Removed ${b.title}.`, undo: before }); }}><ITrash /></button>
               </div>
             )) : <div className="empty">No bookings yet</div>}
+            {Checklist && <Checklist key={`todos-${resets}`} />}
           </div></div>
         )}
       </aside>

@@ -35,6 +35,30 @@ npm run server
 ```
 Starts the sync API and `POST /api/inbound` email webhook on `http://127.0.0.1:8787`, reachable only from this computer. Set `HOST=0.0.0.0` to sync phones on your Wi-Fi, and `INBOUND_SECRET` to make the email webhook require an `x-inbound-secret` header. Trip codes are long and random because knowing one gives access to that trip. Connect in **Settings → Sync & email forwarding** to share trips across Desktop, iOS and Android and ingest forwarded confirmation emails.
 
+## Plan with friends
+
+One person hosts, everyone else just opens a link.
+
+```
+npm install
+npm run friends
+```
+
+This builds the app and starts the server for your Wi-Fi. It prints an address such as `http://192.168.0.213:8787`.
+
+1. Open that address, tap **Share**, type your name and pick a colour, then **Start and get a link**.
+2. Send the link to your friends. They open it on their phones (same Wi-Fi), type a name, pick a colour and tap **Join the trip**.
+3. Everyone edits the same trip. Places, moves, Auto-Plan, bookings, votes, comments, costs and the checklist reach everyone within about 3 seconds, and each change shows who made it.
+
+Good to know:
+
+- **Anyone with the link can see and edit the trip.** There are no accounts. Your name and colour are all that is stored about you.
+- **The host's computer must stay on** with `npm run friends` running. Friends on other networks need the server on a public host; nothing is deployed for you.
+- **Edits made offline are kept** on the phone and sent when it reconnects. Two people editing at the same moment both keep their changes: the server applies every change in order (see `src/collab/changes.ts` and its tests).
+- **Leaving the group** brings back the trip you had on that device before you joined.
+
+`docs/MARKET.md` compares the app with Wanderlog, TripIt, Splitwise and NAVITIME, and says which missing features were built and why.
+
 ## What it does
 
 - **Dates.** Pick start and end. Change them later, and places on days that disappear go back to the wishlist instead of being lost.

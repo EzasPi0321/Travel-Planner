@@ -5,6 +5,7 @@ import { addBookings, removeBooking, setDates } from '../plan/trip';
 
 export interface Member { id: string; name: string; color: string; joinedAt: string }
 export interface Comment { id: string; placeId: string; author: string; text: string; at: string }
+export interface Todo { id: string; text: string; done: boolean; addedBy: string; doneBy?: string }
 export interface SharedExpense { id: string; what: string; amount: number; currency: 'JPY' | 'AUD' | 'USD'; paidBy: string; split: string[]; date: string }
 
 /** Where a place sits: a day, the wishlist, or the did-not-fit list. */
@@ -27,7 +28,10 @@ export type Change =
   | { kind: 'removeComment'; id: string }
   | { kind: 'addExpense'; expense: SharedExpense }
   | { kind: 'removeExpense'; id: string }
-  | { kind: 'rates'; rates: Partial<Record<'AUD' | 'USD', number>> };
+  | { kind: 'rates'; rates: Partial<Record<'AUD' | 'USD', number>> }
+  | { kind: 'addTodo'; todo: Pick<Todo, 'id' | 'text'> }
+  | { kind: 'setTodo'; id: string; done: boolean }
+  | { kind: 'removeTodo'; id: string };
 
 export interface Envelope { id: string; author: string; at: string; change: Change }
 
@@ -41,6 +45,8 @@ export interface SharedState {
   addedBy: Record<string, string>;
   expenses: SharedExpense[];
   rates: Record<'JPY' | 'AUD' | 'USD', number>;
+  /** the shared "Before you go" checklist */
+  todos: Todo[];
   /** one per applied change */
   version: number;
   /** ids of every applied change, so a change sent twice is applied once */
@@ -52,7 +58,7 @@ export interface SharedState {
 export const RECENT_MAX = 60;
 
 export function startShared(trip: Trip): SharedState {
-  return { trip: normalize(trip), members: [], votes: {}, comments: [], addedBy: {}, expenses: [], rates: { JPY: 1, AUD: 98, USD: 150 }, version: 0, applied: [], recent: [] };
+  return { trip: normalize(trip), members: [], votes: {}, comments: [], addedBy: {}, expenses: [], rates: { JPY: 1, AUD: 98, USD: 150 }, todos: [], version: 0, applied: [], recent: [] };
 }
 
 /** Every place in exactly one bucket, no unknown ids, every day inside the trip. Never loses a place. */
@@ -142,6 +148,20 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
       break;
     case 'removeExpense': next.expenses = s.expenses.filter((x) => x.id !== c.id); break;
     case 'rates': next.rates = { ...s.rates, ...c.rates }; break;
+    case 'addTodo': {
+      const todos = s.todos ?? [];
+      const text = c.todo.text.trim().slice(0, 120);
+      if (!text || todos.some((x) => x.id === c.todo.id)) return s;
+      next.todos = [...todos, { id: c.todo.id, text, done: false, addedBy: e.author }];
+      break;
+    }
+    case 'setTodo': {
+      const todos = s.todos ?? [];
+      if (!todos.some((x) => x.id === c.id)) return s;
+      next.todos = todos.map((x) => (x.id === c.id ? { ...x, done: c.done, doneBy: c.done ? e.author : undefined } : x));
+      break;
+    }
+    case 'removeTodo': next.todos = (s.todos ?? []).filter((x) => x.id !== c.id); break;
   }
   next.trip = normalize(next.trip);
   next.version = s.version + 1;

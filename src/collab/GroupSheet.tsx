@@ -26,6 +26,9 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'addExpense': return `${who} logged ${c.expense.what}`;
     case 'removeExpense': return `${who} deleted a cost`;
     case 'rates': return `${who} changed exchange rates`;
+    case 'addTodo': return `${who} added "${c.todo.text}" to the checklist`;
+    case 'setTodo': return c.done ? `${who} ticked off a checklist item` : `${who} unticked a checklist item`;
+    case 'removeTodo': return `${who} removed a checklist item`;
   }
 }
 

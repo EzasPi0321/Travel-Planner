@@ -500,6 +500,7 @@ h2:first-child { margin-top: 0; }
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
+  max-width: calc(100vw - 24px);
   pointer-events: none;
   opacity: 0;
   transform: translate(-50%, -16px);
@@ -637,3 +638,21 @@ h2:first-child { margin-top: 0; }
 .thread p { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
 .talk-input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; min-height: 40px; background: var(--paper); }
 .talk-input:focus { border-color: var(--accent); outline: none; }
+
+/* "Before you go" checklist (src/features/checklist) */
+.checklist { margin-top: 20px; }
+.todos { list-style: none; margin: 0 0 8px; padding: 0; }
+.todos li { display: grid; grid-template-columns: 28px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.todos li:first-child { border-top: 0; }
+.todos li.done .t { color: var(--mute); text-decoration: line-through; }
+.tick { width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--mute); background: var(--paper); display: grid; place-items: center; color: #fff; padding: 0; transition: background var(--dur-hover) ease, border-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+.tick[aria-checked="true"] { background: var(--ok); border-color: var(--ok); }
+.tick svg { width: 14px; height: 14px; }
+.tick:active { transform: scale(0.9); }
+@media (pointer: coarse) { .tick { width: 28px; height: 28px; } }
+.by-done { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.todo-add { display: flex; gap: 8px; }
+.todo-add input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; min-height: 38px; background: var(--paper); }
+.todo-add input:focus { border-color: var(--accent); outline: none; }
+/* long toasts wrap on narrow phones instead of running off the edge */
+@media (max-width: 420px) { .toast { white-space: normal; width: max-content; text-align: center; } }

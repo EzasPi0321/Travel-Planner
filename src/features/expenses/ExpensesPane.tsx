@@ -1,8 +1,9 @@
 // Feature: shared expenses. Cut by deleting src/features/expenses and its line in src/features/index.ts.
 // Stored under its own browser key, so the trip model knows nothing about it.
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { balances, DEFAULT_RATES, fmtYen, fromYen, settle, toYen, type Currency, type Expense, type Wallet } from './money';
 import { Expander, RollingNumber, useShake } from '../../ui/motion';
+import { GroupContext } from '../talk/PlaceTalk';
 
 const KEY = 'travel-planner.wallet.v1';
 /** Called when the user starts a fresh trip, so old costs do not carry over. */
@@ -21,9 +22,28 @@ function fit(w: Wallet, n: number): Wallet {
 }
 
 export function ExpensesPane({ travellers, today }: { travellers: number; today: string }) {
-  const [w, setW] = useState<Wallet>(() => load(travellers));
-  useEffect(() => { setW((x) => fit(x, travellers)); }, [travellers]);
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { /* storage blocked */ } }, [w]);
+  const [own, setOwn] = useState<Wallet>(() => load(travellers));
+  useEffect(() => { setOwn((x) => fit(x, travellers)); }, [travellers]);
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(own)); } catch { /* storage blocked */ } }, [own]);
+  // In a group trip the costs are the group's: shared through the change log and credited to members by id.
+  const g = useContext(GroupContext)?.group ?? null;
+  const members = g ? g.state.members.filter((m) => m.id !== 'email') : [];
+  const indexOf = (id: string) => { const i = members.findIndex((m) => m.id === id); return i < 0 ? members.length : i; };
+  const w: Wallet = g ? {
+    people: members.map((m) => m.name),
+    rates: g.state.rates,
+    expenses: [...g.state.expenses].reverse().map((x) => ({ id: x.id, what: x.what, amount: x.amount, currency: x.currency, date: x.date, paidBy: indexOf(x.paidBy), split: x.split.map(indexOf) })),
+  } : own;
+  const setW = (next: Wallet | ((cur: Wallet) => Wallet)) => {
+    const n = typeof next === 'function' ? next(w) : next;
+    if (!g) { setOwn(n); return; }
+    const before = new Set(w.expenses.map((e) => e.id)), after = new Set(n.expenses.map((e) => e.id));
+    for (const e of n.expenses) if (!before.has(e.id)) {
+      g.act({ kind: 'addExpense', expense: { id: e.id, what: e.what, amount: e.amount, currency: e.currency, date: e.date, paidBy: members[e.paidBy]?.id ?? g.me.id, split: e.split.map((i) => members[i]?.id).filter((x): x is string => !!x) } });
+    }
+    for (const e of w.expenses) if (!after.has(e.id)) g.act({ kind: 'removeExpense', id: e.id });
+    if (n.rates.AUD !== w.rates.AUD || n.rates.USD !== w.rates.USD) g.act({ kind: 'rates', rates: { AUD: n.rates.AUD, USD: n.rates.USD } });
+  };
   const [draft, setDraft] = useState({ what: '', amount: '', currency: 'JPY' as Currency, paidBy: 0, split: [] as number[] });
   const [deleted, setDeleted] = useState<{ item: Expense; index: number } | null>(null);
   const undoTimer = useRef<number>();
@@ -43,6 +63,8 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const orphans = w.expenses.filter((e) => e.paidBy >= w.people.length || e.split.some((i) => i >= w.people.length));
 
   useEffect(() => () => window.clearTimeout(undoTimer.current), []);
+  const myIndex = g ? members.findIndex((m) => m.id === g.me.id) : -1;
+  useEffect(() => { if (myIndex >= 0) setDraft((d) => ({ ...d, paidBy: myIndex })); }, [myIndex]);
 
   const add = () => {
     if (!ok || !split.length) {
@@ -51,7 +73,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       else amountRef.current?.focus();
       return;
     }
-    const ex: Expense = { id: `x-${Date.now().toString(36)}`, what: draft.what.trim(), amount, currency: draft.currency, paidBy, split, date: today };
+    const ex: Expense = { id: `x-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, what: draft.what.trim(), amount, currency: draft.currency, paidBy, split, date: today };
     setW({ ...w, expenses: [ex, ...w.expenses] });
     setDraft({ ...draft, what: '', amount: '', paidBy });
   };
@@ -82,7 +104,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
           <b style={{ fontSize: 24, fontWeight: 600 }}><RollingNumber value={total} format={fmtYen} /></b>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div className="note">{w.people.length} traveller{w.people.length > 1 ? 's' : ''}</div>
+          <div className="note">{g ? `${w.people.length} ${w.people.length === 1 ? 'person' : 'people'} in the group` : `${w.people.length} traveller${w.people.length > 1 ? 's' : ''}`}</div>
           <div className="note"><b>{fmtYen(total / Math.max(1, w.people.length))}</b> each (A${fromYen(total, 'AUD', w.rates).toFixed(2)} total)</div>
         </div>
       </div>
@@ -130,7 +152,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       )) : <div className="empty">No costs logged</div>}
 
       <h2>Names and rates</h2>
-      {w.people.map((p, i) => <label key={i} className="fr"><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}
+      {g ? <p className="note">Names come from each person's profile in the group.</p> : <>{w.people.map((p, i) => <label key={i} className="fr"><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}</>}
       {(['AUD', 'USD'] as Currency[]).map((c) => (
         <label key={c} className="fr"><span>1 {c} =</span><input type="number" min={1} step={0.1} value={w.rates[c]} onChange={(e) => setW({ ...w, rates: { ...w.rates, [c]: Math.max(0.01, +e.target.value || DEFAULT_RATES[c]) } })} /></label>
       ))}

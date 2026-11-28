@@ -117,3 +117,18 @@ describe('group trip change log (sampled)', () => {
     expect(Object.values(s.trip.days).flat().length).toBeGreaterThan(5);
   });
 });
+
+describe('group costs and checklist', () => {
+  it('C7 costs and checklist items are credited to whoever made them, and a stranger cannot add one', () => {
+    let s = joined(seedTrip(), ['aki', 'ben']);
+    s = applyAll(s, [
+      envelope('aki', { kind: 'addExpense', expense: { id: 'x1', what: 'Ramen', amount: 2400, currency: 'JPY', paidBy: 'aki', split: ['aki', 'ben'], date: '2026-12-07' } }),
+      envelope('ben', { kind: 'addTodo', todo: { id: 't1', text: 'Suica on phone' } }),
+      envelope('aki', { kind: 'setTodo', id: 't1', done: true }),
+      envelope('stranger', { kind: 'addTodo', todo: { id: 't2', text: 'spam' } }),
+      envelope('ben', { kind: 'addExpense', expense: { id: 'x1', what: 'duplicate id', amount: 1, currency: 'JPY', paidBy: 'ben', split: ['ben'], date: '2026-12-07' } }),
+    ]);
+    expect(s.expenses.map((x) => x.what)).toEqual(['Ramen']);
+    expect(s.todos).toEqual([{ id: 't1', text: 'Suica on phone', done: true, addedBy: 'ben', doneBy: 'aki' }]);
+  });
+});
