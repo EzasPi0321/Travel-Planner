@@ -1,0 +1,7 @@
+FAIL plan-cheaper: the check went red when the walking limits were reversed (cheapest walked least)
+seeded defect in src/plan/geo.ts: 31s/\[0, 15, 28\]/[28, 15, 0]/
+command: npx vitest run src/plan/properties.test.ts -t "P8"
+   × Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P8 on the same order of stops, Cheapest never costs more yen than Balanced, and Balanced never more than Fastest 11ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/plan/properties.test.ts > Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P8 on the same order of stops, Cheapest never costs more yen than Balanced, and Balanced never more than Fastest
+      Tests  1 failed | 7 skipped (8)

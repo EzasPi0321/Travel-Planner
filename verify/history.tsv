@@ -53,3 +53,40 @@ ts	id	event	commit	hash	note	result
 2026-11-28T10:59:58Z	waived-public-sw-js	waive	64ae000		Offline cache glue; its one promise (the app reloads and plans offline) is checked end to end by .100x/offline-check.mjs	waived
 2026-11-28T11:00:26Z	trip-storage	add	c90c2d2	3c9bb01b912115ac	A saved trip loads back unchanged, and corrupt, missing or wrong-version data loads the starter trip instead of crashing	unchecked
 2026-11-28T11:00:26Z	trip-storage	run	c90c2d2	3c9bb01b912115ac	exit 0, 3.7 s	holds
+2026-11-28T11:02:42Z	plan-stable	add	b5e8e4c	575ff7d6613c35c2	Running Auto-Plan again on a trip it already planned gives the same days (the plan does not depend on the order places are listed in)	unchecked
+2026-11-28T11:02:43Z	plan-cheaper	add	b5e8e4c	c55c594f92a701c0	On the same order of stops, Cheapest never costs more yen than Balanced, and Balanced never more than Fastest	unchecked
+2026-11-28T11:02:43Z	plan-finishes	amend	b5e8e4c	575ff7d6613c35c2	was {"property":"Auto-Plan returns for 40 places over 14 days in under 3 seconds, under the assumption that travel times are finite","covers":"src/plan/autoplan.ts,src/plan/schedule.ts,src/plan/geo.ts,src/plan/properties.test.ts","command":"npx vitest run src/plan/properties.test.ts -t \"P6\"","level":"sampled"} evidence: properties challenge widened the bound from 40 places to every catalogue place (71); attack run took 27 ms	unchecked
+2026-11-28T11:02:43Z	plan-no-loss	run	b5e8e4c	575ff7d6613c35c2	exit 0, 5.3 s	holds
+2026-11-28T11:02:49Z	plan-closed-days	run	b5e8e4c	575ff7d6613c35c2	exit 0, 5.2 s	holds
+2026-11-28T11:02:54Z	plan-hours	run	b5e8e4c	575ff7d6613c35c2	exit 0, 5.2 s	holds
+2026-11-28T11:02:59Z	plan-bookings	run	b5e8e4c	575ff7d6613c35c2	exit 0, 5.2 s	holds
+2026-11-28T11:03:04Z	plan-time-sums	run	b5e8e4c	575ff7d6613c35c2	exit 0, 5.3 s	holds
+2026-11-28T11:03:10Z	plan-finishes	run	b5e8e4c	575ff7d6613c35c2	exit 0, 3.8 s	holds
+2026-11-28T11:03:14Z	expenses-balance	run	b5e8e4c	0f61d013782d697e	exit 0, 3.7 s	holds
+2026-11-28T11:03:17Z	trip-edits	run	b5e8e4c	9756fc30adbdd4be	exit 0, 3.8 s	holds
+2026-11-28T11:03:21Z	email-reader	run	b5e8e4c	101c7c3362e29f6d	exit 0, 3.9 s	holds
+2026-11-28T11:03:25Z	calendar-export	run	b5e8e4c	282e079471534034	exit 0, 3.8 s	holds
+2026-11-28T11:03:29Z	trip-storage	run	b5e8e4c	3c9bb01b912115ac	exit 0, 3.8 s	holds
+2026-11-28T11:03:33Z	plan-stable	run	b5e8e4c	575ff7d6613c35c2	exit 0, 6.8 s	holds
+2026-11-28T11:03:39Z	plan-cheaper	run	b5e8e4c	c55c594f92a701c0	exit 0, 4.4 s	holds
+2026-11-28T11:03:50Z	plan-no-loss	sync	b5e8e4c	575ff7d6613c35c2	read the diff since the last sync: only src/plan/properties.test.ts changed (P7 and P8 added, P6 widened); autoplan.ts, schedule.ts and geo.ts are unchanged, so this property's model and check still describe the code; reran green	holds
+2026-11-28T11:03:51Z	plan-closed-days	sync	b5e8e4c	575ff7d6613c35c2	read the diff since the last sync: only src/plan/properties.test.ts changed (P7 and P8 added, P6 widened); autoplan.ts, schedule.ts and geo.ts are unchanged, so this property's model and check still describe the code; reran green	holds
+2026-11-28T11:03:51Z	plan-hours	sync	b5e8e4c	575ff7d6613c35c2	read the diff since the last sync: only src/plan/properties.test.ts changed (P7 and P8 added, P6 widened); autoplan.ts, schedule.ts and geo.ts are unchanged, so this property's model and check still describe the code; reran green	holds
+2026-11-28T11:03:51Z	plan-bookings	sync	b5e8e4c	575ff7d6613c35c2	read the diff since the last sync: only src/plan/properties.test.ts changed (P7 and P8 added, P6 widened); autoplan.ts, schedule.ts and geo.ts are unchanged, so this property's model and check still describe the code; reran green	holds
+2026-11-28T11:03:52Z	plan-time-sums	sync	b5e8e4c	575ff7d6613c35c2	read the diff since the last sync: only src/plan/properties.test.ts changed (P7 and P8 added, P6 widened); autoplan.ts, schedule.ts and geo.ts are unchanged, so this property's model and check still describe the code; reran green	holds
+2026-11-28T11:04:25Z	plan-no-loss	run	b5e8e4c	54f4dded66aa53c9	exit 0, 5.4 s	holds
+2026-11-28T11:04:30Z	plan-no-loss	sync	b5e8e4c	54f4dded66aa53c9	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds
+2026-11-28T11:04:31Z	plan-closed-days	run	b5e8e4c	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-28T11:04:37Z	plan-closed-days	sync	b5e8e4c	54f4dded66aa53c9	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds
+2026-11-28T11:04:37Z	plan-hours	run	b5e8e4c	54f4dded66aa53c9	exit 0, 5.2 s	holds
+2026-11-28T11:04:43Z	plan-hours	sync	b5e8e4c	54f4dded66aa53c9	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds
+2026-11-28T11:04:43Z	plan-bookings	run	b5e8e4c	54f4dded66aa53c9	exit 0, 5.1 s	holds
+2026-11-28T11:04:49Z	plan-bookings	sync	b5e8e4c	54f4dded66aa53c9	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds
+2026-11-28T11:04:49Z	plan-time-sums	run	b5e8e4c	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-28T11:04:55Z	plan-time-sums	sync	b5e8e4c	54f4dded66aa53c9	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds
+2026-11-28T11:04:55Z	plan-finishes	run	b5e8e4c	54f4dded66aa53c9	exit 0, 3.8 s	holds
+2026-11-28T11:04:59Z	plan-finishes	sync	b5e8e4c	54f4dded66aa53c9	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds
+2026-11-28T11:05:00Z	plan-stable	run	b5e8e4c	54f4dded66aa53c9	exit 0, 6.7 s	holds
+2026-11-28T11:05:07Z	plan-stable	sync	b5e8e4c	54f4dded66aa53c9	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds
+2026-11-28T11:05:07Z	plan-cheaper	run	b5e8e4c	7ac38807b065dcd4	exit 0, 4.4 s	holds
+2026-11-28T11:05:12Z	plan-cheaper	sync	b5e8e4c	7ac38807b065dcd4	properties challenge S6: the trip generator now also sets 08:00 tickets (before most opening times); product code unchanged; reran green	holds

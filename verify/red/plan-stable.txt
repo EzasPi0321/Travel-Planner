@@ -1,0 +1,7 @@
+FAIL plan-stable: the check went red when the plan stopped putting places in a fixed order (no id sort in clustering or day building, first-found tie-break)
+seeded defect in src/plan/autoplan.ts: removed the three id orderings
+command: npx vitest run src/plan/properties.test.ts -t "P7"
+   × Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P7 planning an already planned trip again gives the same days 165ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/plan/properties.test.ts > Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P7 planning an already planned trip again gives the same days
+      Tests  1 failed | 7 skipped (8)

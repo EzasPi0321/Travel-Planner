@@ -19,7 +19,7 @@ function* trips(seed0: number): Generator<Trip> {
     const all = tripDays(start, end);
     const tokyo = CATALOGUE.filter((p) => Math.abs(p.lat - 35.68) < 0.3 && Math.abs(p.lng - 139.76) < 0.4);
     const picks = tokyo.filter(() => rnd() < 0.6).slice(0, 1 + Math.floor(rnd() * 30));
-    const places: Place[] = picks.map((p) => (rnd() < 0.08 ? { ...p, fixed: { date: pick(all), time: pick(['09:30', '11:00', '14:00', '18:30']) } } : { ...p }));
+    const places: Place[] = picks.map((p) => (rnd() < 0.08 ? { ...p, fixed: { date: pick(all), time: pick(['08:00', '09:30', '11:00', '14:00', '18:30']) } } : { ...p }));
     const bookings: Booking[] = [];
     if (rnd() < 0.5) bookings.push({ id: 'f', kind: 'flight', title: 'f', events: [
       { type: 'arrive', date: all[0], time: pick(['06:00', '11:30', '16:00']), where: 'HND', pos: { lat: 35.549, lng: 139.78 } },

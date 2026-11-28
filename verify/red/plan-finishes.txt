@@ -1,8 +1,7 @@
-FAIL plan-finishes: the check went red on the seeded defect (src/plan/autoplan.ts: 101s/rest.splice(rest.indexOf(best), 1); //)
+FAIL plan-finishes: the check went red when buildDay never removed the chosen stop, so it looped
 seeded defect in src/plan/autoplan.ts: 101s/rest.splice(rest.indexOf(best), 1); //
-command: npx vitest run src/plan/properties.test.ts -t "P6"
-   × Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P6 Auto-Plan finishes for 40 places over 14 days in under 3 seconds 424ms
+command: npx vitest run src/plan/properties.test.ts -t "P6" --testTimeout=8000
+   × Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P6 Auto-Plan finishes for every catalogue place over 14 days in under 3 seconds 277ms
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
- FAIL  src/plan/properties.test.ts > Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P6 Auto-Plan finishes for 40 places over 14 days in under 3 seconds
-AssertionError: expected [ { id: 'skytree', …(1) }, …(20) ] to deeply equal []
-      Tests  1 failed | 5 skipped (6)
+ FAIL  src/plan/properties.test.ts > Smart Auto-Plan properties (sampled, 300 trips x 3 weights) > P6 Auto-Plan finishes for every catalogue place over 14 days in under 3 seconds
+      Tests  1 failed | 7 skipped (8)
