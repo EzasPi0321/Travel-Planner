@@ -41,7 +41,7 @@ export function useDelayedBusy(busy: boolean) {
 /** Triggers a one-shot 360ms horizontal shake on explicit invalid submission. */
 export function useShake(): [boolean, () => void] {
   const [active, setActive] = useState(false);
-  const timer = useRef<number>();
+  const timer = useRef<number | undefined>(undefined);
   const trigger = () => {
     if (REDUCED()) return;
     window.clearTimeout(timer.current);

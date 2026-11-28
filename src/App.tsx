@@ -15,9 +15,10 @@ import { GroupSheet, JoinSheet, Avatar } from './collab/GroupSheet';
 import { GroupContext, PlaceSocial, TalkSheet } from './features/talk/PlaceTalk';
 import type { SharedState } from './collab/changes';
 import { Expander, useDelayedBusy } from './ui/motion';
-import { SegmentedControl } from './ui/astryx/SegmentedControl';
-import { Tab, TabList } from './ui/astryx/TabList';
-import { MoreMenu, type MoreMenuItem } from './ui/astryx/MoreMenu';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Tab, TabList } from '@astryxdesign/core/TabList';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
+import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { localEvents, newId, resolveHotelPos } from './import/toBookings';
 import { AI_MODEL } from './import/model';
 import { autoPlan, applyPlan } from './plan/autoplan';
@@ -62,9 +63,9 @@ export function App() {
   const [banner, setBanner] = useState<{ text: string; undo?: Trip; settings?: boolean } | null>(null);
   const [toastText, setToastText] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
-  const toastTimerRef = useRef<number>();
+  const toastTimerRef = useRef<number | undefined>(undefined);
   const [copiedAddr, setCopiedAddr] = useState(false);
-  const copyTimerRef = useRef<number>();
+  const copyTimerRef = useRef<number | undefined>(undefined);
   const [picking, setPicking] = useState<{ edit?: Place; draft?: Partial<Place> } | null>(null);
   const [tall, setTall] = useState(false);
   const [sheetDragging, setSheetDragging] = useState(false);
@@ -392,14 +393,14 @@ export function App() {
               className="mobile-pace-dup"
               style={{ gridColumn: '1 / -1', marginTop: 2 }}
               label="Trip pace on mobile"
-              value={trip.weight}
-              onChange={(w) => (trip.planned ? runPlan(w) : update((t) => ({ ...t, weight: w })))}
-              options={[
-                { value: 0 as const, label: 'Fastest' },
-                { value: 1 as const, label: 'Balanced' },
-                { value: 2 as const, label: 'Cheapest' },
-              ]}
-            />
+              layout="fill"
+              value={String(trip.weight)}
+              onChange={(v) => { const w = Number(v) as Trip['weight']; if (trip.planned) runPlan(w); else update((t) => ({ ...t, weight: w })); }}
+              >
+              <SegmentedControlItem value="0" label="Fastest" />
+              <SegmentedControlItem value="1" label="Balanced" />
+              <SegmentedControlItem value="2" label="Cheapest" />
+            </SegmentedControl>
           </div>
           <Expander open={!!banner}>
             {banner && (
@@ -415,10 +416,10 @@ export function App() {
           </Expander>
           {!saved && <div className="banner"><span>Browser storage blocked — changes will not survive reload</span></div>}
         </div>
-        <TabList label="Trip sections">
-          <Tab selected={tab === 'plan'} onSelect={() => setTab('plan')}>Plan</Tab>
-          <Tab selected={tab === 'bookings'} onSelect={() => setTab('bookings')}>Bookings{trip.bookings.length ? <span className="cnt">{trip.bookings.length}</span> : null}</Tab>
-          {ExpensesPane && <Tab selected={tab === 'money'} onSelect={() => setTab('money')}>Money</Tab>}
+        <TabList aria-label="Trip sections" className="trip-tabs" hasDivider value={tab} onChange={(v) => setTab(v as typeof tab)}>
+          <Tab value="plan" label="Plan" />
+          <Tab value="bookings" label="Bookings" endContent={trip.bookings.length ? <span className="cnt">{trip.bookings.length}</span> : undefined} />
+          {ExpensesPane && <Tab value="money" label="Money" />}
         </TabList>
 
         {tab === 'money' && ExpensesPane ? (
@@ -694,14 +695,15 @@ function PlanControls({ trip, summary, onPlan, onUndo, onWeight, onAdd }: { trip
       </div>
       <SegmentedControl
         label="Fastest, balanced or cheapest"
-        value={trip.weight}
-        onChange={onWeight}
-        options={[
-          { value: 0 as const, label: 'Fastest' },
-          { value: 1 as const, label: 'Balanced' },
-          { value: 2 as const, label: 'Cheapest' },
-        ]}
-      />
+        className="pace"
+        layout="fill"
+        value={String(trip.weight)}
+        onChange={(v) => onWeight(Number(v) as Trip['weight'])}
+      >
+        <SegmentedControlItem value="0" label="Fastest" />
+        <SegmentedControlItem value="1" label="Balanced" />
+        <SegmentedControlItem value="2" label="Cheapest" />
+      </SegmentedControl>
       {summary && (
         <div className="ledger-line">
           <b>{summary.savedMin >= 0 ? hm(summary.savedMin) : `−${hm(-summary.savedMin)}`}</b> and <b>¥{Math.max(0, summary.savedYen).toLocaleString()}</b> saved
@@ -813,23 +815,28 @@ function StopRow({ r, j, date, windowStart, trip, planKey, hot, onHot, onDrop, o
 
 function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: string; onMove: DayProps['onMove'] }) {
   const name = trip.places.find((p) => p.id === id)?.name ?? '';
-  const items: MoreMenuItem[] = [
+  const go = (v: ISODate | 'wish' | 'remove' | 'edit') => () => onMove(id, v);
+  const items: DropdownMenuOption[] = [
     ...tripDays(trip.start, trip.end).map((d, i) => ({
       id: d,
       label: `Day ${i + 1} · ${fmtDay(d)}`,
-      disabled: d === here,
+      isDisabled: d === here,
+      onClick: go(d),
     })),
-    { id: 'wish', label: 'Wishlist', disabled: here === 'wish' },
-    { id: 'edit', label: 'Edit details…', dividerBefore: true },
-    { id: 'remove', label: 'Remove from trip', danger: true, dividerBefore: true },
+    { id: 'wish', label: 'Wishlist', isDisabled: here === 'wish', onClick: go('wish') },
+    { type: 'divider' },
+    { id: 'edit', label: 'Edit details…', onClick: go('edit') },
+    { type: 'divider' },
+    { id: 'remove', label: 'Remove from trip', variant: 'destructive', onClick: go('remove') },
   ];
   return (
     <MoreMenu
       label={`Move ${name}`}
-      title="Move, edit or remove"
       icon={<IMove />}
       items={items}
-      onSelect={(value) => onMove(id, value as ISODate | 'wish' | 'remove' | 'edit')}
+      placement="below"
+      alignment="end"
+      presentation="adaptive"
     />
   );
 }
