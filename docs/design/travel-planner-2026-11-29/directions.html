@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Travel Planner — 3 Design Directions</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #E5E7EB; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; }
+  h1 { margin: 0 0 6px; font-size: 20px; }
+  p.sub { margin: 0 0 20px; color: #4B5563; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .card { border-radius: 14px; overflow: hidden; box-shadow: 0 12px 32px rgba(17,24,39,0.14); display: flex; flex-direction: column; }
+  .tag { padding: 10px 14px; font-size: 12px; font-weight: 600; background: #111827; color: #fff; display: flex; justify-content: space-between; }
+  .tag.pick { background: #1D4ED8; }
+  .frame { padding: 18px; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+
+  /* A: JR Ekiben */
+  .dir-a .frame { background: #F7F5F0; color: #1C1917; font-family: Georgia, serif; }
+  .dir-a .btn { background: #C83226; color: #fff; border: 0; padding: 10px 14px; border-radius: 4px; font-family: system-ui, sans-serif; font-weight: 600; width: 100%; }
+  .dir-a .rail { border-left: 2px solid #C83226; padding-left: 14px; font-family: system-ui, sans-serif; }
+  .dir-a .row { padding: 8px 0; border-bottom: 1px solid rgba(28,25,23,0.1); display: flex; justify-content: space-between; font-size: 13px; }
+
+  /* B: Shinkansen Telemetry (Pick) */
+  .dir-b .frame { background: #F8F9FB; color: #111827; }
+  .dir-b .btn { background: #1D4ED8; color: #fff; border: 0; padding: 10px 14px; border-radius: 8px; font-weight: 600; width: 100%; }
+  .dir-b .pills { display: flex; gap: 6px; }
+  .dir-b .pill { padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: #fff; border: 1px solid rgba(17,24,39,0.22); }
+  .dir-b .pill.on { background: #1D4ED8; color: #fff; border-color: #1D4ED8; }
+  .dir-b .rail { position: relative; border-left: 2px solid #1D4ED8; padding-left: 16px; margin-left: 6px; }
+  .dir-b .stop { position: relative; padding: 8px 10px; background: #fff; border: 1px solid rgba(17,24,39,0.12); border-radius: 8px; margin-bottom: 8px; font-size: 13px; }
+  .dir-b .stop::before { content: ""; position: absolute; left: -22px; top: 14px; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2.5px solid #1D4ED8; }
+  .dir-b .stop.active { border-color: #1D4ED8; box-shadow: 0 0 0 3px rgba(29,78,216,0.12); }
+
+  /* C: Night Express */
+  .dir-c .frame { background: #0F172A; color: #F8FAFC; }
+  .dir-c .btn { background: #38BDF8; color: #0F172A; border: 0; padding: 10px 14px; border-radius: 8px; font-weight: 700; width: 100%; }
+  .dir-c .rail { border-left: 2px solid #38BDF8; padding-left: 14px; }
+  .dir-c .row { padding: 8px 10px; background: #1E293B; border-radius: 8px; margin-bottom: 8px; font-size: 13px; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+  <h1>Travel Planner — Direction Exploration</h1>
+  <p class="sub">Three distinct directions rendered side by side before elevating the production app.</p>
+  <div class="grid">
+    <section class="card dir-a">
+      <div class="tag"><span>A · JR Ekiben</span><span>Editorial Warm</span></div>
+      <div class="frame">
+        <div style="font-size:24px;font-weight:700;">Tokyo · 3 days</div>
+        <button class="btn">Smart Auto-Plan</button>
+        <div class="rail">
+          <div class="row"><span><b>10:30</b> teamLab Planets</span><span>Toyosu</span></div>
+          <div class="row"><span><b>12:45</b> Tsukiji Outer Market</span><span>75 min</span></div>
+          <div class="row"><span><b>14:15</b> Tokyo Tower</span><span>Shiba</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card dir-b">
+      <div class="tag pick"><span>B · Shinkansen Telemetry</span><span>Selected</span></div>
+      <div class="frame">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;">
+          <div style="font-size:24px;font-weight:700;">Tokyo</div>
+          <div style="font-size:12px;color:#4B5563;">2 travellers · 3 days</div>
+        </div>
+        <button class="btn">Smart Auto-Plan</button>
+        <div class="pills">
+          <span class="pill on">All days</span>
+          <span class="pill">Day 1</span>
+          <span class="pill">Day 2</span>
+          <span class="pill">Day 3</span>
+        </div>
+        <div class="rail">
+          <div class="stop active"><b>10:30</b> teamLab Planets <span style="color:#5B6270;font-size:12px;">· Toyosu · 120m</span></div>
+          <div class="stop"><b>12:45</b> Tsukiji Outer Market <span style="color:#5B6270;font-size:12px;">· 75m</span></div>
+          <div class="stop"><b>14:15</b> Tokyo Tower <span style="color:#5B6270;font-size:12px;">· Shiba</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card dir-c">
+      <div class="tag"><span>C · Night Express</span><span>Dark Cartography</span></div>
+      <div class="frame">
+        <div style="font-size:24px;font-weight:700;">Tokyo</div>
+        <button class="btn">Smart Auto-Plan</button>
+        <div class="rail">
+          <div class="row"><span><b>10:30</b> teamLab Planets</span><span style="color:#38BDF8;">120m</span></div>
+          <div class="row"><span><b>12:45</b> Tsukiji Outer Market</span><span style="color:#38BDF8;">75m</span></div>
+          <div class="row"><span><b>14:15</b> Tokyo Tower</span><span style="color:#38BDF8;">90m</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

@@ -1,0 +1,134 @@
+// Properties of the group-trip change log (sampled, seeded). Rows in verify/ledger.tsv point at these tests by name.
+import { describe, expect, it } from 'vitest';
+import type { Trip } from '../types';
+import { applyAll, applyChange, diffTrips, envelope, normalize, startShared, type Envelope, type Member } from './changes';
+import { addPlace, movePlace, removePlace, setDates } from '../plan/trip';
+import { autoPlan, applyPlan, poolOf } from '../plan/autoplan';
+import { seedTrip, emptyTrip } from '../data/seed';
+import { CATALOGUE } from '../data/places';
+
+const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+const member = (id: string): Member => ({ id, name: id, color: '#000', joinedAt: '2026-11-28T00:00:00Z' });
+const joined = (t: Trip, ids: string[]) => applyAll(startShared(t), ids.map((id) => envelope(id, { kind: 'join', member: member(id) })));
+const everyPlaceOnce = (t: Trip) => {
+  const all = [...Object.values(t.days).flat(), ...t.wishlist, ...t.unplaced];
+  return all.length === new Set(all).size && all.length === t.places.length && t.places.every((p) => all.includes(p.id));
+};
+
+/** One random edit a member might make on their own copy, expressed the way the app does: as a new trip, then diffed. */
+function randomEdit(t: Trip, r: () => number, who: string): Envelope[] { return edit(t, r, who).es; }
+function edit(t: Trip, r: () => number, who: string): { es: Envelope[]; next: Trip | null } {
+  const ids = t.places.map((p) => p.id);
+  const days = Object.keys(t.days).length ? Object.keys(t.days) : [t.start];
+  const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
+  const k = r();
+  let next = t;
+  if (k < 0.3) { const c = pick(CATALOGUE); next = addPlace(t, { ...c, id: `${c.id}-${who}-${Math.floor(r() * 1e6)}` }); }
+  else if (k < 0.5 && ids.length) next = movePlace(t, pick(ids), r() < 0.2 ? 'wish' : pick(days), Math.floor(r() * 4));
+  else if (k < 0.6 && ids.length) next = removePlace(t, pick(ids));
+  else if (k < 0.7) next = applyPlan(t, autoPlan(t, 1), 1);
+  else if (k < 0.75) next = setDates(t, t.start, pick([t.end, '2026-12-10', '2026-12-08']));
+  else if (k < 0.9 && ids.length) return { es: [envelope(who, { kind: 'vote', placeId: pick(ids), on: r() < 0.7 })], next: null };
+  else if (ids.length) return { es: [envelope(who, { kind: 'comment', comment: { id: `cm-${who}-${Math.floor(r() * 1e9)}`, placeId: pick(ids), author: who, text: 'looks good', at: '' } })], next: null };
+  return { es: diffTrips(t, next).map((c) => envelope(who, c)), next };
+}
+
+describe('group trip change log (sampled)', () => {
+  it('C1 diffing an edit and applying the changes gives the edited trip', () => {
+    const r = rng(11);
+    for (let n = 0; n < 300; n++) {
+      let s = joined(seedTrip(), ['aki']);
+      for (let step = 0; step < 6; step++) {
+        const { es, next } = edit(s.trip, r, 'aki');
+        s = applyAll(s, es);
+        if (!next) continue;
+        // the app's own edit functions give the reference: the changes must rebuild exactly that trip
+        const ref = normalize(next);
+        const full = (d: Record<string, string[]>) => Object.fromEntries(Object.entries(d).filter(([, v]) => v.length)); // an empty day and a missing day mean the same
+        expect(full(s.trip.days), `trip ${n} step ${step}`).toEqual(full(ref.days));
+        expect(s.trip.wishlist).toEqual(ref.wishlist);
+        expect(s.trip.unplaced).toEqual(ref.unplaced);
+        expect(s.trip.places).toEqual(ref.places);
+        expect([s.trip.start, s.trip.end, s.trip.planned]).toEqual([ref.start, ref.end, ref.planned]);
+        expect(everyPlaceOnce(s.trip)).toBe(true);
+      }
+    }
+  });
+
+  it('C2 edits from several members arriving in any order: no place lost or doubled, votes at most one per member', () => {
+    const r = rng(22);
+    for (let n = 0; n < 200; n++) {
+      const who = ['aki', 'ben', 'chloe', 'dev'].slice(0, 2 + Math.floor(r() * 3));
+      let server = joined(r() < 0.5 ? seedTrip() : emptyTrip(new Date(2026, 11, 7)), who);
+      const added = new Set<string>(), removed = new Set<string>();
+      for (let round = 0; round < 5; round++) {
+        // each member edits their own (possibly stale) copy, then all changes arrive interleaved
+        const batches = who.map((w) => randomEdit(server.trip, r, w));
+        for (const b of batches) for (const e of b) {
+          if (e.change.kind === 'addPlace') added.add(e.change.place.id);
+          if (e.change.kind === 'removePlace') removed.add(e.change.id);
+        }
+        const arriving = batches.flat().sort(() => r() - 0.5);
+        server = applyAll(server, arriving);
+      }
+      const have = new Set(server.trip.places.map((p) => p.id));
+      for (const id of added) if (!removed.has(id)) expect(have.has(id), `trip ${n}: ${id} lost`).toBe(true);
+      expect(everyPlaceOnce(server.trip), `trip ${n}`).toBe(true);
+      for (const vs of Object.values(server.votes)) expect(vs.length).toBe(new Set(vs).size);
+    }
+  });
+
+  it('C3 a change sent twice is applied once, and the version counts applied changes', () => {
+    const s0 = joined(seedTrip(), ['aki']);
+    const e = envelope('aki', { kind: 'addPlace', place: { ...CATALOGUE[5], id: 'twice' } });
+    const s1 = applyChange(applyChange(s0, e), e);
+    expect(s1.trip.places.filter((p) => p.id === 'twice')).toHaveLength(1);
+    expect(s1.version).toBe(s0.version + 1);
+  });
+
+  it('C4 replaying the log from the start gives the same trip on every device', () => {
+    const r = rng(44);
+    for (let n = 0; n < 100; n++) {
+      const start = seedTrip();
+      const log: Envelope[] = ['aki', 'ben'].map((id) => envelope(id, { kind: 'join', member: member(id) }));
+      let s = applyAll(startShared(start), log);
+      for (let i = 0; i < 8; i++) { const es = randomEdit(s.trip, r, r() < 0.5 ? 'aki' : 'ben'); log.push(...es); s = applyAll(s, es); }
+      const replay = applyAll(startShared(start), log);
+      expect(replay.trip).toEqual(s.trip);
+      expect(replay.votes).toEqual(s.votes);
+      expect(replay.version).toBe(s.version);
+    }
+  });
+
+  it('C5 a change from someone who never joined changes nothing', () => {
+    const s0 = joined(seedTrip(), ['aki']);
+    const s1 = applyChange(s0, envelope('stranger', { kind: 'removePlace', id: s0.trip.places[0].id }));
+    expect(s1).toBe(s0);
+  });
+
+  it('C6 the plan from Auto-Plan survives a friend adding a place at the same time', () => {
+    const t = seedTrip();
+    let s = joined(t, ['aki', 'ben']);
+    const plan = diffTrips(t, applyPlan(t, autoPlan(t, 1), 1)).map((c) => envelope('aki', c));
+    const add = diffTrips(t, addPlace(t, { ...CATALOGUE.find((p) => p.id === 'ghibli')!, id: 'ghibli-ben' })).map((c) => envelope('ben', c));
+    s = applyAll(s, [...add, ...plan]);
+    expect(s.trip.places.some((p) => p.id === 'ghibli-ben')).toBe(true);
+    expect(poolOf(s.trip)).toHaveLength(t.places.length + 1);
+    expect(Object.values(s.trip.days).flat().length).toBeGreaterThan(5);
+  });
+});
+
+describe('group costs and checklist', () => {
+  it('C7 costs and checklist items are credited to whoever made them, and a stranger cannot add one', () => {
+    let s = joined(seedTrip(), ['aki', 'ben']);
+    s = applyAll(s, [
+      envelope('aki', { kind: 'addExpense', expense: { id: 'x1', what: 'Ramen', amount: 2400, currency: 'JPY', paidBy: 'aki', split: ['aki', 'ben'], date: '2026-12-07' } }),
+      envelope('ben', { kind: 'addTodo', todo: { id: 't1', text: 'Suica on phone' } }),
+      envelope('aki', { kind: 'setTodo', id: 't1', done: true }),
+      envelope('stranger', { kind: 'addTodo', todo: { id: 't2', text: 'spam' } }),
+      envelope('ben', { kind: 'addExpense', expense: { id: 'x1', what: 'duplicate id', amount: 1, currency: 'JPY', paidBy: 'ben', split: ['ben'], date: '2026-12-07' } }),
+    ]);
+    expect(s.expenses.map((x) => x.what)).toEqual(['Ramen']);
+    expect(s.todos).toEqual([{ id: 't1', text: 'Suica on phone', done: true, addedBy: 'ben', doneBy: 'aki' }]);
+  });
+});

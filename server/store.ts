@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Trip } from '../src/types';
+import type { SharedState } from '../src/collab/changes';
 
 export interface StoredTrip {
   id: string;
@@ -8,6 +9,8 @@ export interface StoredTrip {
   trip: Trip;
   forwardedLog: { at: string; subject: string; added: number; skipped: number }[];
   updatedAt: string;
+  /** set when the trip is shared with friends: the change log's current state */
+  shared?: SharedState;
 }
 
 export interface TripStore {
