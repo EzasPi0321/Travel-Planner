@@ -84,3 +84,21 @@ describe('sync & inbound email forwarding server', () => {
     });
   });
 });
+
+describe('serving the built app', () => {
+  it('sends module workers and fonts with types a browser accepts', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'tp-static-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html>');
+    const want: Record<string, string> = { 'w.mjs': 'text/javascript', 'a.js': 'text/javascript', 'f.woff2': 'font/woff2', 's.css': 'text/css' };
+    for (const f of Object.keys(want)) writeFileSync(join(dir, f), 'x');
+    const srv = createServer(createHandler({ store: createMemoryStore(), emailDomain: 'trips.app', staticDir: dir }));
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    try {
+      for (const [f, type] of Object.entries(want)) expect((await fetch(`${url}/${f}`)).headers.get('content-type'), f).toBe(type);
+    } finally { await new Promise<void>((r) => srv.close(() => r())); }
+  });
+});

@@ -416,7 +416,7 @@ export function App() {
           </Expander>
           {!saved && <div className="banner"><span>Browser storage blocked — changes will not survive reload</span></div>}
         </div>
-        <TabList aria-label="Trip sections" className="trip-tabs" hasDivider value={tab} onChange={(v) => setTab(v as typeof tab)}>
+        <TabList role="tablist" aria-label="Trip sections" className="trip-tabs" hasDivider value={tab} onChange={(v) => setTab(v as typeof tab)}>
           <Tab value="plan" label="Plan" />
           <Tab value="bookings" label="Bookings" endContent={trip.bookings.length ? <span className="cnt">{trip.bookings.length}</span> : undefined} />
           {ExpensesPane && <Tab value="money" label="Money" />}
