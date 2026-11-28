@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/dates.ts","./src/main.tsx","./src/store.ts","./src/types.ts","./src/import/parse.test.ts","./src/import/parse.ts","./src/import/tobookings.ts","./src/import/fixtures/emails.ts","./src/ui/importsheet.tsx","./src/ui/mapview.tsx","./src/ui/icons.tsx"],"version":"5.6.3"}

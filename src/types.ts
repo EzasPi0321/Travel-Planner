@@ -1,0 +1,65 @@
+export type ISODate = string; // YYYY-MM-DD
+export type HM = string; // HH:MM
+
+export interface LatLng { lat: number; lng: number }
+
+export interface Place extends LatLng {
+  id: string;
+  name: string;
+  area?: string;
+  /** minutes to spend there */
+  dur: number;
+  /** opening and closing time, HH:MM; missing means open all day */
+  open?: HM;
+  close?: HM;
+  /** weekdays it is closed, 0 = Sunday */
+  closedDays?: number[];
+  closedNote?: string;
+  /** a good stop for a meal at this time */
+  meal?: 'lunch' | 'dinner';
+  /** best visited early */
+  morning?: boolean;
+  /** entry fee per person in yen, 0 or missing when free */
+  fee?: number;
+  custom?: boolean;
+  /** a timed ticket: the visit must start at this date and time */
+  fixed?: { date: ISODate; time: HM };
+}
+
+export type EventType = 'arrive' | 'depart' | 'checkin' | 'checkout';
+export interface BookingEvent {
+  type: EventType;
+  date: ISODate;
+  time: HM;
+  where: string;
+  pos?: LatLng;
+}
+export interface Booking {
+  id: string;
+  kind: 'flight' | 'hotel';
+  title: string;
+  ref?: string;
+  price?: string;
+  detail?: string;
+  events: BookingEvent[];
+}
+
+export interface Trip {
+  version: 1;
+  name: string;
+  start: ISODate;
+  end: ISODate;
+  travellers: number;
+  places: Place[];
+  /** place ids per day; a place not in any day is in the wishlist */
+  days: Record<ISODate, string[]>;
+  wishlist: string[];
+  /** place ids Auto-Plan could not fit */
+  unplaced: string[];
+  bookings: Booking[];
+  /** where you sleep; routes start and end here */
+  base: LatLng & { name: string };
+  /** 0 fastest, 1 balanced, 2 cheapest */
+  weight: 0 | 1 | 2;
+  planned: boolean;
+}
