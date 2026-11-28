@@ -1,7 +1,3 @@
-FAIL trip-edits: the check went red when setDates dropped places from removed days
-seeded defect in src/plan/trip.ts: 60s/else moved.push(...ids);/else { }/
-command: npx vitest run src/plan/plan.test.ts -t "trip edits"
-   × trip edits > shrinking the dates sends places back to the wishlist, not into the void 3ms
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
- FAIL  src/plan/plan.test.ts > trip edits > shrinking the dates sends places back to the wishlist, not into the void
-      Tests  1 failed | 4 passed | 28 skipped (33)
+FAIL trip-edits: seeded defect: addPlace no longer puts the new place in the wishlist
+   × trip edits > a new place lands in the wishlist, in exactly one spot, and an existing plan stays planned 4ms
+     → expected [] to have a length of 1 but got +0

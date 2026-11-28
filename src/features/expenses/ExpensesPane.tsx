@@ -156,7 +156,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       {(['AUD', 'USD'] as Currency[]).map((c) => (
         <label key={c} className="fr"><span>1 {c} =</span><input type="number" min={1} step={0.1} value={w.rates[c]} onChange={(e) => setW({ ...w, rates: { ...w.rates, [c]: Math.max(0.01, +e.target.value || DEFAULT_RATES[c]) } })} /></label>
       ))}
-      <p className="note">Rates are editable (yen per unit). Splits round to whole yen and always sum to zero.</p>
+      <p className="note">You can change the rates (yen per unit). Shares are in whole yen, so nobody is left a yen short.</p>
     </div>
   );
 }

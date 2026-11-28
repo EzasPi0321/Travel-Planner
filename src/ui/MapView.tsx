@@ -23,6 +23,8 @@ interface Props {
   onHover?: (id: string | null) => void;
   fitKey: string;
   googleKey?: string;
+  /** A pin to bring into view once, such as a place a friend just added. */
+  spotlight?: string | null;
 }
 
 function hasWebGL(): boolean {
@@ -71,7 +73,7 @@ function Picker({ onPick }: { onPick?: (p: LatLng) => void }) {
 
 // ---- MapLibre GL custom vector cartography ----
 function VectorMapView({
-  pins, resolved, scrub, onPick, onPin, onHover, fitKey, onFallback,
+  pins, resolved, scrub, onPick, onPin, onHover, fitKey, spotlight, onFallback,
 }: {
   pins: Pin[];
   resolved: { id: string; color: string; dashed?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
@@ -80,8 +82,10 @@ function VectorMapView({
   onPin?: (id: string) => void;
   onHover?: (id: string | null) => void;
   fitKey: string;
+  spotlight?: string | null;
   onFallback: () => void;
 }) {
+  const lastSpotRef = useRef<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
@@ -255,14 +259,21 @@ function VectorMapView({
         ev.stopPropagation();
         pinRef.current?.(p.id);
       });
-      wrap.addEventListener('mouseenter', () => { if (!pickRef.current) hoverRef.current?.(p.id); });
-      wrap.addEventListener('mouseleave', () => { if (!pickRef.current) hoverRef.current?.(null); });
+      // a finger has no hover: a tap would leave the name stuck open
+      wrap.addEventListener('pointerenter', (ev) => { if (!pickRef.current && ev.pointerType === 'mouse') hoverRef.current?.(p.id); });
+      wrap.addEventListener('pointerleave', (ev) => { if (!pickRef.current && ev.pointerType === 'mouse') hoverRef.current?.(null); });
       const marker = new maplibregl.Marker({ element: wrap }).setLngLat([p.pos.lng, p.pos.lat]).addTo(map);
       if (p.hot) wrap.style.zIndex = '90';
       return marker;
     });
 
-    if (lastFitRef.current !== fitKey) {
+    const spot = spotlight && spotlight !== lastSpotRef.current ? pins.find((p) => p.id === spotlight) : undefined;
+    lastSpotRef.current = spotlight ?? null;
+    if (spot) {
+      // a friend's new place: bring it to the middle instead of refitting everything
+      lastFitRef.current = fitKey;
+      map.easeTo({ center: [spot.pos.lng, spot.pos.lat], zoom: Math.max(map.getZoom(), 12.5), offset: [0, 40], duration: 450 }); // a little low, clear of the toast
+    } else if (lastFitRef.current !== fitKey) {
       lastFitRef.current = fitKey;
       const active = pins.filter((p) => p.kind !== 'air' && !p.dimmed);
       const pts = active.length ? active : pins.filter((p) => p.kind !== 'air');
@@ -272,8 +283,8 @@ function VectorMapView({
         pts.forEach((p) => bounds.extend([p.pos.lng, p.pos.lat]));
         map.fitBounds(bounds, {
           padding: portraitMobile
-            ? { top: 48, bottom: 26, left: 28, right: 28 }
-            : (scrub ? { top: 56, bottom: 96, left: 48, right: 48 } : 48),
+            ? { top: 64, bottom: 26, left: 28, right: 28 }
+            : (scrub ? { top: 64, bottom: 96, left: 48, right: 48 } : { top: 64, bottom: 48, left: 48, right: 48 }), // clear of the day chips
           maxZoom: 14,
           duration: 380,
         });
@@ -281,7 +292,7 @@ function VectorMapView({
         map.easeTo({ center: [pts[0].pos.lng, pts[0].pos.lat], zoom: 13, duration: 380 });
       }
     }
-  }, [pins, resolved, ready, fitKey, onPick]);
+  }, [pins, resolved, ready, fitKey, onPick, spotlight]);
 
   // Live scrub cursor marker
   useEffect(() => {
@@ -457,7 +468,7 @@ function GoogleMapView({ pins, resolved, onPick, onPin, fitKey, googleKey, onFal
   return <div ref={ref} style={{ width: '100%', height: '100%' }} />;
 }
 
-export function MapView({ pins, lines, scrub, onPick, onPin, onHover, fitKey, googleKey }: Props) {
+export function MapView({ pins, lines, scrub, onPick, onPin, onHover, fitKey, googleKey, spotlight }: Props) {
   const [walkRev, setWalkRev] = useState(0);
   const [vectorFailed, setVectorFailed] = useState(() => !hasWebGL());
   const [googleFallback, setGoogleFallback] = useState(false);
@@ -493,7 +504,7 @@ export function MapView({ pins, lines, scrub, onPick, onPin, onHover, fitKey, go
   }
 
   if (!vectorFailed) {
-    return <VectorMapView pins={pins} resolved={resolved} scrub={scrub} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} onFallback={() => setVectorFailed(true)} />;
+    return <VectorMapView pins={pins} resolved={resolved} scrub={scrub} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />;
   }
 
   return (

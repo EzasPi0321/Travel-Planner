@@ -95,12 +95,14 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
           <p className="note" style={{ marginTop: 0 }}>Friends who open your link see this trip, add places, vote and log costs. Every change shows who made it.</p>
           <ProfileFields name={name} color={color} taken={[]} onName={setName} onColor={setColor} />
           <label className="fr"><span>Server</span><input value={server} spellCheck={false} onChange={(e) => setServer(e.target.value)} /></label>
-          <p className={`note ${alive ? 'ok-note' : ''}`} role="status">
-            {alive === null ? 'Checking the server…' : alive ? 'Server found.' : <>No server answers at this address. Run <code>npm run server</code> on the computer that hosts the trip.</>}
+          <p className={`note ${alive && !/^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) ? 'ok-note' : ''}`} role="status">
+            {alive === null ? 'Checking the server…'
+              : !alive ? 'No server answers at this address. Start the trip server on the computer that hosts the trip.'
+              : /^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) ? 'Server found, but this address only reaches this computer. Friends need its Wi-Fi address.'
+              : 'Server found.'}
           </p>
-          {alive && /^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) && <p className="note">This server address only works on this computer. For friends on your Wi-Fi, run <code>npm run friends</code>. Then use the address it prints.</p>}
           {err && <div className="notes"><p>{err}</p></div>}
-          <p className="note">Anyone with the link can see and edit this trip. Share it only with your travel group. The app keeps only your name and colour.</p>
+          <p className="note" style={{ marginTop: 12 }}>Anyone with the link can see and edit this trip. Share it only with your travel group. The app keeps only your name and colour.</p>
         </div>
       </Sheet>
     );
@@ -123,8 +125,9 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
             } catch { /* share cancelled */ }
           }}>{copied ? <><ICheck />Copied</> : <><ICopy />Share</>}</button>
         </div>
-        <p className="note">Anyone with this link can see and edit the trip. Friends need to reach the server at {group.session.serverUrl}, and it must stay running.</p>
-        {localOnly && <div className="notes"><p>This link only works on this computer. To invite friends on your Wi-Fi, run <code>npm run friends</code>. Open the address it prints and share from there.</p></div>}
+        <p className="note">{localOnly
+          ? 'This link only opens on this computer. To invite friends, open the app at its Wi-Fi address and share from there.'
+          : 'Anyone with this link can see and edit the trip. Keep the trip server running while you plan.'}</p>
         {!group.online && <div className="notes"><p>Can't reach the server. Your changes are kept on this device and sent when it is back{group.pending ? ` (${group.pending} waiting)` : ''}.</p></div>}
 
         <h2>People</h2>

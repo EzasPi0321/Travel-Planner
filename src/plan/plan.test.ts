@@ -173,6 +173,15 @@ describe('trip edits', () => {
     expect(removed.before?.wishlist).not.toContain('ghibli');
     expect(Object.values(removed.before?.days ?? {}).flat()).not.toContain('ghibli');
   });
+  it('a new place lands in the wishlist, in exactly one spot, and an existing plan stays planned', () => {
+    const p = { ...CATALOGUE.find((c) => c.id === 'ghibli')!, id: 'ghibli-new' };
+    const planned = applyPlan(t, autoPlan(t), 1);
+    const x = addPlace(planned, p);
+    expect(x.wishlist.filter((id) => id === 'ghibli-new')).toHaveLength(1);
+    expect(poolOf(x).filter((id) => id === 'ghibli-new')).toHaveLength(1);
+    expect(x.planned).toBe(true);
+    expect(x.days).toEqual(planned.days);
+  });
   it('bookings stretch the dates and skip duplicates', () => {
     const b: Booking = { id: 'h', kind: 'hotel', title: 'H', ref: 'R1', events: [{ type: 'checkin', date: '2026-12-06', time: '15:00', where: 'H' }, { type: 'checkout', date: '2026-12-10', time: '11:00', where: 'H' }] };
     const r1 = addBookings(t, [b]);

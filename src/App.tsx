@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTrip } from './store';
 import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from './types';
@@ -81,6 +82,7 @@ export function App() {
   const [datesOpenMobile, setDatesOpenMobile] = useState(false);
   const [focusDay, setFocusDay] = useState<ISODate | null>(null);
   const [hotPlace, setHotPlace] = useState<string | null>(null);
+  const [arrived, setArrived] = useState<string | null>(null);
   const [scrubMin, setScrubMin] = useState<number | null>(null);
   const [dragTarget, setDragTarget] = useState<{ id: string; to: ISODate | 'wish'; index?: number } | null>(null);
   const dragIdRef = useRef<string | null>(null);
@@ -119,6 +121,26 @@ export function App() {
     setToastOpen(true);
     toastTimerRef.current = window.setTimeout(() => setToastOpen(false), 2800);
   }, []);
+
+  // a friend's new place: say who added it and light its pin for a moment
+  const seenVersion = useRef<number | null>(null);
+  useEffect(() => {
+    if (!group) { seenVersion.current = null; return; }
+    const v = group.state.version;
+    const before = seenVersion.current;
+    seenVersion.current = v;
+    if (before === null || v <= before) return;
+    const adds = group.state.recent.slice(-(v - before)).filter((e) => e.author !== group.me.id && e.author !== 'email' && e.change.kind === 'addPlace');
+    const last = adds[adds.length - 1];
+    if (!last || last.change.kind !== 'addPlace') return;
+    const who = group.state.members.find((m) => m.id === last.author)?.name ?? 'A friend';
+    const id = last.change.place.id;
+    flash(adds.length === 1 ? `${who} added ${last.change.place.name}` : `${who} added ${adds.length} places`);
+    setHotPlace(id);
+    setArrived(id);
+    const t = window.setTimeout(() => setHotPlace((cur) => (cur === id ? null : cur)), 4000);
+    return () => window.clearTimeout(t);
+  }, [group, flash]);
 
   useEffect(() => () => {
     window.clearTimeout(toastTimerRef.current);
@@ -265,7 +287,8 @@ export function App() {
     });
     if (s.rows.length && s.back) lines.push({ id: `${s.date}-back`, points: [prev, ep.end], color: c, dashed: s.back.walk, dimmed: dim, lane });
   });
-  for (const id of [...viewTrip.wishlist, ...viewTrip.unplaced]) { const p = byId.get(id); if (p) pins.push({ id, pos: p, color: viewTrip.unplaced.includes(id) ? '#B91C1E' : '#5B6270', text: viewTrip.unplaced.includes(id) ? '!' : '·', label: p.name, kind: 'wish', dimmed: !!focusDay, hot: hotPlace === id }); }
+  const friendOf = (id: string) => { if (!group) return undefined; const m = group.state.members.find((x) => x.id === group.state.addedBy[id]); return m && m.id !== 'email' && m.id !== group.me.id ? m : undefined; };
+  for (const id of [...viewTrip.wishlist, ...viewTrip.unplaced]) { const p = byId.get(id); const by = friendOf(id); const off = viewTrip.unplaced.includes(id); if (p) pins.push({ id, pos: p, color: off ? '#B91C1E' : by ? by.color : '#5B6270', text: off ? '!' : by ? (by.name.trim()[0] ?? '').toUpperCase() : '', label: p.name, kind: 'wish', dimmed: !!focusDay, hot: hotPlace === id }); }
   const hotelBookings = viewTrip.bookings.filter((b) => b.kind === 'hotel');
   const allBases = [...dayBasesSeen.values()];
   if (!allBases.length) allBases.push(viewTrip.base);
@@ -618,14 +641,14 @@ export function App() {
 
       <main className="mapwrap">
         <MapView pins={displayPins} lines={lines} scrub={scrubInfo?.marker ?? null} googleKey={googleKey || undefined} fitKey={`${viewTrip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
-          onHover={setHotPlace}
+          onHover={setHotPlace} spotlight={arrived}
           onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
           onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }} />
-        <div className="toast" data-open={picking || toastOpen ? 'true' : 'false'} style={picking ? { pointerEvents: 'auto' } : undefined} role="status" aria-live="polite">
+        {createPortal(<div className="toast" data-open={picking || toastOpen ? 'true' : 'false'} style={picking ? { pointerEvents: 'auto' } : undefined} role="status" aria-live="polite">
           {picking ? (
             <>Tap the map where the place is · <button className="linkbtn" style={{ color: '#fff' }} onClick={() => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: null } : { kind: 'add', picked: null, draft: p.draft }); }}>Cancel</button></>
           ) : toastText}
-        </div>
+        </div>, document.body)}
         {sims.some((s) => s.rows.length > 0) && (
           <div className="map-hud" role="group" aria-label="Filter route by day">
             <div className="hud-pills">
@@ -796,8 +819,8 @@ function StopRow({ r, j, date, windowStart, trip, planKey, hot, onHot, onDrop, o
         {r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen}` : ''}
       </div>
       <div className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`} key={`${p.id}-${planKey}`} draggable
-        onMouseEnter={() => onHot(p.id)}
-        onMouseLeave={() => onHot(null)}
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHot(p.id); }}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse') onHot(null); }}
         onDragStart={(e) => { e.dataTransfer.setData('text/place', p.id); e.dataTransfer.effectAllowed = 'move'; onDragStartId(p.id); setDragging(true); }}
         onDragEnd={() => { setDragging(false); onDragFinish(); }}
         onDragEnter={(e) => { e.stopPropagation(); onDragPreview(date, j); }}

@@ -28,7 +28,8 @@ const strip = (t: Trip, id: string): Trip => ({
 
 export function addPlace(t: Trip, p: Place): Trip {
   if (t.places.some((x) => x.id === p.id)) return whereIs(t, p.id) ? t : { ...t, wishlist: [...t.wishlist, p.id] };
-  return { ...t, places: [...t.places, p], wishlist: [...t.wishlist, p.id], planned: false };
+  // a new place waits in the wishlist; the plan for the days is still true, so it stays planned
+  return { ...t, places: [...t.places, p], wishlist: [...t.wishlist, p.id] };
 }
 
 export function removePlace(t: Trip, id: string): Trip {
