@@ -99,7 +99,9 @@ export function DatePoll({ start, end, meId, members, places = [], poll, onVote,
             Best {tripLen}-day overlap: <b>{fmtDay(best.start)} – {fmtDay(best.end)}</b> ({best.minCount}/{members.length} free every day)
             {confirming && ticketWarnings.length > 0 && <>. {ticketWarnings.join('; ')}</>}
           </span>
-          {confirming ? (
+          {best.start === start && best.end === end ? (
+            <span className="note">These are the trip dates ✓</span>
+          ) : confirming ? (
             <>
               <button type="button" className="linkbtn" onClick={() => { onApplyDates(best.start, best.end); setConfirming(false); }}>Confirm</button>
               <button type="button" className="linkbtn" onClick={() => setConfirming(false)}>Cancel</button>

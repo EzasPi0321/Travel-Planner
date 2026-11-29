@@ -37,9 +37,10 @@ const STALE_TRIP_MS = 30 * 24 * 3600_000;
 const buckets = new Map<string, { count: number; resetAt: number }>();
 function rateOk(req: IncomingMessage, key: string, max: number, windowMs: number): boolean {
   const flyIp = process.env.FLY_APP_NAME ? req.headers['fly-client-ip'] : undefined;
+  const behindProxy = process.env.TRUST_PROXY === '1' || !!process.env.RAILWAY_ENVIRONMENT || !!process.env.RAILWAY_PUBLIC_DOMAIN;
   const rawIp = typeof flyIp === 'string' && flyIp.trim()
     ? flyIp.trim()
-    : (process.env.TRUST_PROXY === '1' && typeof req.headers['x-forwarded-for'] === 'string'
+    : (behindProxy && typeof req.headers['x-forwarded-for'] === 'string'
       ? req.headers['x-forwarded-for'].split(',').pop()?.trim()
       : req.socket.remoteAddress) ?? 'local';
   const k = `${key}:${rawIp}`;
@@ -55,10 +56,9 @@ function rateOk(req: IncomingMessage, key: string, max: number, windowMs: number
 }
 
 function hasRoom(store: TripStore): boolean {
-  const all = store.all();
-  if (all.length < MAX_TRIPS) return true;
   const cutoff = Date.now() - STALE_TRIP_MS;
-  return all.some((r) => Date.parse(r.updatedAt) < cutoff);
+  const active = store.all().filter((r) => Date.parse(r.updatedAt) >= cutoff);
+  return active.length < MAX_TRIPS;
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {

@@ -180,7 +180,11 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
                   <button type="button" className="linkbtn" style={{ fontSize: 12.5 }} disabled={aiSugBusy} onClick={async () => {
                     if (!aiPlaceSuggestions) return;
                     setAiSugBusy(true); setAiSugErr('');
-                    try { setAiSugs(await aiPlaceSuggestions(apiKey, trip)); }
+                    try {
+                      const res = await aiPlaceSuggestions(apiKey, trip);
+                      if (!res.length) setAiSugErr('Claude had no new ideas beyond these.');
+                      else setAiSugs(res);
+                    }
                     catch (e) {
                       const msg = (e as Error).message ?? '';
                       if (msg.includes('401') || msg.includes('authentication_error')) setAiSugErr('Your Claude key was refused. Check it in Settings.');

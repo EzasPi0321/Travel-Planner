@@ -81,11 +81,16 @@ Return ONLY a JSON array of objects with fields: name, city, area, lat (number i
     const normName = checked.data.name.toLowerCase();
     if (knownNames.has(normName)) continue;
     if (!inJapan(checked.data.lat, checked.data.lng)) continue;
-    if (checked.data.open && checked.data.close && checked.data.open >= checked.data.close) continue;
-    const tooClose = [...CATALOGUE, ...trip.places, ...out].some((p) => crowKm(p, checked.data) < 0.15);
+    const place = { ...checked.data };
+    if (place.open && place.close && place.open >= place.close) {
+      // Places closing after midnight (e.g. 18:00–03:00) clamp to 23:59 for the day planner.
+      if (place.close < '06:00') place.close = '23:59';
+      else continue;
+    }
+    const tooClose = [...CATALOGUE, ...trip.places, ...out].some((p) => crowKm(p, place) < 0.15);
     if (tooClose) continue;
     knownNames.add(normName);
-    out.push(checked.data);
+    out.push(place);
     if (out.length >= 4) break;
   }
   return out;
