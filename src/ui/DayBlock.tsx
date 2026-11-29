@@ -1,0 +1,302 @@
+import { memo, useState, type DragEvent, type ReactNode } from 'react';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
+import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
+import { fmtDay, hm, toHM, toMin, tripDays } from '../dates';
+import { FEATURES, googleMapsDayUrl } from '../features';
+import { PlaceSocial } from '../features/talk/PlaceTalk';
+import { localEvents } from '../import/toBookings';
+import { dayEndpoints, type DaySim, type Row } from '../plan/schedule';
+import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
+import { dayColor } from '../hooks/useTripMapData';
+import { IMove, INav } from './icons';
+
+export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
+  arrive: 'Land',
+  depart: 'Fly out',
+  checkin: 'Check in',
+  checkout: 'Check out',
+};
+
+const PROBLEM: Record<string, string> = {
+  closed: 'Closed this day',
+  'too-late': 'Closes before you finish',
+  'before-open': 'Opens after this time',
+  'wrong-day': 'Misses its ticket time',
+  'over-time': 'Runs past the end of the day',
+};
+
+export interface DayProps {
+  sim: DaySim;
+  index: number;
+  trip: Trip;
+  planKey: number;
+  focused: boolean;
+  isDaySelected: boolean;
+  onToggleDay: (d: ISODate) => void;
+  hotPlace: string | null;
+  onHot: (id: string | null) => void;
+  onDrop: (to: ISODate | 'wish', i?: number) => (e: DragEvent) => void;
+  onDragStartId: (id: string) => void;
+  onDragPreview: (to: ISODate | 'wish', i?: number) => void;
+  onDragFinish: () => void;
+  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit') => void;
+  onDir: (to: LatLng & { name: string }) => void;
+  onFood: (p: Place, meal: 'lunch' | 'dinner', at: number) => void;
+}
+
+export const DayBlock = memo(function DayBlock({
+  sim,
+  index,
+  trip,
+  planKey,
+  focused,
+  isDaySelected,
+  onToggleDay,
+  hotPlace,
+  onHot,
+  onDrop,
+  onDragStartId,
+  onDragPreview,
+  onDragFinish,
+  onMove,
+  onDir,
+  onFood,
+}: DayProps) {
+  const [over, setOver] = useState(false);
+  const events = trip.bookings.flatMap((b) => localEvents(b).filter((e) => e.date === sim.date).map((e) => ({ b, e })));
+  type Item = { at: number; node: ReactNode };
+  const items: Item[] = sim.rows.map((r, j) => ({
+    at: r.start - 0.1,
+    node: (
+      <StopRow
+        key={r.place.id}
+        r={r}
+        j={j}
+        date={sim.date}
+        windowStart={sim.window.start}
+        trip={trip}
+        planKey={planKey}
+        hot={hotPlace === r.place.id}
+        onHot={onHot}
+        onDrop={onDrop}
+        onDragStartId={onDragStartId}
+        onDragPreview={onDragPreview}
+        onDragFinish={onDragFinish}
+        onMove={onMove}
+        onDir={onDir}
+        onFood={onFood}
+      />
+    ),
+  }));
+  events.forEach(({ b, e }, k) => items.push({
+    at: toMin(e.time),
+    node: (
+      <div key={`e${k}`} className="stop bkg">
+        <div className="t">{e.time}</div>
+        <div>
+          <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}</small></div>
+          <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
+        </div>
+        <div className="acts">
+          <button className="dir" onClick={() => onDir(e.pos ? { ...e.pos, name: e.where } : { ...trip.base, name: b.title })} aria-label={`Directions to ${e.where}`}>
+            <INav /><span>Directions</span>
+          </button>
+        </div>
+      </div>
+    ),
+  }));
+  items.sort((a, b) => a.at - b.at);
+  const w = sim.window;
+  const ep = dayEndpoints(trip, sim.date);
+  const movedHotel = ep.start.name !== ep.end.name;
+  const routeInfo = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start, ep.end) : null;
+  return (
+    <section
+      className={`day ${over ? 'drop' : ''} ${focused ? '' : 'dim'}`}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragEnter={() => onDragPreview(sim.date)}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { setOver(false); onDrop(sim.date)(e); }}
+      aria-label={`Day ${index + 1}`}
+    >
+      <h3>
+        <button type="button" className="day-toggle" aria-pressed={isDaySelected} onClick={() => onToggleDay(sim.date)} title={isDaySelected ? 'Show all days on map' : `Focus Day ${index + 1} on map`}>
+          <span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#9CA3AF' }} />
+          <span>Day {index + 1} · {fmtDay(sim.date)}</span>
+        </button>
+        <span className="meta">
+          {sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}` : ''}
+          {routeInfo && (
+            <>
+              {' · '}
+              <a
+                className="linkbtn"
+                href={routeInfo.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={routeInfo.truncated ? `Walking order (first 9 stops; ${routeInfo.truncated} omitted by Google Maps). Google Maps cannot draw transit with waypoints.` : 'Walking order in Google Maps (Google Maps cannot draw transit with waypoints; tap a stop for transit)'}
+              >
+                {routeInfo.truncated ? 'Route (walk · 9)' : 'Route (walk)'}
+              </a>
+            </>
+          )}
+        </span>
+      </h3>
+      {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start.name} to ${ep.end.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
+      {items.length ? (
+        <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
+          {items.map((it) => it.node)}
+          {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.mode} {sim.back.min} min back to {ep.end.name}, ~{toHM(sim.backAt)}</div>}
+        </div>
+      ) : <div className="empty">{w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}
+    </section>
+  );
+});
+
+const StopRow = memo(function StopRow({
+  r,
+  j,
+  date,
+  windowStart,
+  trip,
+  planKey,
+  hot,
+  onHot,
+  onDrop,
+  onDragStartId,
+  onDragPreview,
+  onDragFinish,
+  onMove,
+  onDir,
+  onFood,
+}: {
+  r: Row;
+  j: number;
+  date: ISODate;
+  windowStart: number;
+  trip: Trip;
+  planKey: number;
+  hot: boolean;
+  onHot: (id: string | null) => void;
+} & Pick<DayProps, 'onDrop' | 'onDragStartId' | 'onDragPreview' | 'onDragFinish' | 'onMove' | 'onDir' | 'onFood'>) {
+  const p = r.place;
+  const [dragging, setDragging] = useState(false);
+  const tags: ReactNode[] = [];
+  if (p.fixed) tags.push(<span key="f" className="meta-inline lock">Ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
+  r.problems.forEach((pr) => tags.push(<span key={pr} className="tag warn">{PROBLEM[pr]}</span>));
+  if (!r.problems.includes('closed') && p.closedNote) tags.push(<span key="o" className="meta-inline">Open today</span>);
+  if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
+  const meal = p.meal ?? (r.start <= 13 * 60 && r.end >= 11 * 60 + 30 ? 'lunch' : r.end >= 18 * 60 ? 'dinner' : null);
+  if (meal && FEATURES.food) {
+    tags.push(
+      <button key="m" className="tag meal" onClick={() => onFood(p, meal, meal === 'lunch' ? Math.max(r.end, 11 * 60 + 30) : Math.max(r.end, 18 * 60))}>
+        {meal === 'lunch' ? 'Lunch nearby' : 'Dinner nearby'}
+      </button>,
+    );
+  }
+  const leaveAt = r.arrive - r.leg.min;
+  return (
+    <>
+      <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
+        {j === 0 && leaveAt > windowStart ? <><b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
+        {r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen}` : ''}
+      </div>
+      <div
+        className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`}
+        key={`${p.id}-${planKey}`}
+        draggable
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHot(p.id); }}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse') onHot(null); }}
+        onDragStart={(e) => { e.dataTransfer.setData('text/place', p.id); e.dataTransfer.effectAllowed = 'move'; onDragStartId(p.id); setDragging(true); }}
+        onDragEnd={() => { setDragging(false); onDragFinish(); }}
+        onDragEnter={(e) => { e.stopPropagation(); onDragPreview(date, j); }}
+        onDrop={onDrop(date, j)}
+        onDragOver={(e) => e.preventDefault()}
+      >
+        <div className="t">{toHM(r.start)}</div>
+        <div>
+          <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{p.dur} min{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div>
+          <PlaceSocial placeId={p.id} />
+          {tags.length > 0 && <div className="tags">{tags}</div>}
+        </div>
+        <div className="acts">
+          <button className="dir" onClick={() => onDir(p)} aria-label={`Directions to ${p.name}`}><INav /><span>Directions</span></button>
+          <MoveMenu id={p.id} trip={trip} here={date} onMove={onMove} />
+        </div>
+      </div>
+    </>
+  );
+});
+
+function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: string; onMove: DayProps['onMove'] }) {
+  const name = trip.places.find((p) => p.id === id)?.name ?? '';
+  const go = (v: ISODate | 'wish' | 'remove' | 'edit') => () => onMove(id, v);
+  const items: DropdownMenuOption[] = [
+    ...tripDays(trip.start, trip.end).map((d, i) => ({
+      id: d,
+      label: `Day ${i + 1} · ${fmtDay(d)}`,
+      isDisabled: d === here,
+      onClick: go(d),
+    })),
+    { id: 'wish', label: 'Wishlist', isDisabled: here === 'wish', onClick: go('wish') },
+    { type: 'divider' },
+    { id: 'edit', label: 'Edit details…', onClick: go('edit') },
+    { type: 'divider' },
+    { id: 'remove', label: 'Remove from trip', variant: 'destructive', onClick: go('remove') },
+  ];
+  return (
+    <MoreMenu
+      label={`Move ${name}`}
+      icon={<IMove />}
+      items={items}
+      placement="below"
+      alignment="end"
+      presentation="adaptive"
+    />
+  );
+}
+
+export const Bucket = memo(function Bucket({
+  title,
+  note,
+  ids,
+  trip,
+  why,
+  onDrop,
+  onMove,
+  onDir,
+  tone,
+}: {
+  title: string;
+  note: string;
+  ids: string[];
+  trip: Trip;
+  why?: Record<string, string>;
+  onDrop: (e: DragEvent) => void;
+  onMove: DayProps['onMove'];
+  onDir: DayProps['onDir'];
+  tone?: 'warn';
+}) {
+  if (tone === 'warn' && !ids.length) return null;
+  const places = ids.map((id) => trip.places.find((p) => p.id === id)).filter((p): p is Place => !!p);
+  return (
+    <section className="day" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} aria-label={title}>
+      <h3><span className="dot" style={{ background: tone === 'warn' ? 'var(--err)' : '#6B7280' }} />{title}<span className="meta">{places.length || ''}</span></h3>
+      <div className="note" style={{ marginBottom: 4 }}>{note}</div>
+      {places.map((p) => (
+        <div key={p.id} className="stop" draggable onDragStart={(e) => e.dataTransfer.setData('text/place', p.id)} style={{ gridTemplateColumns: '1fr auto' }}>
+          <div>
+            <div className="n">{p.name}<small>{p.area ?? 'Your place'}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.open ? ` · ${p.open}–${p.close}` : ''}</small></div>
+            <PlaceSocial placeId={p.id} />
+            {why?.[p.id] && <div className="tags"><span className="tag warn">{why[p.id]}</span></div>}
+            {p.fixed && <div className="tags"><span className="tag lock">ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span></div>}
+          </div>
+          <div className="acts">
+            <button className="dir" onClick={() => onDir(p)} aria-label={`Directions to ${p.name}`}><INav /><span>Directions</span></button>
+            <MoveMenu id={p.id} trip={trip} here={tone === 'warn' ? 'unplaced' : 'wish'} onMove={onMove} />
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+});

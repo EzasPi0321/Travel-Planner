@@ -1,0 +1,71 @@
+import { memo } from 'react';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { hm } from '../dates';
+import { downloadIcs, downloadItinerary } from '../features';
+import { summarize } from '../plan/trip';
+import type { Trip } from '../types';
+import { IPlus } from './icons';
+
+interface PlanControlsProps {
+  trip: Trip;
+  summary: ReturnType<typeof summarize> | null;
+  onPlan: () => void;
+  onUndo: () => void;
+  onWeight: (w: 0 | 1 | 2) => void;
+  onAdd: () => void;
+  onCopyItinerary?: () => void;
+}
+
+export const PlanControls = memo(function PlanControls({
+  trip,
+  summary,
+  onPlan,
+  onUndo,
+  onWeight,
+  onAdd,
+  onCopyItinerary,
+}: PlanControlsProps) {
+  const count = trip.places.length;
+  const hasStops = Object.values(trip.days).some((d) => d.length > 0);
+  return (
+    <div className={`controls ${trip.planned ? 'planned' : ''}`}>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className={trip.planned ? 'ghost' : 'btn'} data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>
+          {trip.planned ? 'Plan again' : 'Smart Auto-Plan'}
+        </button>
+        <button className="ghost" onClick={onAdd} style={{ whiteSpace: 'nowrap' }}>
+          <IPlus />Add place
+        </button>
+      </div>
+      <SegmentedControl
+        label="Fastest, balanced or cheapest"
+        className="pace"
+        layout="fill"
+        value={String(trip.weight)}
+        onChange={(v) => onWeight(Number(v) as Trip['weight'])}
+      >
+        <SegmentedControlItem value="0" label="Fastest" />
+        <SegmentedControlItem value="1" label="Balanced" />
+        <SegmentedControlItem value="2" label="Cheapest" />
+      </SegmentedControl>
+      {summary && (
+        <div className="ledger-line">
+          <b>{summary.savedMin >= 0 ? hm(summary.savedMin) : `−${hm(-summary.savedMin)}`}</b> and <b>¥{Math.max(0, summary.savedYen).toLocaleString()}</b> saved
+          {' · '}
+          {summary.tokyoOnly
+            ? (summary.pass.save > 0 ? `${summary.pass.best.label} saves ¥${summary.pass.save.toLocaleString()}` : `IC card ~¥${summary.pass.payg.toLocaleString()}`)
+            : `IC card ~¥${summary.pass.payg.toLocaleString()}`}
+          {' · '}
+          <button className="linkbtn" onClick={onUndo}>Undo Auto-Plan</button>
+        </div>
+      )}
+      {hasStops && (downloadIcs || onCopyItinerary || downloadItinerary) && (
+        <div className="ledger-line">
+          {downloadIcs && <button className="linkbtn" onClick={() => downloadIcs?.(trip)}>Calendar (.ics)</button>}
+          {onCopyItinerary && <>{downloadIcs ? ' · ' : ''}<button className="linkbtn" onClick={onCopyItinerary}>Copy itinerary</button></>}
+          {downloadItinerary && <>{(downloadIcs || onCopyItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => downloadItinerary?.(trip)}>Save (.md)</button></>}
+        </div>
+      )}
+    </div>
+  );
+});

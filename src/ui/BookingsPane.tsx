@@ -1,0 +1,235 @@
+import { useRef, useState } from 'react';
+import { fmtDay } from '../dates';
+import { Checklist } from '../features';
+import { newId, resolveHotelPos } from '../import/toBookings';
+import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
+import { pullSyncedTrip, type SyncConfig } from '../sync';
+import type { Booking, Trip } from '../types';
+import { EVENT_LABEL } from './DayBlock';
+import { IBed, ICheck, ICopy, IPlane, ITrash } from './icons';
+import { Expander } from './motion';
+
+interface Props {
+  trip: Trip;
+  googleKey: string;
+  sync: SyncConfig | null;
+  groupActive: boolean;
+  groupInboundEmail?: string;
+  resets: number;
+  addingHotel: boolean;
+  setAddingHotel: (v: boolean) => void;
+  hotelForm: { name: string; lat: string; lng: string; checkIn: string; checkOut: string };
+  setHotelForm: (f: { name: string; lat: string; lng: string; checkIn: string; checkOut: string }) => void;
+  onOpenImport: () => void;
+  onOpenSettings: () => void;
+  onAddBookings: (bs: Booking[]) => void;
+  onRemoveBooking: (b: Booking) => void;
+  onSyncRemoteBookings: (remoteTrip: Trip) => void;
+  onFlash: (msg: string) => void;
+}
+
+export function BookingsPane({
+  trip,
+  googleKey,
+  sync,
+  groupActive,
+  groupInboundEmail,
+  resets,
+  addingHotel,
+  setAddingHotel,
+  hotelForm,
+  setHotelForm,
+  onOpenImport,
+  onOpenSettings,
+  onAddBookings,
+  onRemoveBooking,
+  onSyncRemoteBookings,
+  onFlash,
+}: Props) {
+  const [hotelHits, setHotelHits] = useState<PlaceHit[]>([]);
+  const [hotelBusy, setHotelBusy] = useState(false);
+  const [copiedAddr, setCopiedAddr] = useState(false);
+  const copyTimerRef = useRef<number | undefined>(undefined);
+
+  return (
+    <div className="pane" key="bookings">
+      <div className="pad">
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={onOpenImport}>Import email</button>
+          <button
+            className="ghost"
+            aria-expanded={addingHotel}
+            style={{ whiteSpace: 'nowrap' }}
+            onClick={() => {
+              setHotelForm({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
+              setHotelHits([]);
+              setAddingHotel(!addingHotel);
+            }}
+          >
+            + Add hotel
+          </button>
+        </div>
+
+        <Expander open={addingHotel}>
+          <div className="card-b" style={{ marginTop: 10 }}>
+            <div className="sh-sub" style={{ fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>Add a hotel stay</div>
+            <div className="fr"><span>Hotel</span>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input value={hotelForm.name} placeholder="e.g. Hotel Gracery Shinjuku or Kyoto" onChange={(e) => setHotelForm({ ...hotelForm, name: e.target.value })} />
+                <button
+                  type="button"
+                  className="ghost"
+                  style={{ whiteSpace: 'nowrap' }}
+                  disabled={!hotelForm.name.trim() || hotelBusy}
+                  onClick={async () => {
+                    setHotelBusy(true);
+                    try { setHotelHits(await searchJapanPlaces(hotelForm.name, googleKey || undefined)); }
+                    catch { setHotelHits([]); }
+                    finally { setHotelBusy(false); }
+                  }}
+                >
+                  {hotelBusy ? '…' : 'Find'}
+                </button>
+              </div>
+            </div>
+            {hotelHits.length > 0 && (
+              <div style={{ margin: '6px 0' }}>
+                {hotelHits.slice(0, 4).map((h) => (
+                  <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
+                    <div className="n">{h.name}<small>{h.subtitle}</small></div>
+                    <button
+                      type="button"
+                      className="chip"
+                      onClick={() => {
+                        setHotelForm({ ...hotelForm, name: h.name, lat: String(h.lat), lng: String(h.lng) });
+                        setHotelHits([]);
+                      }}
+                    >
+                      Pick
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="fr"><span>Dates</span>
+              <div className="two">
+                <input type="date" aria-label="Hotel check-in" value={hotelForm.checkIn} onChange={(e) => setHotelForm({ ...hotelForm, checkIn: e.target.value })} />
+                <input type="date" aria-label="Hotel check-out" value={hotelForm.checkOut} onChange={(e) => setHotelForm({ ...hotelForm, checkOut: e.target.value })} />
+              </div>
+            </div>
+            <div className="samples">
+              <button
+                type="button"
+                className="btn"
+                style={{ fontSize: 14, padding: '8px 14px' }}
+                disabled={!hotelForm.name.trim() || hotelForm.checkOut <= hotelForm.checkIn}
+                onClick={() => {
+                  const pos = Number.isFinite(parseFloat(hotelForm.lat)) && Number.isFinite(parseFloat(hotelForm.lng))
+                    ? { lat: parseFloat(hotelForm.lat), lng: parseFloat(hotelForm.lng) }
+                    : resolveHotelPos(hotelForm.name);
+                  const b: Booking = {
+                    id: newId('b'),
+                    kind: 'hotel',
+                    title: hotelForm.name.trim(),
+                    events: [
+                      { type: 'checkin', date: hotelForm.checkIn, time: '15:00', where: hotelForm.name.trim(), pos },
+                      { type: 'checkout', date: hotelForm.checkOut, time: '11:00', where: hotelForm.name.trim(), pos },
+                    ],
+                  };
+                  setAddingHotel(false);
+                  onAddBookings([b]);
+                }}
+              >
+                Save hotel stay
+              </button>
+              <button type="button" className="ghost" onClick={() => setAddingHotel(false)}>Cancel</button>
+            </div>
+          </div>
+        </Expander>
+
+        {groupActive ? (
+          <div className="card-b" style={{ marginTop: 10 }}>
+            <div className="sh-sub">Group forwarding address</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
+              <code style={{ flex: 1, fontSize: 12, overflowWrap: 'anywhere' }}>{groupInboundEmail}</code>
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  if (!groupInboundEmail) return;
+                  navigator.clipboard?.writeText(groupInboundEmail).then(() => {
+                    window.clearTimeout(copyTimerRef.current);
+                    setCopiedAddr(true);
+                    copyTimerRef.current = window.setTimeout(() => setCopiedAddr(false), 1800);
+                  }).catch(() => {});
+                }}
+              >
+                {copiedAddr ? <ICheck /> : <ICopy />} {copiedAddr ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </div>
+        ) : sync ? (
+          <div className="card-b" style={{ marginTop: 10 }}>
+            <div className="sh-sub">Trip forwarding address</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
+              <code style={{ flex: 1, fontSize: 12, overflowWrap: 'anywhere' }}>{sync.inboundEmail}</code>
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  navigator.clipboard?.writeText(sync.inboundEmail).then(() => {
+                    window.clearTimeout(copyTimerRef.current);
+                    setCopiedAddr(true);
+                    copyTimerRef.current = window.setTimeout(() => setCopiedAddr(false), 1800);
+                  }).catch(() => {});
+                }}
+              >
+                {copiedAddr ? <ICheck /> : <ICopy />} {copiedAddr ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+              <button
+                type="button"
+                className="linkbtn"
+                style={{ fontSize: 12.5 }}
+                onClick={() => {
+                  pullSyncedTrip(sync).then((r) => {
+                    onSyncRemoteBookings(r.trip);
+                    onFlash(`Checked inbox · ${r.trip.bookings.length} booking${r.trip.bookings.length === 1 ? '' : 's'}`);
+                  }).catch((e) => onFlash((e as Error).message));
+                }}
+              >
+                Check forwarded emails
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="note">
+            Want a trip forwarding address (<code>trip-xxxx@...</code>) and multi-device sync? Connect your sync server in{' '}
+            <button className="linkbtn" onClick={onOpenSettings}>Settings</button>.
+          </p>
+        )}
+
+        <h2>Your bookings</h2>
+        {trip.bookings.length ? trip.bookings.map((b) => (
+          <div key={b.id} className="bk">
+            <span className="ic" style={{ background: b.kind === 'flight' ? 'var(--accent)' : 'var(--ok)' }}>
+              {b.kind === 'flight' ? <IPlane /> : <IBed />}
+            </span>
+            <div>
+              <b>{b.title}</b> {b.ref && <span className="code">{b.ref}</span>}
+              <div className="d">
+                {b.events.map((e, i) => <div key={i}>{EVENT_LABEL[e.type]} {fmtDay(e.date)} {e.time} · {e.where}</div>)}
+                {b.price && <div>{b.price}</div>}
+              </div>
+            </div>
+            <button className="icon-btn" aria-label={`Remove ${b.title}`} onClick={() => onRemoveBooking(b)}>
+              <ITrash />
+            </button>
+          </div>
+        )) : <div className="empty">No bookings yet</div>}
+        {Checklist && <Checklist key={`todos-${resets}`} />}
+      </div>
+    </div>
+  );
+}
