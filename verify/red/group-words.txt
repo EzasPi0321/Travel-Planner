@@ -1,0 +1,6 @@
+FAIL group-words: seeded defect: a move says "rearranged the days" again, with no place or day
+   × group words and links > G1 a move names the place and the day it went to, and a run of moves is one line 6ms
+     → expected 'Ben rearranged the days' to be 'Ben moved Senso-ji to Day 1' // Object.is equality
+AssertionError: expected 'Ben rearranged the days' to be 'Ben moved Senso-ji to Day 1' // Object.is equality
+Expected: "Ben moved Senso-ji to Day 1"
+Received: "Ben rearranged the days"

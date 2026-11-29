@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '../ui/Sheet';
 import { ICopy, ICheck, ILink } from '../ui/icons';
 import { MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
-import { newProfile, pickColor, serverAlive, shareLink, type Group, type Profile } from './useGroup';
+import { deviceLink, newProfile, pickColor, serverAlive, shareLink, type Group, type Profile } from './useGroup';
+import { copyTextFallback } from '../utils/clipboard';
 import { DatePoll } from '../features';
 import type { ISODate } from '../types';
 
@@ -17,7 +18,7 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'addPlace': return `${who} added ${c.place.name}`;
     case 'updatePlace': return `${who} edited ${c.place.name}`;
     case 'patchPlace': return `${who} edited ${place(c.id)}`;
-    case 'move': return c.to === 'wish' ? `${who} moved places to the wishlist` : c.to === 'unplaced' ? `${who} updated the did-not-fit list` : `${who} rearranged the days`;
+    case 'move': return c.to === 'wish' ? `${who} moved ${place(c.id)} to the wishlist` : c.to === 'unplaced' ? `${who} moved ${place(c.id)} to did not fit` : `${who} moved ${place(c.id)} to ${dayName(s, c.to)}`;
     case 'removePlace': return `${who} removed a place`;
     case 'arrange': return c.bucket === 'wish' ? `${who} moved places to the wishlist` : c.bucket === 'unplaced' ? `${who} updated the did-not-fit list` : `${who} rearranged ${new Date(c.bucket + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}`;
     case 'setDates': return `${who} changed the dates`;
@@ -35,6 +36,31 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'removeTodo': return `${who} removed a checklist item`;
     case 'datePoll': return `${who} updated their available dates`;
   }
+}
+
+/** "Day 2" for a date of the trip, else the date itself. */
+const dayName = (s: SharedState, d: string) => {
+  const n = Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(s.trip.start + 'T00:00:00Z')) / 86_400_000) + 1;
+  return n >= 1 && d <= s.trip.end ? `Day ${n}` : new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+};
+
+/** Activity lines, newest first. A run of moves by one person (Auto-Plan sends one per place) becomes one line. */
+export function activityLines(s: SharedState, max = 12): { id: string; author: string; text: string; at: string }[] {
+  const out: { id: string; author: string; text: string; at: string; moves?: number }[] = [];
+  for (const e of [...s.recent].reverse()) {
+    if (e.author === 'email' && e.change.kind !== 'addBookings') continue;
+    const prev = out[out.length - 1];
+    const text = describe(e, s);
+    if (prev && prev.author === e.author && e.change.kind === 'move' && prev.moves) {
+      prev.moves += 1;
+      prev.text = `${s.members.find((m) => m.id === e.author)?.name ?? 'Someone'} moved ${prev.moves} places`;
+      continue;
+    }
+    if (prev && prev.author === e.author && prev.text === text) continue;
+    out.push({ id: e.id, author: e.author, text, at: e.at, moves: e.change.kind === 'move' ? 1 : undefined });
+    if (out.length > max) break;
+  }
+  return out.slice(0, max);
 }
 
 const ago = (iso: string) => {
@@ -79,8 +105,12 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   const [alive, setAlive] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [copied, setCopied] = useState(false);
+  /** yes: copied. manual: this browser would not copy, so the link is selected for the user to copy. */
+  const [copied, setCopied] = useState<'' | 'yes' | 'manual'>('');
+  const [deviceCopied, setDeviceCopied] = useState<'' | 'yes' | 'manual'>('');
   const [leaving, setLeaving] = useState(false);
+  const linkRef = useRef<HTMLInputElement>(null);
+  const deviceRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (group) return;
@@ -117,22 +147,27 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   const link = shareLink(appUrl, group.session);
   const localOnly = /^https?:\/\/(localhost|127\.|\[::1\])/i.test(link);
   const people = group.state.members.filter((m) => m.id !== 'email');
-  // one line for a run of the same thing by the same person (Auto-Plan sends a move per place)
-  const recent = [...group.state.recent].reverse().filter((e) => e.author !== 'email' || e.change.kind === 'addBookings')
-    .filter((e, i, xs) => i === 0 || xs[i - 1].author !== e.author || describe(xs[i - 1], group.state) !== describe(e, group.state)).slice(0, 12);
+  const recent = activityLines(group.state);
+  const myDeviceLink = group.session.token ? deviceLink(appUrl, group.session, group.me.id, group.session.token) : '';
+  /** Share on a phone's share sheet when there is one; else copy. Plain http (a Wi-Fi address) has neither
+   *  navigator.share nor navigator.clipboard, so copy falls back to the old copy command, and if even that
+   *  is refused the link is selected and the user is told to copy it. */
+  const shareOrCopy = async (url: string, title: string, input: HTMLInputElement | null, set: (v: '' | 'yes' | 'manual') => void, mayShare: boolean) => {
+    if (mayShare && navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ title, url }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    }
+    if (await copyTextFallback(url)) { set('yes'); setTimeout(() => set(''), 1800); return; }
+    set('manual'); input?.focus(); input?.select();
+  };
   return (
     <Sheet open={open} eyebrow={`${people.length} ${people.length === 1 ? 'person' : 'people'} in this trip`} title="Plan with friends" onClose={onClose}>
       <div className="pad">
         <div className="sharebox">
           <ILink />
-          <input readOnly value={link} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
-          <button className="ghost" onClick={async () => {
-            try {
-              if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: `Join our trip: ${group.state.trip.name}`, url: link });
-              else { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1800); }
-            } catch { /* share cancelled */ }
-          }}>{copied ? <><ICheck />Copied</> : <><ICopy />Share</>}</button>
+          <input ref={linkRef} readOnly value={link} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
+          <button className="ghost" onClick={() => shareOrCopy(link, `Join our trip: ${group.state.trip.name}`, linkRef.current, setCopied, true)}>{copied === 'yes' ? <><ICheck />Copied</> : <><ICopy />Share</>}</button>
         </div>
+        {copied === 'manual' && <p className="note" role="status" style={{ color: 'var(--err)' }}>This browser would not copy the link. Press and hold the link above, then choose Copy.</p>}
         <p className="note">{localOnly
           ? 'This link only opens on this computer. To invite friends, open the app at its Wi-Fi address and share from there.'
           : 'Anyone with this link can see and edit the trip. Keep the trip server running while you plan.'}</p>
@@ -161,12 +196,23 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
         <h2>You</h2>
         <ProfileFields name={name || group.me.name} color={color} taken={people.filter((m) => m.id !== group.me.id).map((m) => m.color)} onName={setName} onColor={setColor} />
         {(name.trim() && (name.trim() !== group.me.name || color !== group.me.color)) && <button className="ghost" onClick={() => onRename({ ...group.me, name: name.trim(), color })}>Save my profile</button>}
+        {myDeviceLink && (
+          <>
+            <p className="note" style={{ marginTop: 12 }}>On your phone and your laptop? Open this link on your other device to be the same person there, so your votes and costs stay yours. It works like a key: keep it to yourself.</p>
+            <div className="sharebox">
+              <ILink />
+              <input ref={deviceRef} readOnly value={myDeviceLink} aria-label="Your link for another device" onFocus={(e) => e.currentTarget.select()} />
+              <button className="ghost" onClick={() => shareOrCopy(myDeviceLink, `${group.state.trip.name}: me on another device`, deviceRef.current, setDeviceCopied, false)}>{deviceCopied === 'yes' ? <><ICheck />Copied</> : <><ICopy />Copy</>}</button>
+            </div>
+            {deviceCopied === 'manual' && <p className="note" role="status" style={{ color: 'var(--err)' }}>This browser would not copy the link. Press and hold it, then choose Copy.</p>}
+          </>
+        )}
 
         <h2>Recent changes</h2>
         {recent.length ? (
           <ul className="activity">
             {recent.map((e) => { const m = group.state.members.find((x) => x.id === e.author); return (
-              <li key={e.id}><span className="dot" style={{ background: m?.color ?? '#999' }} /><span>{describe(e, group.state)}</span><span className="note">{ago(e.at)}</span></li>
+              <li key={e.id}><span className="dot" style={{ background: m?.color ?? '#999' }} /><span>{e.text}</span><span className="note">{ago(e.at)}</span></li>
             ); })}
           </ul>
         ) : <p className="empty">Nothing yet.</p>}
@@ -182,8 +228,12 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   );
 }
 
-/** Opened from a share link: make a profile and join. */
-export function JoinSheet({ open = true, preview, me, onJoin, onClose, error }: { open?: boolean; preview: SharedState | null; me: Profile | null; onJoin: (p: Profile) => Promise<void>; onClose: () => void; error: string }) {
+/** Opened from a share link: make a profile and join. A link that cannot open says why, in place of the form.
+ *  A device link (#me=…) joins as that person, with no form at all. */
+export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, error, asMember }: {
+  open?: boolean; preview: SharedState | null; me: Profile | null; onJoin: (p: Profile) => Promise<void>; onClose: () => void;
+  onRetry?: () => void; error: string; asMember?: string;
+}) {
   const taken = (preview?.members ?? []).filter((m) => m.id !== 'email').map((m) => m.color);
   const [name, setName] = useState(me?.name ?? '');
   const [color, setColor] = useState(me?.color && !taken.includes(me.color) ? me.color : pickColor(taken));
@@ -191,13 +241,35 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, error }: 
   const [err, setErr] = useState('');
   useEffect(() => { if (!me && preview) setColor(pickColor(preview.members.filter((m) => m.id !== 'email').map((m) => m.color))); }, [preview, me]);
   const people = (preview?.members ?? []).filter((m) => m.id !== 'email');
+  const self = asMember ? people.find((m) => m.id === asMember) : undefined;
+  const twin = !self && name.trim() ? people.find((m) => m.id !== me?.id && m.name.trim().toLowerCase() === name.trim().toLowerCase()) : undefined;
+
+  if (!preview && error) {
+    return (
+      <Sheet open={open} eyebrow="Trip link" title="This trip can't open" onClose={onClose}
+        foot={<>{onRetry && <button className="ghost" onClick={onRetry}>Try again</button>}<button className="btn" onClick={onClose}>Open my own trip</button></>}>
+        <div className="pad"><p style={{ marginTop: 0 }}>{error}</p></div>
+      </Sheet>
+    );
+  }
+  const go = async (p: Profile) => {
+    setBusy(true); setErr('');
+    try { await onJoin(p); onClose(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  if (self) {
+    return (
+      <Sheet open={open} eyebrow="Your other device" title={`Continue as ${self.name}`} onClose={onClose}
+        foot={<button className="btn" disabled={busy} onClick={() => go({ id: self.id, name: self.name, color: self.color })}>{busy ? 'Opening…' : `Continue as ${self.name}`}</button>}>
+        <div className="pad">
+          <div className="invite"><Avatar m={self} size={32} /><p style={{ margin: 0 }}>This device joins <b>{preview!.trip.name}</b> as you, {self.name}. Your votes and costs stay as one person.</p></div>
+          {(error || err) && <div className="notes"><p>{error || err}</p></div>}
+        </div>
+      </Sheet>
+    );
+  }
   return (
     <Sheet open={open} eyebrow="You're invited" title={preview ? `Join ${preview.trip.name}` : 'Opening the trip…'} onClose={onClose}
-      foot={<button className="btn" disabled={!preview || !name.trim() || busy} onClick={async () => {
-        setBusy(true); setErr('');
-        try { await onJoin(me ? { ...me, name: name.trim(), color } : newProfile(name, color)); onClose(); }
-        catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-      }}>{busy ? 'Joining…' : 'Join the trip'}</button>}>
+      foot={<button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(me ? { ...me, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joining…' : 'Join the trip'}</button>}>
       <div className="pad">
         {preview && (
           <div className="invite">
@@ -207,6 +279,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, error }: 
         )}
         {(error || err) && <div className="notes"><p>{error || err}</p></div>}
         <ProfileFields name={name} color={color} taken={taken} onName={setName} onColor={setColor} />
+        {twin && <p className="note" role="status">{twin.name} is already in this trip. Is that you on another device? Then open Plan with friends on that device and copy your link for another device, so you stay one person. Otherwise pick a name friends can tell apart.</p>}
         <p className="note">Your name and colour show next to the places you add, your votes and your costs. The app keeps nothing else about you. Your own trip on this device is kept and comes back if you leave.</p>
       </div>
     </Sheet>

@@ -12,12 +12,10 @@ import { TELEMETRY_STYLE } from './mapStyle';
 
 export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air'; dimmed?: boolean; hot?: boolean }
 export interface Line { id: string; points: LatLng[]; color: string; dashed?: boolean; dimmed?: boolean; lane?: number }
-export interface ScrubMarker { pos: LatLng; color: string; label: string }
 
 interface Props {
   pins: Pin[];
   lines: Line[];
-  scrub?: ScrubMarker | null;
   onPick?: (p: LatLng) => void;
   onPin?: (id: string) => void;
   onHover?: (id: string | null) => void;
@@ -41,12 +39,6 @@ const icon = (p: Pin) => L.divIcon({
   className: '',
   html: `<div class="pin ${p.kind === 'base' ? 'base' : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}" style="background:${p.color}">${p.text}</div>`,
   iconSize: [26, 26], iconAnchor: [13, 13],
-});
-
-const scrubIcon = (color: string) => L.divIcon({
-  className: '',
-  html: `<div class="scrub-dot" style="--scrub-color:${color}"></div>`,
-  iconSize: [18, 18], iconAnchor: [9, 9],
 });
 
 function Fit({ pins, fitKey }: { pins: Pin[]; fitKey: string }) {
@@ -73,11 +65,10 @@ function Picker({ onPick }: { onPick?: (p: LatLng) => void }) {
 
 // ---- MapLibre GL custom vector cartography ----
 function VectorMapView({
-  pins, resolved, scrub, onPick, onPin, onHover, fitKey, spotlight, onFallback,
+  pins, resolved, onPick, onPin, onHover, fitKey, spotlight, onFallback,
 }: {
   pins: Pin[];
   resolved: { id: string; color: string; dashed?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
-  scrub?: ScrubMarker | null;
   onPick?: (p: LatLng) => void;
   onPin?: (id: string) => void;
   onHover?: (id: string | null) => void;
@@ -89,7 +80,6 @@ function VectorMapView({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
-  const scrubMarkerRef = useRef<maplibregl.Marker | null>(null);
   const pickRef = useRef(onPick);
   const pinRef = useRef(onPin);
   const hoverRef = useRef(onHover);
@@ -192,7 +182,6 @@ function VectorMapView({
     return () => {
       ro.disconnect();
       markersRef.current.forEach((m) => m.remove());
-      scrubMarkerRef.current?.remove();
       map.remove();
       mapRef.current = null;
       setReady(false);
@@ -284,7 +273,7 @@ function VectorMapView({
         map.fitBounds(bounds, {
           padding: portraitMobile
             ? { top: 64, bottom: 26, left: 28, right: 28 }
-            : (scrub ? { top: 64, bottom: 96, left: 48, right: 48 } : { top: 64, bottom: 48, left: 48, right: 48 }), // clear of the day chips
+            : { top: 64, bottom: 48, left: 48, right: 48 }, // clear of the day chips
           maxZoom: 14,
           duration: 380,
         });
@@ -293,29 +282,6 @@ function VectorMapView({
       }
     }
   }, [pins, resolved, ready, fitKey, onPick, spotlight]);
-
-  // Live scrub cursor marker
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (!scrub) {
-      scrubMarkerRef.current?.remove();
-      scrubMarkerRef.current = null;
-      return;
-    }
-    if (!scrubMarkerRef.current) {
-      const el = document.createElement('div');
-      el.className = 'scrub-dot';
-      el.style.setProperty('--scrub-color', scrub.color);
-      el.title = scrub.label;
-      scrubMarkerRef.current = new maplibregl.Marker({ element: el }).setLngLat([scrub.pos.lng, scrub.pos.lat]).addTo(map);
-    } else {
-      const el = scrubMarkerRef.current.getElement();
-      el.style.setProperty('--scrub-color', scrub.color);
-      el.title = scrub.label;
-      scrubMarkerRef.current.setLngLat([scrub.pos.lng, scrub.pos.lat]);
-    }
-  }, [scrub]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
@@ -326,23 +292,43 @@ function VectorMapView({
 }
 
 // ---- Optional Google Maps JS loader (loaded only when user saves a Google Maps key) ----
+type GMap = {
+  fitBounds: (b: unknown, pad?: number | Record<string, number>) => void;
+  setCenter: (pos: LatLng) => void;
+  setZoom: (z: number) => void;
+  addListener: (ev: string, fn: (e: { latLng?: { lat: () => number; lng: () => number } }) => void) => { remove: () => void };
+};
+type GOverlay = { setMap: (m: unknown) => void };
 type GoogleMapsNS = {
   maps: {
-    Map: new (el: HTMLElement, opts: Record<string, unknown>) => {
-      fitBounds: (b: unknown, pad?: number) => void;
-      setCenter: (pos: LatLng) => void;
-      setZoom: (z: number) => void;
-      addListener: (ev: string, fn: (e: { latLng?: { lat: () => number; lng: () => number } }) => void) => { remove: () => void };
-    };
+    Map: new (el: HTMLElement, opts: Record<string, unknown>) => GMap;
     LatLngBounds: new () => { extend: (pos: LatLng) => void };
-    Marker: new (opts: Record<string, unknown>) => {
-      setMap: (m: unknown) => void;
-      addListener: (ev: string, fn: () => void) => void;
-    };
-    Polyline: new (opts: Record<string, unknown>) => { setMap: (m: unknown) => void };
+    Marker: new (opts: Record<string, unknown>) => GOverlay & { addListener: (ev: string, fn: () => void) => void };
+    Polyline: new (opts: Record<string, unknown>) => GOverlay;
     SymbolPath: { CIRCLE: unknown };
   };
 };
+
+/** Google's own map is busy: shop icons, every station, coloured rail lines, road numbers.
+ *  The trip's routes and pins are the point, so the base map is turned down to a quiet grey,
+ *  with only water, parks and area names left to find your way. */
+const GOOGLE_QUIET_STYLE = [
+  { elementType: 'geometry', stylers: [{ color: '#F3F3F1' }] },
+  { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#6B7280' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#F7F7F5' }] },
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ visibility: 'on' }, { color: '#E1ECDA' }] },
+  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#FFFFFF' }] },
+  { featureType: 'road', elementType: 'labels', stylers: [{ visibility: 'off' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#E8E6E1' }] },
+  { featureType: 'road.local', stylers: [{ visibility: 'simplified' }] },
+  { featureType: 'administrative.land_parcel', stylers: [{ visibility: 'off' }] },
+  { featureType: 'administrative.neighborhood', elementType: 'labels.text.fill', stylers: [{ color: '#9CA3AF' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#CFE0EC' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#8AA4B8' }] },
+];
 
 let googlePromise: Promise<GoogleMapsNS> | null = null;
 let loadedKey = '';
@@ -370,105 +356,135 @@ function loadGoogleMaps(key: string): Promise<GoogleMapsNS> {
   return googlePromise;
 }
 
-function GoogleMapView({ pins, resolved, onPick, onPin, fitKey, googleKey, onFallback }: {
+function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleKey, onFallback }: {
   pins: Pin[];
   resolved: { id: string; color: string; dashed?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
   onPick?: (p: LatLng) => void;
   onPin?: (id: string) => void;
+  onHover?: (id: string | null) => void;
   fitKey: string;
   googleKey: string;
   onFallback: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<InstanceType<GoogleMapsNS['maps']['Map']> | null>(null);
-  const overlaysRef = useRef<{ setMap: (m: unknown) => void }[]>([]);
+  const [gm, setGm] = useState<GoogleMapsNS | null>(null);
+  const mapRef = useRef<GMap | null>(null);
+  const lineOverlays = useRef<GOverlay[]>([]);
+  const pinOverlays = useRef<GOverlay[]>([]);
   const pickRef = useRef(onPick);
   const pinRef = useRef(onPin);
+  const hoverRef = useRef(onHover);
+  const fallbackRef = useRef(onFallback);
   pickRef.current = onPick;
   pinRef.current = onPin;
+  hoverRef.current = onHover;
+  fallbackRef.current = onFallback;
   const lastFitRef = useRef('');
 
   useEffect(() => {
     let alive = true;
     loadGoogleMaps(googleKey)
-      .then((gm) => {
+      .then((ns) => {
         if (!alive || !ref.current) return;
         if (!mapRef.current) {
-          mapRef.current = new gm.maps.Map(ref.current, {
+          mapRef.current = new ns.maps.Map(ref.current, {
             center: { lat: 35.68, lng: 139.76 },
             zoom: 12,
+            styles: GOOGLE_QUIET_STYLE,
+            clickableIcons: false,
             mapTypeControl: false,
             streetViewControl: false,
             fullscreenControl: false,
           });
           mapRef.current.addListener('click', (e) => {
-            if (pickRef.current && e.latLng) {
-              pickRef.current({ lat: +e.latLng.lat().toFixed(5), lng: +e.latLng.lng().toFixed(5) });
-            }
+            if (pickRef.current && e.latLng) pickRef.current({ lat: +e.latLng.lat().toFixed(5), lng: +e.latLng.lng().toFixed(5) });
           });
         }
-        const map = mapRef.current;
-        overlaysRef.current.forEach((o) => o.setMap(null));
-        overlaysRef.current = [];
-
-        for (const l of resolved) {
-          const poly = new gm.maps.Polyline({
-            path: l.geo.points,
-            strokeColor: l.color,
-            strokeOpacity: l.dashed ? 0 : (l.dimmed ? 0.16 : 0.88),
-            strokeWeight: l.dashed ? 3 : 4,
-            icons: l.dashed
-              ? [{ icon: { path: gm.maps.SymbolPath.CIRCLE, fillOpacity: l.dimmed ? 0.2 : 0.9, fillColor: l.color, strokeWeight: 0, scale: 2.2 }, offset: '0', repeat: '10px' }]
-              : undefined,
-            clickable: false,
-          });
-          poly.setMap(map);
-          overlaysRef.current.push(poly);
-        }
-
-        for (const p of pins) {
-          const fill = p.color.startsWith('var(') ? '#1F2A44' : p.color;
-          const marker = new gm.maps.Marker({
-            position: p.pos,
-            title: p.label,
-            clickable: !pickRef.current,
-            label: { text: p.text, color: '#ffffff', fontSize: '11px', fontWeight: '700' },
-            icon: {
-              path: gm.maps.SymbolPath.CIRCLE,
-              fillColor: fill,
-              fillOpacity: p.dimmed ? 0.3 : 1,
-              strokeColor: '#ffffff',
-              strokeWeight: 2,
-              scale: p.hot ? 14 : p.kind === 'base' ? 12 : 11,
-            },
-          });
-          marker.addListener('click', () => { if (!pickRef.current) pinRef.current?.(p.id); });
-          marker.setMap(map);
-          overlaysRef.current.push(marker);
-        }
-
-        if (lastFitRef.current !== fitKey) {
-          lastFitRef.current = fitKey;
-          const active = pins.filter((p) => p.kind !== 'air' && !p.dimmed);
-          const pts = active.length ? active : pins.filter((p) => p.kind !== 'air');
-          if (pts.length > 1) {
-            const b = new gm.maps.LatLngBounds();
-            pts.forEach((p) => b.extend(p.pos));
-            map.fitBounds(b, 36);
-          } else if (pts.length === 1) {
-            map.setCenter(pts[0].pos);
-            map.setZoom(13);
-          }
-        }
+        setGm(ns);
       })
-      .catch(() => { if (alive) onFallback(); });
+      .catch(() => { if (alive) fallbackRef.current(); });
     return () => { alive = false; };
-  }, [googleKey, pins, resolved, fitKey, onFallback]);
+  }, [googleKey]);
+
+  // Routes. Only the days in view are drawn: another day's faded lines are noise on Google's map.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!gm || !map) return;
+    lineOverlays.current.forEach((o) => o.setMap(null));
+    lineOverlays.current = [];
+    const add = (o: GOverlay) => { o.setMap(map); lineOverlays.current.push(o); };
+    for (const l of resolved) {
+      if (l.dimmed) continue;
+      const path = l.geo.points;
+      // a white edge under every route keeps it readable over roads, rivers and other routes
+      add(new gm.maps.Polyline({ path, strokeColor: '#FFFFFF', strokeOpacity: l.dashed ? 0.75 : 0.95, strokeWeight: l.dashed ? 6 : 8, clickable: false, zIndex: 1 }));
+      add(new gm.maps.Polyline({
+        path,
+        strokeColor: l.color,
+        strokeOpacity: l.dashed ? 0 : 0.95,
+        strokeWeight: 4,
+        icons: l.dashed ? [{ icon: { path: gm.maps.SymbolPath.CIRCLE, fillOpacity: 1, fillColor: l.color, strokeWeight: 0, scale: 2.2 }, offset: '0', repeat: '9px' }] : undefined,
+        clickable: false,
+        zIndex: 2,
+      }));
+      for (const c of l.geo.connectors) {
+        add(new gm.maps.Polyline({ path: c, strokeOpacity: 0, icons: [{ icon: { path: gm.maps.SymbolPath.CIRCLE, fillOpacity: 0.85, fillColor: l.color, strokeWeight: 0, scale: 1.6 }, offset: '0', repeat: '8px' }], clickable: false, zIndex: 2 }));
+      }
+    }
+  }, [gm, resolved]);
+
+  // Pins: stops of the days in view on top, everything else small and faded underneath.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!gm || !map) return;
+    pinOverlays.current.forEach((o) => o.setMap(null));
+    pinOverlays.current = [];
+    for (const p of pins) {
+      const fill = p.color.startsWith('var(') ? '#1F2A44' : p.color;
+      const faded = !!p.dimmed && !p.hot;
+      const marker = new gm.maps.Marker({
+        position: p.pos,
+        title: p.label,
+        clickable: !pickRef.current,
+        label: faded || !p.text ? undefined : { text: p.text, color: '#FFFFFF', fontSize: p.hot ? '12px' : '11px', fontWeight: '700' },
+        icon: {
+          path: gm.maps.SymbolPath.CIRCLE,
+          fillColor: fill,
+          fillOpacity: faded ? 0.35 : 1,
+          strokeColor: '#FFFFFF',
+          strokeWeight: faded ? 1.5 : 2.5,
+          scale: p.hot ? 14 : faded ? 6 : p.kind === 'base' ? 12 : p.kind === 'wish' ? 9 : 11,
+        },
+        zIndex: p.hot ? 1000 : faded ? 1 : p.kind === 'base' ? 500 : p.kind === 'wish' ? 50 : 100,
+      });
+      marker.addListener('click', () => { if (!pickRef.current) pinRef.current?.(p.id); });
+      marker.addListener('mouseover', () => hoverRef.current?.(p.id));
+      marker.addListener('mouseout', () => hoverRef.current?.(null));
+      marker.setMap(map);
+      pinOverlays.current.push(marker);
+    }
+  }, [gm, pins]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!gm || !map || lastFitRef.current === fitKey) return;
+    lastFitRef.current = fitKey;
+    const active = pins.filter((p) => p.kind !== 'air' && !p.dimmed);
+    const pts = active.length ? active : pins.filter((p) => p.kind !== 'air');
+    if (pts.length > 1) {
+      const b = new gm.maps.LatLngBounds();
+      pts.forEach((p) => b.extend(p.pos));
+      map.fitBounds(b, { top: 64, bottom: 40, left: 40, right: 40 }); // clear of the day chips
+    } else if (pts.length === 1) {
+      map.setCenter(pts[0].pos);
+      map.setZoom(13);
+    }
+  }, [gm, pins, fitKey]);
 
   return <div ref={ref} style={{ width: '100%', height: '100%' }} />;
 }
 
-export function MapView({ pins, lines, scrub, onPick, onPin, onHover, fitKey, googleKey, spotlight }: Props) {
+export function MapView({ pins, lines, onPick, onPin, onHover, fitKey, googleKey, spotlight }: Props) {
   const [walkRev, setWalkRev] = useState(0);
   const [vectorFailed, setVectorFailed] = useState(() => !hasWebGL());
   const [googleFallback, setGoogleFallback] = useState(false);
@@ -500,11 +516,11 @@ export function MapView({ pins, lines, scrub, onPick, onPin, onHover, fitKey, go
   useEffect(() => { setGoogleFallback(false); }, [googleKey]);
 
   if (googleKey && !googleFallback) {
-    return <GoogleMapView pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} fitKey={fitKey} googleKey={googleKey} onFallback={() => setGoogleFallback(true)} />;
+    return <GoogleMapView pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} googleKey={googleKey} onFallback={() => setGoogleFallback(true)} />;
   }
 
   if (!vectorFailed) {
-    return <VectorMapView pins={pins} resolved={resolved} scrub={scrub} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />;
+    return <VectorMapView pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />;
   }
 
   return (
@@ -536,11 +552,6 @@ export function MapView({ pins, lines, scrub, onPick, onPin, onHover, fitKey, go
           <Tooltip direction="right" offset={[12, 0]} opacity={0.95}>{p.label}</Tooltip>
         </Marker>
       ))}
-      {scrub && (
-        <Marker position={[scrub.pos.lat, scrub.pos.lng]} icon={scrubIcon(scrub.color)} zIndexOffset={1000} interactive={false}>
-          <Tooltip direction="top" offset={[0, -10]} permanent>{scrub.label}</Tooltip>
-        </Marker>
-      )}
       <Fit pins={pins} fitKey={fitKey} />
       <Picker onPick={onPick} />
     </MapContainer>

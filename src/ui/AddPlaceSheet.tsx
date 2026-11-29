@@ -107,9 +107,10 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
 
   const buildDraft = (): Partial<Place> => ({
     ...(editing ?? {}),
-    name: own.name.trim(),
-    city: own.city.trim() || undefined,
-    area: own.area.trim() || undefined,
+    // the same limits as a group trip (collab/schema.ts), so a place never saves alone and fails in a group
+    name: own.name.trim().slice(0, 120),
+    city: own.city.trim().slice(0, 80) || undefined,
+    area: own.area.trim().slice(0, 80) || undefined,
     lat: Number.isFinite(lat) ? lat : init?.lat,
     lng: Number.isFinite(lng) ? lng : init?.lng,
     dur: Math.min(600, Math.max(10, Math.round(+own.dur) || 60)),
@@ -243,7 +244,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
             </div>
           )}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
-          <label className="fr"><span>Name</span><input value={own.name} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
+          <label className="fr"><span>Name</span><input value={own.name} maxLength={120} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
           <div className="fr"><span>Position</span>
             <div className="two">
               <input aria-label="Latitude" inputMode="decimal" value={own.lat} onChange={(e) => onLatInput(e.target.value)} placeholder="35.68 or 35.68, 139.76" />

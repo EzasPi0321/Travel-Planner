@@ -1,0 +1,6 @@
+FAIL device-link: seeded defect: the device link is read without its member and secret, so the other device joins as a new person
+   × group words and links > G2 a device link carries the member and secret after #, and reading it gives them back 5ms
+     → expected { code: 'abcd1234', …(1) } to match object { code: 'abcd1234', …(3) }
+AssertionError: expected { code: 'abcd1234', …(1) } to match object { code: 'abcd1234', …(3) }
+- Expected
++ Received

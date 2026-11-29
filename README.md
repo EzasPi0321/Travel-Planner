@@ -53,12 +53,29 @@ This builds the app and starts the server for your Wi-Fi. It prints an address s
 Good to know:
 
 - **Anyone with the link can see and edit the trip.** There are no accounts. Your name and colour are all that is stored about you.
-- **The host's computer must stay on** with `npm run friends` running. Friends on other networks need the server on a public host; nothing is deployed for you.
-- **Host online (no desktop needed):** Starter `Dockerfile`, `fly.toml`, and `npm start` are included (not built in a container locally). On **Fly.io**, set a unique `app` name in `fly.toml`, create a volume (`fly volumes create trips_data --size 1`), set `INBOUND_SECRET` if using email forwarding (`fly secrets set INBOUND_SECRET=...`), and run `fly deploy`; on **Railway**, attach a volume at `/data` and set `DATA_FILE=/data/trips.json`, `HOST=0.0.0.0`, and `TRUST_PROXY=1`.
-- **Edits made offline are kept** on the phone and sent when it reconnects. Changes travel one at a time: adding, moving or editing a place only touches that place, and only the fields you changed. So when two people edit at the same moment, both edits are kept. When two people move the *same* place, the move that reaches the server last wins. The rules are checked in `src/collab/changes.test.ts` and `server/shared.test.ts`.
+- **The host's computer must stay on** with `npm run friends` running, and friends must be on the same Wi-Fi. For friends anywhere, see **Host it for friends anywhere** below.
+- **On a Wi-Fi address (plain `http://`) browsers turn some things off.** Share copies the link with an older copy command; if a browser refuses even that, the app selects the link and asks you to press and hold it to copy. A page reloaded with no signal shows the browser's error page, because offline loading needs `https://`. Hosting with HTTPS fixes both.
+- **On your phone and your laptop?** In **Plan with friends**, copy *your link for another device* and open it there. You stay one person, so your votes are not counted twice. Treat that link like a key.
+- **Edits made offline are kept** on the phone while the app stays open, and sent when it reconnects. Changes travel one at a time: adding, moving or editing a place only touches that place, and only the fields you changed. So when two people edit at the same moment, both edits are kept. When two people move the *same* place, the move that reaches the server last wins. The rules are checked in `src/collab/changes.test.ts` and `server/shared.test.ts`.
 - **Each person can only send changes as themselves.** Joining gives your device a secret for that trip. The server checks it on every change, sets every time itself, and refuses any change that breaks the rules in `src/collab/schema.ts`.
 - **Restore points.** The server keeps the trip as it was, at most one copy every ten minutes and the last 30, inside its data file (`snapshots` on each trip). There is no restore button yet.
 - **Leaving the group** brings back the trip you had on that device before you joined.
+
+### Host it for friends anywhere
+
+Group trips are mostly planned over days, from different homes, so the server needs a public `https://` address. Any Node host works. What it needs:
+
+- **HTTPS.** Without it, browsers turn off one-tap Share, the share sheet and offline reloads.
+- **Node 22** (what the `Dockerfile` uses), running `npm run build` and then `npm start` (the server also serves the app).
+- **A data file that survives restarts.** Point `DATA_FILE` at a disk or volume, for example `DATA_FILE=/data/trips.json`.
+- **`HOST=0.0.0.0`** and the `PORT` your host gives you. Behind a proxy, set `TRUST_PROXY=1` so rate limits see real addresses.
+- **Open the app at its public address before you tap Share.** The link uses the address the app was opened at.
+
+Worked examples:
+
+- **Fly.io.** A `Dockerfile` and `fly.toml` are included. Set a unique `app` name in `fly.toml`, run `fly volumes create trips_data --size 1`, set `INBOUND_SECRET` if you use email forwarding (`fly secrets set INBOUND_SECRET=...`), then `fly deploy`. Fly gives you `https://<app>.fly.dev`.
+- **Railway.** Attach a volume at `/data` and set `DATA_FILE=/data/trips.json`, `HOST=0.0.0.0` and `TRUST_PROXY=1`.
+- **Quick test from your own computer.** Run `npm run friends`, then `cloudflared tunnel --url http://localhost:8787`. It prints a temporary `https://….trycloudflare.com` address. Open the app there and share from it. The trip still lives on your computer, so keep it on.
 
 `docs/MARKET.md` compares the app with Wanderlog, TripIt, Splitwise and NAVITIME, and says which missing features were built and why.
 
@@ -84,11 +101,11 @@ Be clear-eyed about these:
 - Opening hours and closed days are typical values and change with holidays.
 - Restaurant names and ratings are made up. Live data needs Google Places and a licensed score source (phase 2).
 - Forwarding emails to a trip address needs a mail server (phase 2). Phase 1 imports by paste or file.
-- There are no accounts, no sharing and no sync. Your trip lives in this browser.
+- There are no accounts. A solo trip lives in this browser; a group trip lives on the trip server and in each member's browser.
 
 ## How it is built
 
-React + TypeScript + Vite, Leaflet with OpenStreetMap tiles, Vitest. The planner in `src/plan` is plain functions with no screen, clock or network, so the rules are tested directly (`src/plan/plan.test.ts` checks 600 random plans against every rule). `docs/ARCHITECTURE.md` has the diagrams, the phase 2 database schema and the optimizer design.
+React + TypeScript + Vite, MapLibre with OpenFreeMap vector tiles (Leaflet and OpenStreetMap when WebGL is missing, Google Maps when you save a key), Vitest. The planner in `src/plan` is plain functions with no screen, clock or network, so the rules are tested directly (`src/plan/plan.test.ts` checks 600 random plans against every rule). `docs/ARCHITECTURE.md` has the diagrams, the phase 2 database schema and the optimizer design.
 
 | Folder | What |
 |---|---|

@@ -224,3 +224,113 @@ ts	id	event	commit	hash	note	result
 2026-11-29T00:27:35Z	server-members	sync	ee738fb	430fa981c0f33976	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
 2026-11-29T00:27:36Z	server-file	run	ee738fb	430fa981c0f33976	exit 0, 3.5 s	holds
 2026-11-29T00:27:39Z	server-file	sync	ee738fb	430fa981c0f33976	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T01:05:10Z	group-words	add	b9f817c	47ea6512b16c2c9e	The activity list names the place and the day a move went to, and a run of moves by one person is one line	unchecked
+2026-11-29T01:05:10Z	device-link	add	b9f817c	ce132bdd4e16ef47	A link for another device carries the member and secret after #, never in the query, and reading it gives both back so the device joins as the same person	unchecked
+2026-11-29T01:05:10Z	refused-named	add	b9f817c	ce132bdd4e16ef47	A change the group's server refuses is named in the message shown to the user, never dropped without a word	unchecked
+2026-11-29T01:05:11Z	plan-no-loss	run	b9f817c	54f4dded66aa53c9	exit 0, 5.1 s	holds
+2026-11-29T01:05:16Z	plan-closed-days	run	b9f817c	54f4dded66aa53c9	exit 0, 5 s	holds
+2026-11-29T01:05:21Z	plan-hours	run	b9f817c	54f4dded66aa53c9	exit 0, 5 s	holds
+2026-11-29T01:05:26Z	plan-bookings	run	b9f817c	54f4dded66aa53c9	exit 0, 5 s	holds
+2026-11-29T01:05:31Z	plan-time-sums	run	b9f817c	54f4dded66aa53c9	exit 0, 5.1 s	holds
+2026-11-29T01:05:36Z	plan-finishes	run	b9f817c	54f4dded66aa53c9	exit 0, 3.7 s	holds
+2026-11-29T01:05:40Z	expenses-balance	run	b9f817c	0f61d013782d697e	exit 0, 3.6 s	holds
+2026-11-29T01:05:43Z	trip-edits	run	b9f817c	17547a2b90099ad0	exit 0, 3.6 s	holds
+2026-11-29T01:05:47Z	email-reader	run	b9f817c	5fd705d4ed0f3367	exit 0, 3.8 s	holds
+2026-11-29T01:05:51Z	calendar-export	run	b9f817c	282e079471534034	exit 0, 3.7 s	holds
+2026-11-29T01:05:54Z	trip-storage	run	b9f817c	8fe155bb1abcbdf6	exit 0, 3.6 s	holds
+2026-11-29T01:05:58Z	plan-stable	run	b9f817c	54f4dded66aa53c9	exit 0, 6.5 s	holds
+2026-11-29T01:06:04Z	plan-cheaper	run	b9f817c	14d8af79a1bc4bc0	exit 0, 4.2 s	holds
+2026-11-29T01:06:09Z	server-access	run	b9f817c	f4acefc8635c2d7f	exit 0, 4.2 s	holds
+2026-11-29T01:06:13Z	hotel-links	run	b9f817c	2e292a62f81d5625	exit 0, 3.7 s	holds
+2026-11-29T01:06:16Z	group-merge	run	b9f817c	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:06:20Z	group-once	run	b9f817c	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:06:24Z	group-replay	run	b9f817c	d2135e1728914112	exit 0, 4 s	holds
+2026-11-29T01:06:28Z	group-members	run	b9f817c	d2135e1728914112	exit 0, 3.7 s	holds
+2026-11-29T01:06:32Z	group-moves	run	b9f817c	d2135e1728914112	exit 0, 4.1 s	holds
+2026-11-29T01:06:36Z	group-fields	run	b9f817c	d2135e1728914112	exit 0, 3.7 s	holds
+2026-11-29T01:06:40Z	group-gate	run	b9f817c	d2135e1728914112	exit 0, 3.7 s	holds
+2026-11-29T01:06:43Z	group-undo	run	b9f817c	ec3372f680c46440	exit 0, 3.7 s	holds
+2026-11-29T01:06:47Z	server-overlap	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.9 s	holds
+2026-11-29T01:06:51Z	server-members	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.8 s	holds
+2026-11-29T01:06:55Z	server-file	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.7 s	holds
+2026-11-29T01:06:59Z	group-words	run	b9f817c	47ea6512b16c2c9e	exit 0, 4.2 s	holds
+2026-11-29T01:07:03Z	device-link	run	b9f817c	ce132bdd4e16ef47	exit 0, 4.3 s	holds
+2026-11-29T01:07:07Z	refused-named	run	b9f817c	ce132bdd4e16ef47	exit 0, 4.3 s	holds
+2026-11-29T01:07:32Z	group-members	run	b9f817c	d2135e1728914112	exit 0, 3.7 s	holds
+2026-11-29T01:07:36Z	group-moves	run	b9f817c	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:07:40Z	group-fields	run	b9f817c	d2135e1728914112	exit 0, 3.7 s	holds
+2026-11-29T01:07:44Z	group-gate	run	b9f817c	d2135e1728914112	exit 0, 3.7 s	holds
+2026-11-29T01:07:48Z	group-undo	run	b9f817c	ec3372f680c46440	exit 0, 3.7 s	holds
+2026-11-29T01:07:52Z	server-overlap	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.9 s	holds
+2026-11-29T01:07:56Z	server-members	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.7 s	holds
+2026-11-29T01:08:00Z	server-file	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.7 s	holds
+2026-11-29T01:08:09Z	group-members	sync	b9f817c	d2135e1728914112	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). Check re-run green.	holds
+2026-11-29T01:08:09Z	group-moves	sync	b9f817c	d2135e1728914112	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). Check re-run green.	holds
+2026-11-29T01:08:10Z	group-fields	sync	b9f817c	d2135e1728914112	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). Check re-run green.	holds
+2026-11-29T01:08:10Z	group-gate	sync	b9f817c	d2135e1728914112	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). Check re-run green.	holds
+2026-11-29T01:08:10Z	server-overlap	sync	b9f817c	47184d2cbbdaf2fb	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). Check re-run green.	holds
+2026-11-29T01:08:11Z	server-members	sync	b9f817c	47184d2cbbdaf2fb	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). Check re-run green.	holds
+2026-11-29T01:08:12Z	server-file	sync	b9f817c	47184d2cbbdaf2fb	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). Check re-run green.	holds
+2026-11-29T01:08:12Z	group-undo	sync	b9f817c	ec3372f680c46440	changes.ts, schema.ts and the test are identical to b9f817c apart from CRLF checkout. App.tsx changed this session: the time scrubber was removed, a refused-change toast and a join retry were added, and travellers count group members. The Undo path (applyTripChanges of diffTrips(after, before)) is unchanged. Check re-run green.	holds
+2026-11-29T01:08:18Z	plan-no-loss	run	b9f817c	54f4dded66aa53c9	exit 0, 5.1 s	holds
+2026-11-29T01:08:23Z	plan-closed-days	run	b9f817c	54f4dded66aa53c9	exit 0, 5 s	holds
+2026-11-29T01:08:28Z	plan-hours	run	b9f817c	54f4dded66aa53c9	exit 0, 5 s	holds
+2026-11-29T01:08:33Z	plan-bookings	run	b9f817c	54f4dded66aa53c9	exit 0, 5 s	holds
+2026-11-29T01:08:38Z	plan-time-sums	run	b9f817c	54f4dded66aa53c9	exit 0, 5.1 s	holds
+2026-11-29T01:08:43Z	plan-finishes	run	b9f817c	54f4dded66aa53c9	exit 0, 3.6 s	holds
+2026-11-29T01:08:47Z	expenses-balance	run	b9f817c	0f61d013782d697e	exit 0, 3.5 s	holds
+2026-11-29T01:08:50Z	trip-edits	run	b9f817c	17547a2b90099ad0	exit 0, 3.7 s	holds
+2026-11-29T01:08:54Z	email-reader	run	b9f817c	5fd705d4ed0f3367	exit 0, 3.7 s	holds
+2026-11-29T01:08:58Z	calendar-export	run	b9f817c	282e079471534034	exit 0, 3.6 s	holds
+2026-11-29T01:09:01Z	trip-storage	run	b9f817c	8fe155bb1abcbdf6	exit 0, 3.6 s	holds
+2026-11-29T01:09:05Z	plan-stable	run	b9f817c	54f4dded66aa53c9	exit 0, 6.4 s	holds
+2026-11-29T01:09:11Z	plan-cheaper	run	b9f817c	14d8af79a1bc4bc0	exit 0, 4.2 s	holds
+2026-11-29T01:09:15Z	server-access	run	b9f817c	f4acefc8635c2d7f	exit 0, 4.2 s	holds
+2026-11-29T01:09:20Z	hotel-links	run	b9f817c	2e292a62f81d5625	exit 0, 3.6 s	holds
+2026-11-29T01:09:23Z	group-merge	run	b9f817c	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:09:27Z	group-once	run	b9f817c	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:09:31Z	group-replay	run	b9f817c	d2135e1728914112	exit 0, 4 s	holds
+2026-11-29T01:09:35Z	group-members	run	b9f817c	d2135e1728914112	exit 0, 3.7 s	holds
+2026-11-29T01:09:39Z	group-moves	run	b9f817c	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:09:43Z	group-fields	run	b9f817c	d2135e1728914112	exit 0, 3.7 s	holds
+2026-11-29T01:09:46Z	group-gate	run	b9f817c	d2135e1728914112	exit 0, 4.1 s	holds
+2026-11-29T01:09:50Z	group-undo	run	b9f817c	ec3372f680c46440	exit 0, 3.7 s	holds
+2026-11-29T01:09:54Z	server-overlap	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.9 s	holds
+2026-11-29T01:09:58Z	server-members	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.7 s	holds
+2026-11-29T01:10:02Z	server-file	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.7 s	holds
+2026-11-29T01:10:05Z	group-words	run	b9f817c	47ea6512b16c2c9e	exit 0, 4.3 s	holds
+2026-11-29T01:10:10Z	device-link	run	b9f817c	ce132bdd4e16ef47	exit 0, 4.2 s	holds
+2026-11-29T01:10:14Z	refused-named	run	b9f817c	ce132bdd4e16ef47	exit 0, 4.2 s	holds
+2026-11-29T01:10:46Z	server-access	sync	b9f817c	f4acefc8635c2d7f	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). npx vitest run server src/collab/changes.test.ts green.	holds
+2026-11-29T01:10:47Z	group-merge	sync	b9f817c	d2135e1728914112	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). npx vitest run server src/collab/changes.test.ts green.	holds
+2026-11-29T01:10:47Z	group-once	sync	b9f817c	d2135e1728914112	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). npx vitest run server src/collab/changes.test.ts green.	holds
+2026-11-29T01:10:48Z	group-replay	sync	b9f817c	d2135e1728914112	Covered files are byte-identical to b9f817c in git; the hash differed only because Git checks them out with CRLF on Windows (core.autocrlf=true). npx vitest run server src/collab/changes.test.ts green.	holds
+2026-11-29T01:10:48Z	plan-no-loss	run	b9f817c	54f4dded66aa53c9	exit 0, 5.4 s	holds
+2026-11-29T01:10:53Z	plan-closed-days	run	b9f817c	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-29T01:10:59Z	plan-hours	run	b9f817c	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-29T01:11:04Z	plan-bookings	run	b9f817c	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-29T01:11:09Z	plan-time-sums	run	b9f817c	54f4dded66aa53c9	exit 0, 5.6 s	holds
+2026-11-29T01:11:15Z	plan-finishes	run	b9f817c	54f4dded66aa53c9	exit 0, 3.8 s	holds
+2026-11-29T01:11:19Z	expenses-balance	run	b9f817c	0f61d013782d697e	exit 0, 3.7 s	holds
+2026-11-29T01:11:22Z	trip-edits	run	b9f817c	17547a2b90099ad0	exit 0, 3.8 s	holds
+2026-11-29T01:11:26Z	email-reader	run	b9f817c	5fd705d4ed0f3367	exit 0, 3.9 s	holds
+2026-11-29T01:11:30Z	calendar-export	run	b9f817c	282e079471534034	exit 0, 3.8 s	holds
+2026-11-29T01:11:34Z	trip-storage	run	b9f817c	8fe155bb1abcbdf6	exit 0, 3.7 s	holds
+2026-11-29T01:11:38Z	plan-stable	run	b9f817c	54f4dded66aa53c9	exit 0, 7.3 s	holds
+2026-11-29T01:11:45Z	plan-cheaper	run	b9f817c	14d8af79a1bc4bc0	exit 0, 4.4 s	holds
+2026-11-29T01:11:49Z	server-access	run	b9f817c	f4acefc8635c2d7f	exit 0, 4.4 s	holds
+2026-11-29T01:11:54Z	hotel-links	run	b9f817c	2e292a62f81d5625	exit 0, 3.8 s	holds
+2026-11-29T01:11:58Z	group-merge	run	b9f817c	d2135e1728914112	exit 0, 4.1 s	holds
+2026-11-29T01:12:02Z	group-once	run	b9f817c	d2135e1728914112	exit 0, 4.1 s	holds
+2026-11-29T01:12:06Z	group-replay	run	b9f817c	d2135e1728914112	exit 0, 4.3 s	holds
+2026-11-29T01:12:10Z	group-members	run	b9f817c	d2135e1728914112	exit 0, 4 s	holds
+2026-11-29T01:12:14Z	group-moves	run	b9f817c	d2135e1728914112	exit 0, 4.2 s	holds
+2026-11-29T01:12:18Z	group-fields	run	b9f817c	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:12:22Z	group-gate	run	b9f817c	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:12:26Z	group-undo	run	b9f817c	ec3372f680c46440	exit 0, 3.9 s	holds
+2026-11-29T01:12:30Z	server-overlap	run	b9f817c	47184d2cbbdaf2fb	exit 0, 4.1 s	holds
+2026-11-29T01:12:34Z	server-members	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.9 s	holds
+2026-11-29T01:12:38Z	server-file	run	b9f817c	47184d2cbbdaf2fb	exit 0, 3.9 s	holds
+2026-11-29T01:12:42Z	group-words	run	b9f817c	47ea6512b16c2c9e	exit 0, 4.4 s	holds
+2026-11-29T01:12:46Z	device-link	run	b9f817c	ce132bdd4e16ef47	exit 0, 4.4 s	holds
+2026-11-29T01:12:51Z	refused-named	run	b9f817c	ce132bdd4e16ef47	exit 0, 4.5 s	holds

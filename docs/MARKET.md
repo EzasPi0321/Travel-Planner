@@ -27,6 +27,8 @@ Where this app already leads: Smart Auto-Plan that never breaks a closed day, an
 | Group expenses tied to members | Wanderlog, Splitwise | **Build** (this run) | The Money tab exists but each phone kept its own costs; in a group they must be shared and credited |
 | Shared packing and to-do list | Wanderlog (checklists) | **Build** (this run, behind a flag) | Cheap with the change log, used on every group trip (JR passes, eSIMs, yen cash) |
 | Date availability poll | Polling tools | **Build** (this run, behind `datePoll`) | Friends tap free dates in the group sheet and apply the best overlapping window in one click |
+| Works across networks (friends in different homes) | Wanderlog (hosted for you) | **Build the path, not the host**: hosting guide in the README, Fly.io and Railway config, a tunnel for quick tests | The biggest gap against Wanderlog: a group plans over days from different homes. Running a public service costs money and needs an owner, so the app ships ready to host and says exactly what hosting takes (HTTPS, a disk, `HOST`/`PORT`) |
+| One person on two devices | Wanderlog (accounts) | **Build** (a private link for your other device) | Without it a phone and a laptop join as two people and votes count twice; a link is enough without accounts |
 | Flight status alerts | TripIt Pro | **No** | Needs a paid flight-data API and push notifications; out of reach without a backend budget |
 | Real transit timetables and IC fares | NAVITIME | **No** | Needs licensed timetable data; the app keeps estimates and hands off to Google Maps, and says so |
 | Ticket and document storage | TripIt, Wanderlog Pro | **Not now** | Needs file storage on the server and care with personal documents; phase 2 with accounts |
@@ -37,5 +39,5 @@ Where this app already leads: Smart Auto-Plan that never breaks a closed day, an
 ## Honest limits of the group feature
 
 - Anyone with the link can see and edit the trip. There are no accounts or roles yet.
-- It needs the sync server running and reachable from friends' phones: the same Wi-Fi today (`HOST=0.0.0.0 npm run server`), or a hosted server for friends elsewhere.
+- It needs the sync server running and reachable from friends' phones: the same Wi-Fi (`npm run friends`), or a hosted `https://` server for friends elsewhere (README, *Host it for friends anywhere*). On a plain `http://` Wi-Fi address, Share falls back to an older copy command and offline reloads do not work.
 - Changes arrive within about 3 seconds while the app is open; a phone that was closed catches up when it opens.

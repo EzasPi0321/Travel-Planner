@@ -111,7 +111,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
 
       <h2>Add a cost</h2>
       <div className={shaking ? 'shake' : ''}>
-        <label className="fr"><span>What</span><input ref={whatRef} value={draft.what} placeholder="Dinner in Omoide Yokocho" onChange={(e) => setDraft({ ...draft, what: e.target.value })} /></label>
+        <label className="fr"><span>What</span><input ref={whatRef} value={draft.what} maxLength={120} placeholder="Dinner in Omoide Yokocho" onChange={(e) => setDraft({ ...draft, what: e.target.value })} /></label>
         <div className="fr"><span>Amount</span><div className="two">
           <input ref={amountRef} inputMode="decimal" aria-label="Amount" value={draft.amount} placeholder="4800" onChange={(e) => setDraft({ ...draft, amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && add()} />
           <select aria-label="Currency" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value as Currency })}><option>JPY</option><option>AUD</option><option>USD</option></select>
@@ -154,9 +154,21 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       <h2>Names and rates</h2>
       {g ? <p className="note">Names come from each person's profile in the group.</p> : <>{w.people.map((p, i) => <label key={i} className="fr"><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}</>}
       {(['AUD', 'USD'] as Currency[]).map((c) => (
-        <label key={c} className="fr"><span>1 {c} =</span><input type="number" min={1} step={0.1} value={w.rates[c]} onChange={(e) => setW({ ...w, rates: { ...w.rates, [c]: Math.max(0.01, +e.target.value || DEFAULT_RATES[c]) } })} /></label>
+        <RateInput key={`${c}-${w.rates[c]}`} c={c} value={w.rates[c]} onSet={(v) => { if (v !== w.rates[c]) setW({ ...w, rates: { ...w.rates, [c]: v } }); }} />
       ))}
       <p className="note">You can change the rates (yen per unit). Shares are in whole yen, so nobody is left a yen short.</p>
     </div>
+  );
+}
+
+/** A rate is sent when the user leaves the field or presses Enter, not per keystroke: in a group each send is a change
+ *  for everyone. An empty or bad entry goes back to the rate in use instead of sending the default. */
+function RateInput({ c, value, onSet }: { c: Currency; value: number; onSet: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const commit = () => { const v = +text; if (Number.isFinite(v) && v > 0 && v <= 100_000) onSet(v); else setText(String(value)); };
+  return (
+    <label className="fr"><span>1 {c} =</span>
+      <input type="number" min={0.01} step={0.1} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
+    </label>
   );
 }

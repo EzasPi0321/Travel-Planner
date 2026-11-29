@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
-import { fmtDay, toHM } from '../dates';
+import { fmtDay } from '../dates';
 import type { Group } from '../collab/useGroup';
-import { interpolateAlongPath, resolveLegGeometry } from '../plan/routeGeo';
 import { dayEndpoints, type BasePoint, type DaySim } from '../plan/schedule';
 import type { Booking, ISODate, LatLng, Place, Trip } from '../types';
-import type { Line, Pin, ScrubMarker } from '../ui/MapView';
+import type { Line, Pin } from '../ui/MapView';
 
-export const DAY_COLORS = ['#1D4ED8', '#9F1239', '#0D9488', '#6D28D9', '#B45309', '#0369A1', '#4338CA'];
+/** Seven day colours chosen to stay apart from each other on a map: blue, red, green, orange, purple, teal, pink. */
+export const DAY_COLORS = ['#1D4ED8', '#C2185B', '#15803D', '#C2410C', '#7C3AED', '#0E7490', '#A16207'];
 export const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length];
 
 const hasPos = (p: { lat: number; lng: number }) => Number.isFinite(p.lat) && Number.isFinite(p.lng);
@@ -17,12 +17,11 @@ interface MapDataArgs {
   byId: Map<string, Place>;
   focusDay: ISODate | null;
   hotPlace: string | null;
-  scrubMin: number | null;
   group: Group | null;
 }
 
-/** Compute memoized map pins, route lines, bases, and scrubber marker without rebuilding geometry on hover/scrub. */
-export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, scrubMin, group }: MapDataArgs) {
+/** Compute memoized map pins, route lines and bases without rebuilding geometry on hover. */
+export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group }: MapDataArgs) {
   const hotelBookings = useMemo<Booking[]>(
     () => viewTrip.bookings.filter((b) => b.kind === 'hotel'),
     [viewTrip.bookings],
@@ -88,49 +87,11 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, scrub
     return { basePins: outPins, lines: outLines, allBases: bases };
   }, [sims, viewTrip, byId, focusDay, group, hotelBookings.length]);
 
-  const focusIdx = useMemo(() => (focusDay ? sims.findIndex((s) => s.date === focusDay) : -1), [focusDay, sims]);
-  const focusSim = focusIdx >= 0 ? sims[focusIdx] : null;
-
-  const scrubInfo = useMemo<{ min: number; max: number; cur: number; marker: ScrubMarker; activePlaceId: string | null } | null>(() => {
-    if (!focusSim || !focusSim.rows.length) return null;
-    const ep = dayEndpoints(viewTrip, focusSim.date);
-    const first = focusSim.rows[0];
-    const min = Math.max(0, first.arrive - first.leg.min);
-    const max = focusSim.backAt || focusSim.rows[focusSim.rows.length - 1].end;
-    const cur = Math.min(max, Math.max(min, scrubMin ?? min));
-    const color = dayColor(focusIdx);
-
-    let prev: LatLng = ep.start;
-    for (const r of focusSim.rows) {
-      const leave = r.arrive - r.leg.min;
-      if (cur <= r.arrive) {
-        const span = Math.max(1, r.arrive - leave);
-        const geo = resolveLegGeometry(prev, r.place, r.leg.walk);
-        const full = [prev, ...geo.points, r.place];
-        const pos = interpolateAlongPath(full, (cur - leave) / span);
-        return { min, max, cur, activePlaceId: r.place.id, marker: { pos, color, label: `${toHM(cur)} · ${r.leg.walk ? 'Walking' : 'On train'} to ${r.place.name}` } };
-      }
-      if (cur <= r.end) {
-        return { min, max, cur, activePlaceId: r.place.id, marker: { pos: r.place, color, label: `${toHM(cur)} · At ${r.place.name}` } };
-      }
-      prev = r.place;
-    }
-    if (focusSim.back) {
-      const last = focusSim.rows[focusSim.rows.length - 1];
-      const span = Math.max(1, focusSim.backAt - last.end);
-      const geo = resolveLegGeometry(last.place, ep.end, focusSim.back.walk);
-      const full = [last.place, ...geo.points, ep.end];
-      const pos = interpolateAlongPath(full, (cur - last.end) / span);
-      return { min, max, cur, activePlaceId: null, marker: { pos, color, label: `${toHM(cur)} · Back to ${ep.end.name}` } };
-    }
-    return null;
-  }, [focusSim, focusIdx, scrubMin, viewTrip]);
-
-  const activeSpot = hotPlace ?? scrubInfo?.activePlaceId ?? null;
+  const activeSpot = hotPlace;
   const displayPins = useMemo(
     () => (activeSpot ? basePins.map((p) => (p.id === activeSpot ? { ...p, hot: true } : p)) : basePins),
     [basePins, activeSpot],
   );
 
-  return { hotelBookings, displayPins, lines, allBases, focusSim, scrubInfo, activeSpot };
+  return { hotelBookings, displayPins, lines, allBases };
 }

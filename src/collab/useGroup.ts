@@ -37,12 +37,35 @@ export function shareLink(appUrl: string, s: Session): string {
   if (norm(s.serverUrl) !== norm(u.origin)) q.set('server', norm(s.serverUrl));
   return `${u.origin}${u.pathname}?${q.toString()}`;
 }
-/** Read ?join=CODE&server=URL from the address bar. */
-export function readJoinLink(href: string): Session | null {
+/** A link that opens the same trip as the same person on another device. The secret goes after #,
+ *  so browsers never send it to any server; the app removes it from the address bar once read. */
+export function deviceLink(appUrl: string, s: Session, memberId: string, token: string): string {
+  return `${shareLink(appUrl, s)}#me=${encodeURIComponent(memberId)}~${encodeURIComponent(token)}`;
+}
+/** Read ?join=CODE&server=URL (and #me=ID~SECRET from a device link) from the address bar. */
+export function readJoinLink(href: string): (Session & { memberId?: string }) | null {
   const u = new URL(href);
   const code = u.searchParams.get('join');
   if (!code || !/^[a-z0-9]{4,24}$/i.test(code)) return null;
-  return { code: code.toLowerCase(), serverUrl: norm(u.searchParams.get('server') ?? u.origin) };
+  const s: Session & { memberId?: string } = { code: code.toLowerCase(), serverUrl: norm(u.searchParams.get('server') ?? u.origin) };
+  const me = /^#me=([^~]+)~(.+)$/.exec(u.hash);
+  if (me) { s.memberId = decodeURIComponent(me[1]); s.token = decodeURIComponent(me[2]); }
+  return s;
+}
+
+/** Name what the server refused, in the user's words. */
+export function refusedText(lost: Envelope[]): string {
+  const name = (e: Envelope): string => {
+    const c = e.change;
+    if (c.kind === 'addPlace' || c.kind === 'updatePlace') return c.place.name;
+    if (c.kind === 'addExpense') return c.expense.what;
+    if (c.kind === 'addTodo') return c.todo.text;
+    if (c.kind === 'comment') return 'your comment';
+    return 'a change';
+  };
+  const cut = (t: string) => (t.length > 40 ? `${t.slice(0, 38)}…` : t);
+  const first = cut(name(lost[0]));
+  return `${lost.length > 1 ? `${first} and ${lost.length - 1} more` : first} could not be saved to the group. A name may be too long. Shorten it and add it again.`;
 }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -80,6 +103,8 @@ export function useGroup(local: Local) {
   /** the group trip's own forwarding address: forwarded bookings land in the group */
   const [inboundEmail, setInboundEmail] = useState('');
   const [error, setError] = useState('');
+  /** what the server just refused to save, in words, so the app can say so instead of letting it vanish */
+  const [refused, setRefused] = useState<{ n: number; text: string } | null>(null);
   const sending = useRef(false);
   const latest = useRef({ state, pending });
   latest.current = { state, pending };
@@ -113,7 +138,11 @@ export function useGroup(local: Local) {
       const r = await call<{ state: SharedState; inboundEmail?: string; rejected?: string[]; token?: string }>(`${norm(session.serverUrl)}/api/shared/${session.code}/changes`, { method: 'POST', body: JSON.stringify({ changes: p }), headers: token ? { 'x-member-token': token } : {} });
       if (r.token) { keepToken(session.code, r.token); const s2 = { ...session, token: r.token }; write(SESSION_KEY, s2); setSession(s2); }
       // a change the server refused will never apply: drop it rather than resend it forever
-      if (r.rejected?.length) setPending((q) => q.filter((e) => !r.rejected!.includes(e.id)));
+      if (r.rejected?.length) {
+        const lost = p.filter((e) => r.rejected!.includes(e.id));
+        setPending((q) => q.filter((e) => !r.rejected!.includes(e.id)));
+        if (lost.length) setRefused((x) => ({ n: (x?.n ?? 0) + 1, text: refusedText(lost) }));
+      }
       accept(r.state);
       if (r.inboundEmail) setInboundEmail(r.inboundEmail);
     } catch (e) {
@@ -191,9 +220,10 @@ export function useGroup(local: Local) {
     const st0 = await peekGroup(s);
     const already = st0.members.some((m) => m.id === p.id);
     const changes = already ? [envelope(p.id, { kind: 'profile', member: { ...p, joinedAt: '' } })] : [envelope(p.id, { kind: 'join', member: { ...p, joinedAt: '' } })];
-    const saved = tokenFor(s.code);
-    const r = await call<{ state: SharedState; token?: string }>(`${norm(s.serverUrl)}/api/shared/${s.code}/changes`, { method: 'POST', body: JSON.stringify({ changes }), headers: saved ? { 'x-member-token': saved } : {} });
-    begin({ ...s, token: r.token ?? saved }, p, r.state);
+    const saved = s.token ?? tokenFor(s.code);
+    const r = await call<{ state: SharedState; token?: string; rejected?: string[] }>(`${norm(s.serverUrl)}/api/shared/${s.code}/changes`, { method: 'POST', body: JSON.stringify({ changes }), headers: saved ? { 'x-member-token': saved } : {} });
+    if (r.rejected?.length) throw new Error(already ? `This device can't join as ${p.name}: open the trip on a device that already is ${p.name} and use "Open on another device".` : 'The trip could not add you. Check your name, then try again.');
+    begin({ serverUrl: s.serverUrl, code: s.code, token: r.token ?? saved }, p, r.state);
   };
 
   /** Leave the group; your own trip comes back. Asks first when changes have not reached the group. Returns whether it left. */
@@ -209,5 +239,5 @@ export function useGroup(local: Local) {
   const renameMe = (p: Profile) => { saveProfile(p); setMe(p); if (session) send([{ kind: 'profile', member: { ...p, joinedAt: '' } }]); };
 
   const group: Group | null = session && me && view ? { session, me, state: view, pending: pending.length, online, act: (c) => send([c]), leave } : null;
-  return { trip: view?.trip ?? local.trip, update, group, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '' };
+  return { trip: view?.trip ?? local.trip, update, group, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '', refused };
 }

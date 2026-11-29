@@ -1,0 +1,6 @@
+FAIL refused-named: seeded defect: a refused change is not named, so the user cannot tell what was lost
+   × group words and links > G3 a refused change is named in the message, so it never vanishes without a word 4ms
+     → expected 'a change could not be saved to the gr…' to contain 'Tiny ramen place'
+AssertionError: expected 'a change could not be saved to the gr…' to contain 'Tiny ramen place'
+Expected: "Tiny ramen place"
+Received: "a change could not be saved to the group. A name may be too long. Shorten it and add it again."

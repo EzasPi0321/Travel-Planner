@@ -6,7 +6,7 @@ import { applyTripChanges, diffTrips, type SharedState } from './collab/changes'
 import { Avatar } from './collab/GroupSheet';
 import { peekGroup, readJoinLink, useGroup, type Session } from './collab/useGroup';
 import { emptyTrip, seedTrip } from './data/seed';
-import { fmtDay, toHM, tripDays } from './dates';
+import { fmtDay, tripDays } from './dates';
 import { ExpensesPane, FEATURES, formatTripItinerary, resetFeatures } from './features';
 import { GroupContext } from './features/talk/PlaceTalk';
 import { useSheetDrag } from './hooks/useSheetDrag';
@@ -53,6 +53,13 @@ export function App() {
   const [joinPreview, setJoinPreview] = useState<SharedState | null>(null);
   const [joinError, setJoinError] = useState('');
   const joinChecked = useRef(false);
+  /** Open the trip a link points at, and say in plain words why when it can't. */
+  const lookAtLink = useCallback((s: Session) => {
+    setJoinError(''); setJoinPreview(null);
+    peekGroup(s).then(setJoinPreview).catch((e: Error) => setJoinError(/not valid|404/i.test(e.message)
+      ? 'No trip uses this link. Check that it was copied whole, or ask for a new one.'
+      : `Can't reach the trip's server at ${s.serverUrl}. The person who shared the link needs to keep it running, and this device has to reach it: the same Wi-Fi, or a public address.`));
+  }, []);
   const [tab, setTab] = useState<'plan' | 'bookings' | 'money'>('plan');
   const [modal, setModal] = useState<Modal>(null);
   const [shownModal, setShownModal] = useState<Modal>(null);
@@ -74,7 +81,6 @@ export function App() {
   const [focusDay, setFocusDay] = useState<ISODate | null>(null);
   const [hotPlace, setHotPlace] = useState<string | null>(null);
   const [arrived, setArrived] = useState<string | null>(null);
-  const [scrubMin, setScrubMin] = useState<number | null>(null);
   const [dragTarget, setDragTarget] = useState<{ id: string; to: ISODate | 'wish'; index?: number } | null>(null);
   const dragIdRef = useRef<string | null>(null);
   const [addingHotel, setAddingHotel] = useState(false);
@@ -88,12 +94,18 @@ export function App() {
     if (!s) return;
     if (group && group.session.code === s.code) { window.history.replaceState(null, '', window.location.pathname); return; }
     setModal({ kind: 'join', session: s });
-    peekGroup(s).then(setJoinPreview).catch((e: Error) => setJoinError(`${e.message}. Check that the trip's server is running and reachable from this device.`));
+    lookAtLink(s);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group]);
 
   const defaultServer = typeof window !== 'undefined' ? (window.location.port === '5173' || window.location.port === '4173' ? `${window.location.protocol}//${window.location.hostname}:8787` : window.location.origin) : '';
 
-  const viewTrip = useMemo(() => (dragTarget ? movePlace(trip, dragTarget.id, dragTarget.to, dragTarget.index) : trip), [trip, dragTarget]);
+  // In a group every member travels: the plan's fees and passes count at least the people in the group.
+  const memberCount = group ? group.state.members.filter((m) => m.id !== 'email').length : 0;
+  const viewTrip = useMemo(() => {
+    const t = dragTarget ? movePlace(trip, dragTarget.id, dragTarget.to, dragTarget.index) : trip;
+    return memberCount > t.travellers ? { ...t, travellers: Math.min(30, memberCount) } : t;
+  }, [trip, dragTarget, memberCount]);
   const days = useMemo(() => tripDays(viewTrip.start, viewTrip.end), [viewTrip.start, viewTrip.end]);
   const byId = useMemo(() => new Map(viewTrip.places.map((p) => [p.id, p])), [viewTrip.places]);
   const sims = useMemo(() => simulateTrip(viewTrip), [viewTrip]);
@@ -106,6 +118,8 @@ export function App() {
     setToastOpen(true);
     toastTimerRef.current = window.setTimeout(() => setToastOpen(false), 2800);
   }, []);
+  // a change the group's server refused: say so, never let it vanish quietly
+  useEffect(() => { if (groupApi.refused) flash(groupApi.refused.text); }, [groupApi.refused, flash]);
 
   const seenVersion = useRef<number | null>(null);
   useEffect(() => {
@@ -206,8 +220,8 @@ export function App() {
   }, []);
   const onDragFinish = useCallback(() => { dragIdRef.current = null; setDragTarget(null); }, []);
 
-  const { hotelBookings, displayPins, lines, allBases, focusSim, scrubInfo, activeSpot } = useTripMapData({
-    viewTrip, sims, byId, focusDay, hotPlace, scrubMin, group,
+  const { hotelBookings, displayPins, lines, allBases } = useTripMapData({
+    viewTrip, sims, byId, focusDay, hotPlace, group,
   });
 
   const outsideBookings = useMemo(
@@ -233,7 +247,6 @@ export function App() {
 
   const onToggleDay = useCallback((d: ISODate) => {
     setFocusDay((cur) => (cur === d ? null : d));
-    setScrubMin(null);
   }, []);
 
   const onCopyItinerary = useMemo(() => (formatTripItinerary ? async () => {
@@ -270,7 +283,7 @@ export function App() {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <h1>{trip.name}</h1>
                 <div className="title-meta">
-                  {trip.travellers} traveller{trip.travellers > 1 ? 's' : ''}, {days.length} day{days.length === 1 ? '' : 's'}
+                  {viewTrip.travellers} traveller{viewTrip.travellers > 1 ? 's' : ''}, {days.length} day{days.length === 1 ? '' : 's'}
                   {hotelBookings.length === 1 ? `, ${hotelBookings[0].title}` : hotelBookings.length > 1 ? `, ${hotelBookings.length} hotels` : ''}
                   <button type="button" className="mobile-meta-toggle" aria-expanded={datesOpenMobile} onClick={() => setDatesOpenMobile(!datesOpenMobile)}>
                     {datesOpenMobile ? 'Hide dates' : `${fmtDay(trip.start)} – ${fmtDay(trip.end)} · ${(['Fastest', 'Balanced', 'Cheapest'] as const)[trip.weight]}`}
@@ -325,7 +338,7 @@ export function App() {
           </TabList>
 
           {tab === 'money' && ExpensesPane ? (
-            <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={trip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? trip.start} /></div>
+            <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? trip.start} /></div>
           ) : tab === 'plan' ? (
             <div className="pane" key="plan">
               <PlanControls
@@ -361,7 +374,7 @@ export function App() {
                   focused={!focusDay || focusDay === s.date}
                   isDaySelected={focusDay === s.date}
                   onToggleDay={onToggleDay}
-                  hotPlace={hotPlace ?? scrubInfo?.activePlaceId ?? null}
+                  hotPlace={hotPlace}
                   onHot={setHotPlace}
                   onDrop={onDrop}
                   onDragStartId={onDragStartId}
@@ -423,7 +436,6 @@ export function App() {
             <MapView
               pins={displayPins}
               lines={lines}
-              scrub={scrubInfo?.marker ?? null}
               googleKey={googleKey || undefined}
               fitKey={`${viewTrip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
               onHover={setHotPlace}
@@ -443,7 +455,7 @@ export function App() {
           {sims.some((s) => s.rows.length > 0) && (
             <div className="map-hud" role="group" aria-label="Filter route by day">
               <div className="hud-pills">
-                <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => { setFocusDay(null); setScrubMin(null); }}>All days</button>
+                <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => setFocusDay(null)}>All days</button>
                 {sims.map((s, i) => (s.rows.length ? (
                   <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date} onClick={() => onToggleDay(s.date)}>
                     <i style={{ background: dayColor(i) }} />Day {i + 1}
@@ -451,24 +463,6 @@ export function App() {
                 ) : null))}
               </div>
               <div className="hud-key" aria-hidden>Solid: train · Dotted: walk</div>
-            </div>
-          )}
-          {scrubInfo && !picking && focusSim && (
-            <div className="scrub-bar">
-              <div className="scrub-top">
-                <b>{toHM(scrubInfo.cur)}</b>
-                <span>{scrubInfo.marker.label.replace(/^\d\d:\d\d · /, '')}</span>
-              </div>
-              <div style={{ position: 'relative' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--subtle)', marginBottom: 2, fontVariantNumeric: 'tabular-nums' }}>
-                  {focusSim.rows.map((r, idx) => (
-                    <span key={r.place.id} style={{ fontWeight: activeSpot === r.place.id ? 600 : 400, color: activeSpot === r.place.id ? 'var(--accent)' : undefined }}>
-                      {idx + 1} · {toHM(r.start)}
-                    </span>
-                  ))}
-                </div>
-                <input type="range" aria-label="Scrub day route time" min={scrubInfo.min} max={scrubInfo.max} step={1} value={scrubInfo.cur} onChange={(e) => setScrubMin(Number(e.target.value))} />
-              </div>
             </div>
           )}
         </main>
@@ -537,6 +531,8 @@ export function App() {
               preview={joinPreview}
               me={groupApi.me}
               error={joinError}
+              onRetry={() => lookAtLink(shownModal.session)}
+              asMember={(shownModal.session as Session & { memberId?: string }).memberId}
               onJoin={async (p) => { await groupApi.join(shownModal.session, { ...p }); window.history.replaceState(null, '', window.location.pathname); flash(`You joined ${joinPreview?.trip.name ?? 'the trip'}`); }}
               onClose={() => { setModal(null); window.history.replaceState(null, '', window.location.pathname); }}
             />

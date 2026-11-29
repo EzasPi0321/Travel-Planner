@@ -8,6 +8,7 @@ import type { Booking, Trip } from '../types';
 import { EVENT_LABEL } from './DayBlock';
 import { IBed, ICheck, ICopy, IPlane, ITrash } from './icons';
 import { Expander } from './motion';
+import { copyTextFallback } from '../utils/clipboard';
 
 interface Props {
   trip: Trip;
@@ -157,7 +158,8 @@ export function BookingsPane({
                 className="chip"
                 onClick={() => {
                   if (!groupInboundEmail) return;
-                  navigator.clipboard?.writeText(groupInboundEmail).then(() => {
+                  copyTextFallback(groupInboundEmail).then((ok) => {
+                    if (!ok) return;
                     window.clearTimeout(copyTimerRef.current);
                     setCopiedAddr(true);
                     copyTimerRef.current = window.setTimeout(() => setCopiedAddr(false), 1800);
@@ -177,7 +179,8 @@ export function BookingsPane({
                 type="button"
                 className="chip"
                 onClick={() => {
-                  navigator.clipboard?.writeText(sync.inboundEmail).then(() => {
+                  copyTextFallback(sync.inboundEmail).then((ok) => {
+                    if (!ok) return;
                     window.clearTimeout(copyTimerRef.current);
                     setCopiedAddr(true);
                     copyTimerRef.current = window.setTimeout(() => setCopiedAddr(false), 1800);
