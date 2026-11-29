@@ -196,3 +196,31 @@ ts	id	event	commit	hash	note	result
 2026-11-28T18:39:10Z	server-members	sync	44ad982	a839a17750f4176f	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
 2026-11-28T18:39:10Z	server-file	run	44ad982	a839a17750f4176f	exit 0, 3.5 s	holds
 2026-11-28T18:39:14Z	server-file	sync	44ad982	a839a17750f4176f	added datePoll change type and bestDateWindow; existing properties re-verified green	holds
+2026-11-29T00:26:42Z	trip-edits	run	ee738fb	17547a2b90099ad0	exit 0, 3.5 s	holds
+2026-11-29T00:26:45Z	trip-edits	sync	ee738fb	17547a2b90099ad0	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:26:46Z	plan-cheaper	run	ee738fb	14d8af79a1bc4bc0	exit 0, 4.1 s	holds
+2026-11-29T00:26:50Z	plan-cheaper	sync	ee738fb	14d8af79a1bc4bc0	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:26:50Z	server-access	run	ee738fb	195e0954594b84c5	exit 0, 4.1 s	holds
+2026-11-29T00:26:54Z	server-access	sync	ee738fb	195e0954594b84c5	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:26:55Z	group-merge	run	ee738fb	7e0c79d87a004a50	exit 0, 3.8 s	holds
+2026-11-29T00:26:59Z	group-merge	sync	ee738fb	7e0c79d87a004a50	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:26:59Z	group-once	run	ee738fb	7e0c79d87a004a50	exit 0, 3.8 s	holds
+2026-11-29T00:27:03Z	group-once	sync	ee738fb	7e0c79d87a004a50	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:27:03Z	group-replay	run	ee738fb	7e0c79d87a004a50	exit 0, 3.9 s	holds
+2026-11-29T00:27:07Z	group-replay	sync	ee738fb	7e0c79d87a004a50	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:27:07Z	group-members	run	ee738fb	7e0c79d87a004a50	exit 0, 3.5 s	holds
+2026-11-29T00:27:11Z	group-members	sync	ee738fb	7e0c79d87a004a50	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:27:11Z	group-moves	run	ee738fb	7e0c79d87a004a50	exit 0, 3.8 s	holds
+2026-11-29T00:27:15Z	group-moves	sync	ee738fb	7e0c79d87a004a50	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:27:16Z	group-fields	run	ee738fb	7e0c79d87a004a50	exit 0, 3.5 s	holds
+2026-11-29T00:27:19Z	group-fields	sync	ee738fb	7e0c79d87a004a50	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:27:20Z	group-gate	run	ee738fb	7e0c79d87a004a50	exit 0, 3.5 s	holds
+2026-11-29T00:27:23Z	group-gate	sync	ee738fb	7e0c79d87a004a50	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:27:23Z	group-undo	run	ee738fb	63d73d5d33da22f6	exit 0, 3.5 s	holds
+2026-11-29T00:27:27Z	group-undo	sync	ee738fb	63d73d5d33da22f6	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:27:27Z	server-overlap	run	ee738fb	430fa981c0f33976	exit 0, 3.7 s	holds
+2026-11-29T00:27:31Z	server-overlap	sync	ee738fb	430fa981c0f33976	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:27:32Z	server-members	run	ee738fb	430fa981c0f33976	exit 0, 3.5 s	holds
+2026-11-29T00:27:35Z	server-members	sync	ee738fb	430fa981c0f33976	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
+2026-11-29T00:27:36Z	server-file	run	ee738fb	430fa981c0f33976	exit 0, 3.5 s	holds
+2026-11-29T00:27:39Z	server-file	sync	ee738fb	430fa981c0f33976	verified green after Round 2-4 fixes (shiftTripDates, diffTrips meta, Railway proxy IP, active trip cap)	holds
