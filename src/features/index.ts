@@ -7,6 +7,7 @@ import { Checklist as Todos, clearTodos } from './checklist/Checklist';
 import { DatePoll as Poll } from './datepoll/DatePoll';
 import { googleMapsDayUrl as gmapsDayUrl, formatTripItinerary as fmtItinerary, downloadItinerary as dlItinerary } from './export/routeExport';
 import { suggestFromCatalogue as suggestCat, aiPlaceSuggestions as aiSuggest } from './suggest/placeSuggest';
+import { CityIdeas as Ideas } from './suggest/IdeasPanel';
 
 export const FEATURES = {
   food: true, // food near a stop, sample ratings
@@ -18,6 +19,7 @@ export const FEATURES = {
   datePoll: true, // "When can everyone go?" date availability poll in GroupSheet (src/features/datepoll)
   exportRoute: true, // Multi-stop Google Maps route & itinerary copy (src/features/export)
   placeSuggest: true, // Curated + optional AI place suggestions in AddPlaceSheet (src/features/suggest)
+  cityIdeas: true, // List cities, Claude suggests places for the trip dates; Not interested steers later ideas (src/features/suggest/cityIdeas.ts)
 } as const;
 
 export const FoodSheet = FEATURES.food ? Food : null;
@@ -30,6 +32,7 @@ export const formatTripItinerary = FEATURES.exportRoute ? fmtItinerary : null;
 export const downloadItinerary = FEATURES.exportRoute ? dlItinerary : null;
 export const suggestFromCatalogue = FEATURES.placeSuggest ? suggestCat : null;
 export const aiPlaceSuggestions = FEATURES.placeSuggest ? aiSuggest : null;
+export const CityIdeas = FEATURES.cityIdeas ? Ideas : null;
 
 /** Clear what features store when the user starts a fresh trip. */
 export function resetFeatures() { clearWallet(); clearTodos(); }

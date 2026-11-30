@@ -1,0 +1,115 @@
+import { useState } from 'react';
+import type { Place, Trip } from '../../types';
+import { Spinner } from '../../ui/icons';
+import { useDelayedBusy } from '../../ui/motion';
+import { aiCityIdeas, avoidedKinds, PASS_REASONS, type Idea } from './cityIdeas';
+
+interface Props {
+  trip: Trip;
+  apiKey?: string;
+  /** add one place to the wishlist and keep this panel open */
+  onAdd: (p: Place) => void;
+  /** change the trip's cities or passed-on ideas (shared with the group in a group trip) */
+  onTrip: (f: (t: Trip) => Trip) => void;
+}
+
+/** "Ideas for your cities": list the cities, ask Claude, add or pass on each idea. */
+export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
+  const cities = trip.cities ?? [];
+  const passed = trip.notInterested ?? [];
+  const [text, setText] = useState('');
+  const [ideas, setIdeas] = useState<Idea[] | null>(null);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [passing, setPassing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const showSpin = useDelayedBusy(busy);
+  const fromPlaces = [...new Set(trip.places.map((p) => p.city).filter((c): c is string => !!c))].filter((c) => !cities.some((x) => x.toLowerCase() === c.toLowerCase()));
+
+  const addCity = (raw: string) => {
+    const c = raw.trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!c || cities.some((x) => x.toLowerCase() === c.toLowerCase()) || cities.length >= 20) { setText(''); return; }
+    onTrip((t) => ({ ...t, cities: [...(t.cities ?? []), c] }));
+    setText('');
+  };
+  const removeCity = (c: string) => onTrip((t) => {
+    const rest = (t.cities ?? []).filter((x) => x !== c);
+    return { ...t, cities: rest.length ? rest : undefined };
+  });
+  const ask = async () => {
+    if (!apiKey || !cities.length) return;
+    setBusy(true); setErr('');
+    try {
+      const got = await aiCityIdeas(apiKey, trip);
+      setIdeas(got); setAdded(new Set());
+      if (!got.length) setErr('No new ideas this time. Add another city, or clear what you passed on.');
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const pass = (idea: Idea, reason: string) => {
+    onTrip((t) => ({ ...t, notInterested: [...(t.notInterested ?? []), { name: idea.place.name, city: idea.place.city, kind: idea.kind, reason }].slice(-300) }));
+    // the app learns at once: drop this idea, and every idea of that kind when it is not their thing
+    setIdeas((xs) => (xs ?? []).filter((x) => x.place.id !== idea.place.id && !(reason === PASS_REASONS[0] && x.kind === idea.kind)));
+    setPassing(null);
+  };
+  const avoid = avoidedKinds(passed);
+
+  return (
+    <div className="ideas">
+      <div className="sh-sub">Ideas for your cities</div>
+      <div className="samples" style={{ marginTop: 6 }}>
+        {cities.map((c) => (
+          <button key={c} type="button" className="chip" aria-label={`Remove ${c}`} onClick={() => removeCity(c)}
+            style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}>{c} ×</button>
+        ))}
+        {fromPlaces.slice(0, 4).map((c) => (
+          <button key={c} type="button" className="chip" onClick={() => addCity(c)}>+ {c}</button>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <input className="paste" style={{ minHeight: 38, padding: '8px 10px', fontFamily: 'var(--sans)', fontSize: 14, flex: 1 }}
+          placeholder={cities.length ? 'Add another city' : 'A city you want to visit, e.g. Kyoto'} value={text} maxLength={60}
+          aria-label="City to visit" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addCity(text); }} />
+        <button type="button" className="ghost" disabled={!text.trim()} onClick={() => addCity(text)}>Add city</button>
+      </div>
+      {apiKey ? (
+        <button type="button" className="btn" style={{ marginTop: 8, width: '100%' }} disabled={!cities.length || busy} onClick={ask}>
+          {showSpin && <Spinner />}
+          {busy ? 'Asking Claude…' : ideas ? 'More ideas' : `Ideas for ${trip.start.slice(5) === trip.end.slice(5) ? 'your dates' : 'these dates'}`}
+        </button>
+      ) : (
+        <p className="note">Add your Claude API key in Settings to get ideas for these cities.</p>
+      )}
+      {err && <p className="note" role="status" style={{ color: 'var(--err)' }}>{err}</p>}
+
+      {ideas?.map((idea) => (
+        <div key={idea.place.id} className="stop idea" style={{ gridTemplateColumns: '1fr auto' }}>
+          <div className="n">
+            {idea.place.name}
+            <small>{[idea.place.city, idea.place.area].filter(Boolean).join(', ')} · {idea.kind}{idea.place.open ? ` · ${idea.place.open}–${idea.place.close}` : ''}</small>
+            {idea.why && <small className="idea-why">{idea.why}</small>}
+            {idea.dateNote && <small className="idea-date">{idea.dateNote}</small>}
+            {passing === idea.place.id && (
+              <span className="samples" style={{ marginTop: 6 }} role="group" aria-label={`Why pass on ${idea.place.name}`}>
+                {PASS_REASONS.map((r) => <button key={r} type="button" className="chip" onClick={() => pass(idea, r)}>{r === PASS_REASONS[0] ? `No ${idea.kind}` : r}</button>)}
+              </span>
+            )}
+          </div>
+          <div className="acts">
+            {added.has(idea.place.id) ? <span className="note" style={{ paddingTop: 6 }}>Added</span> : <>
+              <button type="button" className="chip" aria-expanded={passing === idea.place.id} onClick={() => setPassing(passing === idea.place.id ? null : idea.place.id)}>Not interested</button>
+              <button type="button" className="chip" style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}
+                onClick={() => { onAdd({ ...idea.place }); setAdded((s) => new Set(s).add(idea.place.id)); }}>Add</button>
+            </>}
+          </div>
+        </div>
+      ))}
+
+      {passed.length > 0 && (
+        <p className="note">
+          Passed on {passed.length} idea{passed.length === 1 ? '' : 's'}{avoid.length ? `; no more ${avoid.join(', ')}` : ''}.{' '}
+          <button type="button" className="linkbtn" onClick={() => onTrip((t) => ({ ...t, notInterested: undefined }))}>Forget these</button>
+        </p>
+      )}
+    </div>
+  );
+}

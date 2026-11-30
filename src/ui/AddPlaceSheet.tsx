@@ -7,7 +7,7 @@ import { useDelayedBusy } from './motion';
 import { DOW, isISO } from '../dates';
 import { newId } from '../import/toBookings';
 import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
-import { aiPlaceSuggestions, suggestFromCatalogue } from '../features';
+import { aiPlaceSuggestions, CityIdeas, suggestFromCatalogue } from '../features';
 
 interface Props {
   open?: boolean;
@@ -21,11 +21,15 @@ interface Props {
   googleKey?: string;
   trip?: Trip;
   apiKey?: string;
+  /** add a suggested idea and keep the sheet open (adding several ideas in a row) */
+  onAddIdea?: (p: Place) => void;
+  /** change the trip itself: its cities and the ideas passed on */
+  onTrip?: (f: (t: Trip) => Trip) => void;
 }
 
 const CITIES = ['All', 'Tokyo', 'Kyoto', 'Osaka', 'Nara', 'Hakone', 'Kamakura', 'Hiroshima', 'Kanazawa', 'Sapporo', 'Fukuoka'];
 
-export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClose, picked, onPickMode, googleKey, trip, apiKey }: Props) {
+export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClose, picked, onPickMode, googleKey, trip, apiKey, onAddIdea, onTrip }: Props) {
   const init = editing ?? draft;
   const [q, setQ] = useState('');
   const [city, setCity] = useState('All');
@@ -172,6 +176,10 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
             </div>
           )}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
+
+          {!q.trim() && city === 'All' && CityIdeas && trip && onTrip && onAddIdea && (
+            <div style={{ marginTop: 12 }}><CityIdeas trip={trip} apiKey={apiKey} onAdd={onAddIdea} onTrip={onTrip} /></div>
+          )}
 
           {!q.trim() && city === 'All' && (curatedSugs.length > 0 || (apiKey && aiPlaceSuggestions && trip)) && (
             <div style={{ marginTop: 12 }}>

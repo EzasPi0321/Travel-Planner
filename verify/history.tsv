@@ -403,3 +403,87 @@ ts	id	event	commit	hash	note	result
 2026-11-29T01:28:02Z	device-link	run	e662aaf	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
 2026-11-29T01:28:07Z	refused-named	run	e662aaf	b0c9b289a7ca5c8a	exit 0, 4.5 s	holds
 2026-11-29T01:28:11Z	share-reachable	run	e662aaf	b0c9b289a7ca5c8a	exit 0, 4.5 s	holds
+2026-11-30T02:16:18Z	ideas-no-repeat	add	e798206	9320aab10ef2556b	An idea the traveller passed on, or a place already in the trip, is never suggested again for that trip, whatever its capitalisation	unchecked
+2026-11-30T02:16:19Z	ideas-avoid-kind	add	e798206	9320aab10ef2556b	A kind of place passed on as not my kind of thing, or passed on twice, is left out of later ideas and named in the request to Claude	unchecked
+2026-11-30T02:16:19Z	ideas-usable	add	e798206	9320aab10ef2556b	Every idea kept has valid coordinates, opening hours the day planner can use and a visit length of 15 to 600 minutes, and no two ideas or trip places share one spot	unchecked
+2026-11-30T02:16:19Z	ideas-group-sync	add	e798206	53917ccc359b2cb8	In a group trip, the cities and passed-on ideas reach everyone as a trip change that the server's rules accept	unchecked
+2026-11-30T02:16:20Z	plan-no-loss	run	e798206	54f4dded66aa53c9	exit 0, 5.1 s	holds
+2026-11-30T02:16:25Z	plan-closed-days	run	e798206	54f4dded66aa53c9	exit 0, 5 s	holds
+2026-11-30T02:16:30Z	plan-hours	run	e798206	54f4dded66aa53c9	exit 0, 5 s	holds
+2026-11-30T02:16:35Z	plan-bookings	run	e798206	54f4dded66aa53c9	exit 0, 5.2 s	holds
+2026-11-30T02:16:40Z	plan-time-sums	run	e798206	54f4dded66aa53c9	exit 0, 5.2 s	holds
+2026-11-30T02:16:46Z	plan-finishes	run	e798206	54f4dded66aa53c9	exit 0, 3.8 s	holds
+2026-11-30T02:16:49Z	expenses-balance	run	e798206	0f61d013782d697e	exit 0, 3.7 s	holds
+2026-11-30T02:16:53Z	trip-edits	run	e798206	17547a2b90099ad0	exit 0, 3.8 s	holds
+2026-11-30T02:16:57Z	email-reader	run	e798206	5fd705d4ed0f3367	exit 0, 3.9 s	holds
+2026-11-30T02:17:01Z	calendar-export	run	e798206	282e079471534034	exit 0, 3.7 s	holds
+2026-11-30T02:17:04Z	trip-storage	run	e798206	8fe155bb1abcbdf6	exit 0, 3.7 s	holds
+2026-11-30T02:17:08Z	plan-stable	run	e798206	54f4dded66aa53c9	exit 0, 6.7 s	holds
+2026-11-30T02:17:15Z	plan-cheaper	run	e798206	14d8af79a1bc4bc0	exit 0, 4.3 s	holds
+2026-11-30T02:17:19Z	server-access	run	e798206	a60b76efaf609ab4	exit 0, 4.3 s	holds
+2026-11-30T02:17:23Z	hotel-links	run	e798206	2e292a62f81d5625	exit 0, 3.7 s	holds
+2026-11-30T02:17:27Z	group-merge	run	e798206	406fee770e944afc	exit 0, 4 s	holds
+2026-11-30T02:17:31Z	group-once	run	e798206	406fee770e944afc	exit 0, 4 s	holds
+2026-11-30T02:17:35Z	group-replay	run	e798206	406fee770e944afc	exit 0, 4.1 s	holds
+2026-11-30T02:17:39Z	group-members	run	e798206	406fee770e944afc	exit 0, 3.8 s	holds
+2026-11-30T02:17:43Z	group-moves	run	e798206	406fee770e944afc	exit 0, 4 s	holds
+2026-11-30T02:17:47Z	group-fields	run	e798206	406fee770e944afc	exit 0, 3.8 s	holds
+2026-11-30T02:17:51Z	group-gate	run	e798206	406fee770e944afc	exit 0, 3.8 s	holds
+2026-11-30T02:17:55Z	group-undo	run	e798206	50891e2f59033aef	exit 0, 3.8 s	holds
+2026-11-30T02:17:58Z	server-overlap	run	e798206	9064c43262c65dd0	exit 0, 4 s	holds
+2026-11-30T02:18:02Z	server-members	run	e798206	9064c43262c65dd0	exit 0, 3.8 s	holds
+2026-11-30T02:18:06Z	server-file	run	e798206	9064c43262c65dd0	exit 0, 3.8 s	holds
+2026-11-30T02:18:10Z	group-words	run	e798206	ba9d70a50623ec0e	exit 0, 5.1 s	holds
+2026-11-30T02:18:15Z	device-link	run	e798206	b0c9b289a7ca5c8a	exit 0, 4.8 s	holds
+2026-11-30T02:18:20Z	refused-named	run	e798206	b0c9b289a7ca5c8a	exit 0, 4.9 s	holds
+2026-11-30T02:18:25Z	share-reachable	run	e798206	b0c9b289a7ca5c8a	exit 0, 4.9 s	holds
+2026-11-30T02:18:30Z	ideas-no-repeat	run	e798206	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T02:18:34Z	ideas-avoid-kind	run	e798206	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T02:18:37Z	ideas-usable	run	e798206	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T02:18:41Z	ideas-group-sync	run	e798206	53917ccc359b2cb8	exit 0, 4 s	holds
+2026-11-30T02:18:51Z	group-merge	sync	e798206	406fee770e944afc	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:52Z	group-once	sync	e798206	406fee770e944afc	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:52Z	group-replay	sync	e798206	406fee770e944afc	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:53Z	group-members	sync	e798206	406fee770e944afc	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:53Z	group-moves	sync	e798206	406fee770e944afc	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:53Z	group-fields	sync	e798206	406fee770e944afc	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:54Z	group-gate	sync	e798206	406fee770e944afc	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:54Z	group-undo	sync	e798206	50891e2f59033aef	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:55Z	server-overlap	sync	e798206	9064c43262c65dd0	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:55Z	server-members	sync	e798206	9064c43262c65dd0	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:56Z	server-file	sync	e798206	9064c43262c65dd0	Added two trip fields to the meta allow-list: cities (up to 20 names) and notInterested (up to 300 passed-on ideas), in schema.ts metaPatch, the Change meta type and META_KEYS in changes.ts. Meta stays a whole-field replace; no change to moves, merging, tokens, the gate or undo. Full suite 120 green after the edit.	holds
+2026-11-30T02:18:56Z	plan-no-loss	run	e798206	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-30T02:19:01Z	plan-closed-days	run	e798206	54f4dded66aa53c9	exit 0, 5.2 s	holds
+2026-11-30T02:19:07Z	plan-hours	run	e798206	54f4dded66aa53c9	exit 0, 5.1 s	holds
+2026-11-30T02:19:12Z	plan-bookings	run	e798206	54f4dded66aa53c9	exit 0, 5.1 s	holds
+2026-11-30T02:19:17Z	plan-time-sums	run	e798206	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-30T02:19:22Z	plan-finishes	run	e798206	54f4dded66aa53c9	exit 0, 3.8 s	holds
+2026-11-30T02:19:26Z	expenses-balance	run	e798206	0f61d013782d697e	exit 0, 3.6 s	holds
+2026-11-30T02:19:30Z	trip-edits	run	e798206	17547a2b90099ad0	exit 0, 3.7 s	holds
+2026-11-30T02:19:33Z	email-reader	run	e798206	5fd705d4ed0f3367	exit 0, 3.9 s	holds
+2026-11-30T02:19:37Z	calendar-export	run	e798206	282e079471534034	exit 0, 3.7 s	holds
+2026-11-30T02:19:41Z	trip-storage	run	e798206	8fe155bb1abcbdf6	exit 0, 3.6 s	holds
+2026-11-30T02:19:45Z	plan-stable	run	e798206	54f4dded66aa53c9	exit 0, 6.6 s	holds
+2026-11-30T02:19:51Z	plan-cheaper	run	e798206	14d8af79a1bc4bc0	exit 0, 4.3 s	holds
+2026-11-30T02:19:55Z	server-access	run	e798206	a60b76efaf609ab4	exit 0, 4.3 s	holds
+2026-11-30T02:20:00Z	hotel-links	run	e798206	2e292a62f81d5625	exit 0, 3.7 s	holds
+2026-11-30T02:20:03Z	group-merge	run	e798206	406fee770e944afc	exit 0, 4 s	holds
+2026-11-30T02:20:07Z	group-once	run	e798206	406fee770e944afc	exit 0, 4 s	holds
+2026-11-30T02:20:11Z	group-replay	run	e798206	406fee770e944afc	exit 0, 4.1 s	holds
+2026-11-30T02:20:15Z	group-members	run	e798206	406fee770e944afc	exit 0, 3.8 s	holds
+2026-11-30T02:20:19Z	group-moves	run	e798206	406fee770e944afc	exit 0, 4.1 s	holds
+2026-11-30T02:20:23Z	group-fields	run	e798206	406fee770e944afc	exit 0, 3.8 s	holds
+2026-11-30T02:20:27Z	group-gate	run	e798206	406fee770e944afc	exit 0, 3.8 s	holds
+2026-11-30T02:20:31Z	group-undo	run	e798206	50891e2f59033aef	exit 0, 3.8 s	holds
+2026-11-30T02:20:35Z	server-overlap	run	e798206	9064c43262c65dd0	exit 0, 4 s	holds
+2026-11-30T02:20:39Z	server-members	run	e798206	9064c43262c65dd0	exit 0, 3.8 s	holds
+2026-11-30T02:20:43Z	server-file	run	e798206	9064c43262c65dd0	exit 0, 3.8 s	holds
+2026-11-30T02:20:46Z	group-words	run	e798206	ba9d70a50623ec0e	exit 0, 4.9 s	holds
+2026-11-30T02:20:51Z	device-link	run	e798206	b0c9b289a7ca5c8a	exit 0, 4.9 s	holds
+2026-11-30T02:20:56Z	refused-named	run	e798206	b0c9b289a7ca5c8a	exit 0, 4.9 s	holds
+2026-11-30T02:21:01Z	share-reachable	run	e798206	b0c9b289a7ca5c8a	exit 0, 4.9 s	holds
+2026-11-30T02:21:06Z	ideas-no-repeat	run	e798206	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T02:21:10Z	ideas-avoid-kind	run	e798206	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T02:21:14Z	ideas-usable	run	e798206	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T02:21:17Z	ideas-group-sync	run	e798206	53917ccc359b2cb8	exit 0, 3.8 s	holds
+2026-11-30T02:21:29Z	waived-src-features-suggest-ideaspanel-tsx	waive	e798206		Screen wiring for city ideas: it renders state and calls acceptIdeas/avoidedKinds/ideasPrompt in cityIdeas.ts, whose rules are rows ideas-no-repeat, ideas-avoid-kind, ideas-usable and ideas-group-sync	waived

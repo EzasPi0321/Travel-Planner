@@ -1,0 +1,5 @@
+FAIL ideas-avoid-kind: seeded defect: "not my kind of thing" no longer stops that kind of place
+   × ideas for your cities > I2 a kind passed on as "not my kind of thing", or passed on twice, is left out from then on 4ms
+AssertionError: expected [] to deeply equal [ 'nightlife' ]
+- Expected
++ Received

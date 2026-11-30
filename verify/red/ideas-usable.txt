@@ -1,0 +1,5 @@
+FAIL ideas-usable: seeded defect: the same spot under another name is kept twice
+   × ideas for your cities > I3 only places the planner can use are kept: real coordinates, real hours, one per spot 5ms
+AssertionError: expected [ 'Late bar', 'Fushimi In', …(2) ] to deeply equal [ 'Late bar', 'Fushimi In', …(1) ]
+- Expected
++ Received

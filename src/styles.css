@@ -893,3 +893,7 @@ h2:first-child { margin-top: 0; }
 
 /* the move menu title lines up with its items (the items have 12px inside the list) */
 .astryx-more-menu > .astryx-heading { padding-inline: 12px; }
+
+/* Ideas for your cities: why it is worth it, and what the dates mean for it */
+.idea .idea-why { display: block; margin-top: 3px; color: var(--ink); }
+.idea .idea-date { display: block; margin-top: 2px; font-style: italic; }

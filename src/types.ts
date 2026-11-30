@@ -45,6 +45,9 @@ export interface Booking {
   events: BookingEvent[];
 }
 
+/** An idea the traveller passed on. Kept with the trip so the same idea, and ideas like it, are not suggested again. */
+export interface NotInterested { name: string; city?: string; kind?: string; reason?: string }
+
 export interface Trip {
   version: 1;
   name: string;
@@ -67,6 +70,10 @@ export interface Trip {
   /** 0 fastest, 1 balanced, 2 cheapest */
   weight: 0 | 1 | 2;
   planned: boolean;
+  /** cities the traveller wants to visit; Claude suggests places in and near them */
+  cities?: string[];
+  /** ideas the traveller passed on for this trip */
+  notInterested?: NotInterested[];
   /** the arrangement before Auto-Plan last ran: the baseline for savings, and what Undo restores */
   before?: { days: Record<ISODate, string[]>; wishlist: string[]; unplaced: string[] };
 }

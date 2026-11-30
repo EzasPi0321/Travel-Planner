@@ -1,0 +1,5 @@
+FAIL ideas-group-sync: seeded defect: cities and passed-on ideas are not sent to the group
+   × ideas for your cities > I4 in a group, cities and passed-on ideas travel as a trip change and pass the server rules 5ms
+AssertionError: expected undefined to deeply equal [ 'Kyoto', 'Osaka' ]
+- Expected: 
++ Received: 

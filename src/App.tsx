@@ -482,6 +482,8 @@ export function App() {
               onClose={() => setModal(null)}
               onPickMode={(draft) => { setModal(null); setPicking({ draft }); setTall(false); }}
               onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); flash(`${p.name} added to the wishlist`); }}
+              onAddIdea={(p) => { update((t) => addPlace(t, p)); flash(`${p.name} added to the wishlist`); }}
+              onTrip={update}
             />
           )}
           {shownModal?.kind === 'edit' && (

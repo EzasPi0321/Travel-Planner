@@ -1,0 +1,5 @@
+FAIL ideas-no-repeat: seeded defect: passed-on names are not checked and names are compared case-sensitively
+   × ideas for your cities > I1 a place passed on, or already in the trip, is never suggested again, under any capitalisation 5ms
+AssertionError: expected [ 'KINKAKU-JI', 'SENSO-JI', …(1) ] to deeply equal [ 'Fushimi Inari Taisha' ]
+- Expected
++ Received

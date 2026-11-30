@@ -61,6 +61,8 @@ const metaPatch = z.object({
   before: z.object({ days: z.record(isoDate, idList), wishlist: idList, unplaced: idList }),
   base: named,
   dayBases: z.record(isoDate, named),
+  cities: z.array(z.string().trim().min(1).max(60)).max(20),
+  notInterested: z.array(z.object({ name: z.string().trim().min(1).max(120), city: text(80).optional(), kind: text(40).optional(), reason: text(60).optional() }).strict()).max(300),
 }).partial().strict();
 
 export const changeSchema = z.discriminatedUnion('kind', [
