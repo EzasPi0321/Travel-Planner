@@ -1,7 +1,7 @@
 // Feature: shared expenses. Cut by deleting src/features/expenses and its line in src/features/index.ts.
 // Stored under its own browser key, so the trip model knows nothing about it.
 import { useContext, useEffect, useRef, useState } from 'react';
-import { balances, DEFAULT_RATES, fmtYen, fromYen, settle, toYen, type Currency, type Expense, type Wallet } from './money';
+import { balances, convert, dayRate, DEFAULT_RATES, fmtAud, fmtYen, settle, toCents, type Currency, type Expense, type Wallet } from './money';
 import { Expander, RollingNumber, useShake } from '../../ui/motion';
 import { GroupContext } from '../talk/PlaceTalk';
 
@@ -32,14 +32,14 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const w: Wallet = g ? {
     people: members.map((m) => m.name),
     rates: g.state.rates,
-    expenses: [...g.state.expenses].reverse().map((x) => ({ id: x.id, what: x.what, amount: x.amount, currency: x.currency, date: x.date, paidBy: indexOf(x.paidBy), split: x.split.map(indexOf) })),
+    expenses: [...g.state.expenses].reverse().map((x) => ({ id: x.id, what: x.what, amount: x.amount, currency: x.currency, date: x.date, paidBy: indexOf(x.paidBy), split: x.split.map(indexOf), fx: x.fx })),
   } : own;
   const setW = (next: Wallet | ((cur: Wallet) => Wallet)) => {
     const n = typeof next === 'function' ? next(w) : next;
     if (!g) { setOwn(n); return; }
     const before = new Set(w.expenses.map((e) => e.id)), after = new Set(n.expenses.map((e) => e.id));
     for (const e of n.expenses) if (!before.has(e.id)) {
-      g.act({ kind: 'addExpense', expense: { id: e.id, what: e.what, amount: e.amount, currency: e.currency, date: e.date, paidBy: members[e.paidBy]?.id ?? g.me.id, split: e.split.map((i) => members[i]?.id).filter((x): x is string => !!x) } });
+      g.act({ kind: 'addExpense', expense: { id: e.id, what: e.what, amount: e.amount, currency: e.currency, date: e.date, paidBy: members[e.paidBy]?.id ?? g.me.id, split: e.split.map((i) => members[i]?.id).filter((x): x is string => !!x), ...(e.fx ? { fx: e.fx } : {}) } });
     }
     for (const e of w.expenses) if (!after.has(e.id)) g.act({ kind: 'removeExpense', id: e.id });
     if (n.rates.AUD !== w.rates.AUD || n.rates.USD !== w.rates.USD) g.act({ kind: 'rates', rates: { AUD: n.rates.AUD, USD: n.rates.USD } });
@@ -58,7 +58,10 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const amount = parseFloat(draft.amount);
   const ok = !!draft.what.trim() && Number.isFinite(amount) && amount > 0 && amount < 10_000_000;
   const bal = balances(w);
-  const total = w.expenses.reduce((s, e) => s + toYen(e.amount, e.currency, w.rates), 0);
+  /** everything in AUD cents */
+  const total = w.expenses.reduce((s, e) => s + toCents(e, w.rates), 0);
+  const [adding, setAdding] = useState(false);
+  const [rateNote, setRateNote] = useState('');
   // costs that involve a traveller no longer in the trip are not settled; say so instead of hiding them
   const orphans = w.expenses.filter((e) => e.paidBy >= w.people.length || e.split.some((i) => i >= w.people.length));
 
@@ -66,16 +69,25 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const myIndex = g ? members.findIndex((m) => m.id === g.me.id) : -1;
   useEffect(() => { if (myIndex >= 0) setDraft((d) => ({ ...d, paidBy: myIndex })); }, [myIndex]);
 
-  const add = () => {
+  const add = async () => {
+    if (adding) return;
     if (!ok || !split.length) {
       triggerShake();
       if (!draft.what.trim()) whatRef.current?.focus();
       else amountRef.current?.focus();
       return;
     }
-    const ex: Expense = { id: `x-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, what: draft.what.trim(), amount, currency: draft.currency, paidBy, split, date: today };
-    setW({ ...w, expenses: [ex, ...w.expenses] });
-    setDraft({ ...draft, what: '', amount: '', paidBy });
+    // convert to AUD now, at the day's rate, and keep it with the cost
+    const c = draft.currency;
+    setAdding(true); setRateNote('');
+    const live = c === 'AUD' ? null : await dayRate(c);
+    setAdding(false);
+    const rate = live?.rate ?? (w.rates[c] ?? 1) / (w.rates.AUD || DEFAULT_RATES.AUD);
+    if (c !== 'AUD' && !live) setRateNote(`Could not get today's ${c} rate, so this cost used the rate set below (1 ${c} = A$${rate.toFixed(c === 'JPY' ? 5 : 4)}).`);
+    const ex: Expense = { id: `x-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, what: draft.what.trim(), amount, currency: c, paidBy, split, date: today,
+      fx: convert(amount, c, rate, live?.on ?? new Date().toISOString().slice(0, 10), !!live) };
+    setW((cur) => ({ ...cur, expenses: [ex, ...cur.expenses] }));
+    setDraft((d) => ({ ...d, what: '', amount: '', paidBy }));
   };
 
   const removeExpense = (e: Expense, index: number) => {
@@ -101,11 +113,11 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingBottom: 12, borderBottom: '1px solid var(--line)' }}>
         <div>
           <div className="note">Total spent</div>
-          <b style={{ fontSize: 24, fontWeight: 600 }}><RollingNumber value={total} format={fmtYen} /></b>
+          <b style={{ fontSize: 24, fontWeight: 600 }}><RollingNumber value={total} format={fmtAud} /></b>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div className="note">{g ? `${w.people.length} ${w.people.length === 1 ? 'person' : 'people'} in the group` : `${w.people.length} traveller${w.people.length > 1 ? 's' : ''}`}</div>
-          <div className="note"><b>{fmtYen(total / Math.max(1, w.people.length))}</b> each (A${fromYen(total, 'AUD', w.rates).toFixed(2)} total)</div>
+          <div className="note"><b>{fmtAud(total / Math.max(1, w.people.length))}</b> each, split in Australian dollars</div>
         </div>
       </div>
 
@@ -113,7 +125,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       <div className={shaking ? 'shake' : ''}>
         <label className="fr"><span>What</span><input ref={whatRef} value={draft.what} maxLength={120} placeholder="Dinner in Omoide Yokocho" onChange={(e) => setDraft({ ...draft, what: e.target.value })} /></label>
         <div className="fr"><span>Amount</span><div className="two">
-          <input ref={amountRef} inputMode="decimal" aria-label="Amount" value={draft.amount} placeholder="4800" onChange={(e) => setDraft({ ...draft, amount: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && add()} />
+          <input ref={amountRef} inputMode="decimal" aria-label="Amount" value={draft.amount} placeholder="4800" onChange={(e) => setDraft({ ...draft, amount: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} />
           <select aria-label="Currency" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value as Currency })}><option>JPY</option><option>AUD</option><option>USD</option></select>
         </div></div>
       </div>
@@ -123,14 +135,16 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
           <button key={i} className="chip" aria-pressed={on} style={on ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
             onClick={() => { const next = on ? split.filter((x) => x !== i) : [...split, i].sort(); setDraft({ ...draft, split: next.length === w.people.length ? [] : next }); }}>{p}</button>); })}
       </div></div>
-      <button className="btn wide" data-wide="true" style={{ marginTop: 12 }} disabled={!ok || !split.length} onClick={add}>Add cost</button>
+      <button className="btn wide" data-wide="true" style={{ marginTop: 12 }} disabled={!ok || !split.length || adding} onClick={() => void add()}>{adding ? 'Getting today\'s rate…' : draft.currency === 'AUD' ? 'Add cost' : 'Add cost in AUD'}</button>
+      {draft.currency !== 'AUD' && !rateNote && <p className="note">Converted to Australian dollars at today's rate when you add it, and split in AUD.</p>}
+      {rateNote && <p className="note" role="status">{rateNote}</p>}
 
       <h2>Settle up</h2>
       {orphans.length > 0 && <div className="notes" style={{ marginBottom: 8 }}><p>{orphans.length} cost{orphans.length > 1 ? 's' : ''} ({orphans.map((e) => e.what).join(', ')}) involve a traveller no longer in this trip and {orphans.length > 1 ? 'are' : 'is'} left out of settling. Raise the number of travellers in Settings to include {orphans.length > 1 ? 'them' : 'it'}.</p></div>}
       {settle(bal).length ? settle(bal).map((t, i) => (
         <div key={i} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
           <div className="n">{w.people[t.from]} pays {w.people[t.to]}</div>
-          <div style={{ textAlign: 'right' }}><b>{fmtYen(t.yen)}</b><div className="note">A${fromYen(t.yen, 'AUD', w.rates).toFixed(2)}</div></div>
+          <div style={{ textAlign: 'right' }}><b>{fmtAud(t.cents)}</b></div>
         </div>
       )) : <div className="empty">{w.expenses.length ? 'Everyone is even' : 'Nothing to settle yet'}</div>}
 
@@ -146,7 +160,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       {w.expenses.length ? w.expenses.map((e, i) => (
         <div key={e.id} className="stop" style={{ gridTemplateColumns: '1fr auto auto' }}>
           <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === w.people.length ? 'between everyone' : e.split.map((x) => w.people[x]).join(', ')}</small></div>
-          <div style={{ textAlign: 'right' }}>{e.currency === 'JPY' ? fmtYen(e.amount) : `${e.currency} ${e.amount.toFixed(2)}`}{e.currency !== 'JPY' && <div className="note">{fmtYen(toYen(e.amount, e.currency, w.rates))}</div>}</div>
+          <div style={{ textAlign: 'right' }}><b>{fmtAud(toCents(e, w.rates))}</b>{e.currency !== 'AUD' && <div className="note" title={e.fx ? `1 ${e.currency} = A$${e.fx.rate} (${e.fx.live ? 'published rate' : 'rate set in the app'}, ${e.fx.on})` : 'Converted at the rates set below'}>{e.currency === 'JPY' ? fmtYen(e.amount) : `US$${e.amount.toFixed(2)}`}{e.fx ? ` · rate of ${e.fx.on.slice(8, 10)}/${e.fx.on.slice(5, 7)}` : ''}</div>}</div>
           <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => removeExpense(e, i)}>×</button>
         </div>
       )) : <div className="empty">No costs logged</div>}
@@ -156,7 +170,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       {(['AUD', 'USD'] as Currency[]).map((c) => (
         <RateInput key={`${c}-${w.rates[c]}`} c={c} value={w.rates[c]} onSet={(v) => { if (v !== w.rates[c]) setW({ ...w, rates: { ...w.rates, [c]: v } }); }} />
       ))}
-      <p className="note">You can change the rates (yen per unit). Shares are in whole yen, so nobody is left a yen short.</p>
+      <p className="note">Each cost is converted to AUD with the day's published rate when it is added, and keeps that rate. These rates (yen per unit) are used only when the day's rate cannot be fetched. Shares are in whole cents, so nobody is left a cent short.</p>
     </div>
   );
 }

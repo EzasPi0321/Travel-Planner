@@ -1,0 +1,5 @@
+FAIL travel-split: seeded defect: the ride back is left out of the travel split
+   × travel time > T1 a day's transport and walking add up to its travel time, and the trip total adds up the days, across random plans 12ms
+AssertionError: expected 263 to be 446 // Object.is equality
+- Expected
++ Received

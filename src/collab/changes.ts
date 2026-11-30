@@ -7,7 +7,7 @@ import { addBookings, removeBooking, setDates } from '../plan/trip';
 export interface Member { id: string; name: string; color: string; joinedAt: string }
 export interface Comment { id: string; placeId: string; author: string; text: string; at: string }
 export interface Todo { id: string; text: string; done: boolean; addedBy: string; doneBy?: string }
-export interface SharedExpense { id: string; what: string; amount: number; currency: 'JPY' | 'AUD' | 'USD'; paidBy: string; split: string[]; date: string }
+export interface SharedExpense { id: string; what: string; amount: number; currency: 'JPY' | 'AUD' | 'USD'; paidBy: string; split: string[]; date: string; fx?: { aud: number; rate: number; on: string; live: boolean } }
 
 /** Where a place sits: a day, the wishlist, or the did-not-fit list. */
 export type Bucket = ISODate | 'wish' | 'unplaced';

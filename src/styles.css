@@ -421,6 +421,8 @@ h2:first-child { margin-top: 0; }
 
 /* summary & hotel disclosure */
 .controls { padding: 12px 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
+/* room between Auto-Plan / Add place and the Fastest, Balanced, Cheapest toggle */
+.controls .pace { margin-top: 10px; }
 .ledger-line { margin-top: 8px; font-size: 12.5px; color: var(--mute); line-height: 1.45; }
 .ledger-line b { color: var(--ink); font-weight: 600; }
 .hotel-bar {

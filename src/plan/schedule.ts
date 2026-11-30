@@ -60,6 +60,15 @@ export function simulateDay(date: ISODate, places: Place[], base: LatLng | null,
   return { date, rows, back, backAt, moveMin, yen, window: w, ok: rows.every((r) => r.problems.length === 0) };
 }
 
+/** A day's travel time split by how you move: walking, and everything else (train, subway, express, shinkansen).
+ *  The parts always add up to the day's moving time. */
+export function travelSplit(sim: Pick<DaySim, 'rows' | 'back'>): { total: number; transport: number; walk: number } {
+  const legs = [...sim.rows.map((r) => r.leg), ...(sim.back ? [sim.back] : [])];
+  const walk = legs.filter((l) => l.walk).reduce((s, l) => s + l.min, 0);
+  const total = legs.reduce((s, l) => s + l.min, 0);
+  return { total, transport: total - walk, walk };
+}
+
 export const byId = (t: Trip) => new Map(t.places.map((p) => [p.id, p]));
 export const baseForDay = (t: Pick<Trip, 'base' | 'dayBases'>, date: ISODate): BasePoint | null => t.dayBases?.[date] ?? t.base ?? null;
 

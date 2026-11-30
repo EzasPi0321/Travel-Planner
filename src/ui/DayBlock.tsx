@@ -1,11 +1,11 @@
 import { memo, useState, type DragEvent, type ReactNode } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
-import { fmtDay, hm, toHM, toMin, tripDays } from '../dates';
+import { dur, fmtDay, hm, toHM, toMin, tripDays } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
 import { PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
-import { dayEndpoints, type DaySim, type Row } from '../plan/schedule';
+import { dayEndpoints, travelSplit, type DaySim, type Row } from '../plan/schedule';
 import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { IMove, INav } from './icons';
@@ -125,7 +125,8 @@ export const DayBlock = memo(function DayBlock({
           <span>Day {index + 1} · {fmtDay(sim.date)}</span>
         </button>
         <span className="meta">
-          {sim.rows.length ? `${hm(sim.moveMin)} moving${sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}` : ''}
+          {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
+            <b>{dur(tr.total)} travel</b> ({dur(tr.transport)} transport · {dur(tr.walk)} walk){sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
           {routeInfo && (
             <>
               {' · '}

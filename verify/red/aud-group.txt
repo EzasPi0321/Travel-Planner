@@ -1,0 +1,5 @@
+FAIL aud-group: seeded defect: the group drops the conversion a cost was added with
+   × costs in Australian dollars > A3 in a group, a cost travels with its conversion and the server rules accept it 6ms
+AssertionError: expected undefined to deeply equal { aud: 45.12, rate: 0.0093993, …(2) }
+- Expected: 
++ Received: 

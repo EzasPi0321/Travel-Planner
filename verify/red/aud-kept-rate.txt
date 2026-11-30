@@ -1,0 +1,5 @@
+FAIL aud-kept-rate: seeded defect: a cost is converted again at the current rates, so shares change when rates do
+   × costs in Australian dollars > A2 a cost keeps the rate it was added with: changing the rates later changes no one's share 4ms
+AssertionError: expected [ 4333, 4833, -9166 ] to deeply equal [ 2265, 663, -2928 ]
+- Expected
++ Received

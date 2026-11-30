@@ -1,0 +1,5 @@
+FAIL aud-convert: seeded defect: a converted cost loses its cents
+   × costs in Australian dollars > A1 a yen cost converts at the day's rate to whole cents, and AUD needs no conversion 4ms
+AssertionError: expected { aud: 45, rate: 0.0093993, …(2) } to deeply equal { aud: 45.12, rate: 0.0093993, …(2) }
+- Expected
++ Received

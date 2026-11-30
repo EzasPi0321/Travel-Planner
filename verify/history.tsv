@@ -585,3 +585,112 @@ ts	id	event	commit	hash	note	result
 2026-11-30T02:55:26Z	nostart-day	run	3d72589	edd2f54840532e92	exit 0, 3.7 s	holds
 2026-11-30T02:55:30Z	nostart-plan	run	3d72589	6453b66652563843	exit 0, 3.7 s	holds
 2026-11-30T02:55:33Z	nostart-group	run	3d72589	f44bb2e90d4c1961	exit 0, 3.6 s	holds
+2026-11-30T03:09:31Z	plan-no-loss	run	634aa23	16802b4edc370561	exit 0, 5.5 s	holds
+2026-11-30T03:09:37Z	plan-closed-days	run	634aa23	16802b4edc370561	exit 0, 5.3 s	holds
+2026-11-30T03:09:42Z	plan-hours	run	634aa23	16802b4edc370561	exit 0, 5.3 s	holds
+2026-11-30T03:09:48Z	plan-bookings	run	634aa23	16802b4edc370561	exit 0, 5.3 s	holds
+2026-11-30T03:09:53Z	plan-time-sums	run	634aa23	16802b4edc370561	exit 0, 5.7 s	holds
+2026-11-30T03:09:59Z	plan-finishes	run	634aa23	16802b4edc370561	exit 0, 3.8 s	holds
+2026-11-30T03:10:02Z	expenses-balance	run	634aa23	1ee5843f2c3e5253	exit 0, 3.7 s	holds
+2026-11-30T03:10:06Z	trip-edits	run	634aa23	59b9fb3ec9e9cf2f	exit 0, 3.8 s	holds
+2026-11-30T03:10:10Z	email-reader	run	634aa23	5fd705d4ed0f3367	exit 0, 3.9 s	holds
+2026-11-30T03:10:14Z	calendar-export	run	634aa23	282e079471534034	exit 0, 3.8 s	holds
+2026-11-30T03:10:18Z	trip-storage	run	634aa23	8fe155bb1abcbdf6	exit 0, 3.7 s	holds
+2026-11-30T03:10:21Z	plan-stable	run	634aa23	16802b4edc370561	exit 0, 7.4 s	holds
+2026-11-30T03:10:29Z	plan-cheaper	run	634aa23	ca613c528ac01855	exit 0, 4.6 s	holds
+2026-11-30T03:10:33Z	server-access	run	634aa23	a60b76efaf609ab4	exit 0, 4.5 s	holds
+2026-11-30T03:10:38Z	hotel-links	run	634aa23	2e292a62f81d5625	exit 0, 3.7 s	holds
+2026-11-30T03:10:42Z	group-merge	run	634aa23	3693c67332afa9e1	exit 0, 4.2 s	holds
+2026-11-30T03:10:46Z	group-once	run	634aa23	3693c67332afa9e1	exit 0, 4.2 s	holds
+2026-11-30T03:10:50Z	group-replay	run	634aa23	3693c67332afa9e1	exit 0, 4.2 s	holds
+2026-11-30T03:10:54Z	group-members	run	634aa23	3693c67332afa9e1	exit 0, 3.8 s	holds
+2026-11-30T03:10:58Z	group-moves	run	634aa23	3693c67332afa9e1	exit 0, 4.1 s	holds
+2026-11-30T03:11:02Z	group-fields	run	634aa23	3693c67332afa9e1	exit 0, 3.9 s	holds
+2026-11-30T03:11:06Z	group-gate	run	634aa23	3693c67332afa9e1	exit 0, 3.9 s	holds
+2026-11-30T03:11:10Z	group-undo	run	634aa23	b12b5ec4d5b21ce2	exit 0, 3.9 s	holds
+2026-11-30T03:11:14Z	server-overlap	run	634aa23	3a69413af44b0b06	exit 0, 4.1 s	holds
+2026-11-30T03:11:18Z	server-members	run	634aa23	3a69413af44b0b06	exit 0, 3.9 s	holds
+2026-11-30T03:11:22Z	server-file	run	634aa23	3a69413af44b0b06	exit 0, 3.9 s	holds
+2026-11-30T03:11:26Z	group-words	run	634aa23	ba9d70a50623ec0e	exit 0, 4.5 s	holds
+2026-11-30T03:11:30Z	device-link	run	634aa23	b0c9b289a7ca5c8a	exit 0, 4.6 s	holds
+2026-11-30T03:11:35Z	refused-named	run	634aa23	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
+2026-11-30T03:11:39Z	share-reachable	run	634aa23	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
+2026-11-30T03:11:44Z	ideas-no-repeat	run	634aa23	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T03:11:47Z	ideas-avoid-kind	run	634aa23	9320aab10ef2556b	exit 0, 3.9 s	holds
+2026-11-30T03:11:51Z	ideas-usable	run	634aa23	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T03:11:55Z	ideas-group-sync	run	634aa23	91a34c7f8e12477d	exit 0, 3.9 s	holds
+2026-11-30T03:11:59Z	nostart-day	run	634aa23	e646c9f022ffc0ef	exit 0, 3.9 s	holds
+2026-11-30T03:12:03Z	nostart-plan	run	634aa23	68694c2280e83eb9	exit 0, 3.9 s	holds
+2026-11-30T03:12:07Z	nostart-group	run	634aa23	a59304322a56cec8	exit 0, 3.8 s	holds
+2026-11-30T03:12:48Z	travel-split	add	634aa23	70705cdaab7af455	Each day's transport and walking time add up to its travel time, and the trip's transport and walking add up the days	unchecked
+2026-11-30T03:12:49Z	aud-convert	add	634aa23	fe348913a01bc511	A cost in yen or US dollars is converted to AUD at the given day's rate, to the cent; an AUD cost is not converted	unchecked
+2026-11-30T03:12:49Z	aud-kept-rate	add	634aa23	fe348913a01bc511	A cost keeps the AUD amount it was added with: changing the rates later changes no one's share, balances sum to zero and settling clears them	unchecked
+2026-11-30T03:12:50Z	aud-group	add	634aa23	e3146ea7386871a6	In a group, a cost travels with its AUD conversion and the server rules accept it	unchecked
+2026-11-30T03:12:50Z	plan-no-loss	sync	634aa23	16802b4edc370561	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:51Z	plan-closed-days	sync	634aa23	16802b4edc370561	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:51Z	plan-hours	sync	634aa23	16802b4edc370561	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:51Z	plan-bookings	sync	634aa23	16802b4edc370561	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:52Z	plan-time-sums	sync	634aa23	16802b4edc370561	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:52Z	plan-finishes	sync	634aa23	16802b4edc370561	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:53Z	expenses-balance	sync	634aa23	1ee5843f2c3e5253	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:53Z	trip-edits	sync	634aa23	59b9fb3ec9e9cf2f	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:54Z	plan-stable	sync	634aa23	16802b4edc370561	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:54Z	plan-cheaper	sync	634aa23	ca613c528ac01855	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:54Z	group-merge	sync	634aa23	3693c67332afa9e1	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:55Z	group-once	sync	634aa23	3693c67332afa9e1	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:55Z	group-replay	sync	634aa23	3693c67332afa9e1	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:56Z	group-members	sync	634aa23	3693c67332afa9e1	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:56Z	group-moves	sync	634aa23	3693c67332afa9e1	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:57Z	group-fields	sync	634aa23	3693c67332afa9e1	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:57Z	group-gate	sync	634aa23	3693c67332afa9e1	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:57Z	group-undo	sync	634aa23	b12b5ec4d5b21ce2	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:58Z	server-overlap	sync	634aa23	3a69413af44b0b06	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:58Z	server-members	sync	634aa23	3a69413af44b0b06	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:59Z	server-file	sync	634aa23	3a69413af44b0b06	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:12:59Z	ideas-group-sync	sync	634aa23	91a34c7f8e12477d	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:13:00Z	nostart-day	sync	634aa23	e646c9f022ffc0ef	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:13:00Z	nostart-plan	sync	634aa23	68694c2280e83eb9	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:13:00Z	nostart-group	sync	634aa23	a59304322a56cec8	This turn: schedule.ts gained travelSplit (no change to the simulator); trip.ts summarize adds walkMin and transportMin from the same legs; money.ts balances and settle now work in AUD cents (Transfer.cents), using a cost's stored conversion; schema.ts and changes.ts accept an optional fx on a group cost. Full suite 128 green after the edit.	holds
+2026-11-30T03:13:01Z	plan-no-loss	run	634aa23	16802b4edc370561	exit 0, 5.6 s	holds
+2026-11-30T03:13:06Z	plan-closed-days	run	634aa23	16802b4edc370561	exit 0, 5.4 s	holds
+2026-11-30T03:13:12Z	plan-hours	run	634aa23	16802b4edc370561	exit 0, 5.3 s	holds
+2026-11-30T03:13:17Z	plan-bookings	run	634aa23	16802b4edc370561	exit 0, 5.7 s	holds
+2026-11-30T03:13:23Z	plan-time-sums	run	634aa23	16802b4edc370561	exit 0, 5.6 s	holds
+2026-11-30T03:13:28Z	plan-finishes	run	634aa23	16802b4edc370561	exit 0, 3.8 s	holds
+2026-11-30T03:13:32Z	expenses-balance	run	634aa23	1ee5843f2c3e5253	exit 0, 3.7 s	holds
+2026-11-30T03:13:36Z	trip-edits	run	634aa23	59b9fb3ec9e9cf2f	exit 0, 3.8 s	holds
+2026-11-30T03:13:40Z	email-reader	run	634aa23	5fd705d4ed0f3367	exit 0, 3.9 s	holds
+2026-11-30T03:13:44Z	calendar-export	run	634aa23	282e079471534034	exit 0, 3.8 s	holds
+2026-11-30T03:13:47Z	trip-storage	run	634aa23	8fe155bb1abcbdf6	exit 0, 3.7 s	holds
+2026-11-30T03:13:51Z	plan-stable	run	634aa23	16802b4edc370561	exit 0, 7.5 s	holds
+2026-11-30T03:13:59Z	plan-cheaper	run	634aa23	ca613c528ac01855	exit 0, 4.4 s	holds
+2026-11-30T03:14:03Z	server-access	run	634aa23	a60b76efaf609ab4	exit 0, 4.3 s	holds
+2026-11-30T03:14:07Z	hotel-links	run	634aa23	2e292a62f81d5625	exit 0, 3.8 s	holds
+2026-11-30T03:14:11Z	group-merge	run	634aa23	3693c67332afa9e1	exit 0, 4.2 s	holds
+2026-11-30T03:14:15Z	group-once	run	634aa23	3693c67332afa9e1	exit 0, 4.2 s	holds
+2026-11-30T03:14:19Z	group-replay	run	634aa23	3693c67332afa9e1	exit 0, 4.3 s	holds
+2026-11-30T03:14:24Z	group-members	run	634aa23	3693c67332afa9e1	exit 0, 3.9 s	holds
+2026-11-30T03:14:28Z	group-moves	run	634aa23	3693c67332afa9e1	exit 0, 4.1 s	holds
+2026-11-30T03:14:32Z	group-fields	run	634aa23	3693c67332afa9e1	exit 0, 3.8 s	holds
+2026-11-30T03:14:36Z	group-gate	run	634aa23	3693c67332afa9e1	exit 0, 3.9 s	holds
+2026-11-30T03:14:39Z	group-undo	run	634aa23	b12b5ec4d5b21ce2	exit 0, 3.8 s	holds
+2026-11-30T03:14:43Z	server-overlap	run	634aa23	3a69413af44b0b06	exit 0, 4 s	holds
+2026-11-30T03:14:47Z	server-members	run	634aa23	3a69413af44b0b06	exit 0, 3.9 s	holds
+2026-11-30T03:14:51Z	server-file	run	634aa23	3a69413af44b0b06	exit 0, 3.9 s	holds
+2026-11-30T03:14:55Z	group-words	run	634aa23	ba9d70a50623ec0e	exit 0, 4.5 s	holds
+2026-11-30T03:15:00Z	device-link	run	634aa23	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
+2026-11-30T03:15:04Z	refused-named	run	634aa23	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
+2026-11-30T03:15:09Z	share-reachable	run	634aa23	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
+2026-11-30T03:15:13Z	ideas-no-repeat	run	634aa23	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T03:15:17Z	ideas-avoid-kind	run	634aa23	9320aab10ef2556b	exit 0, 3.9 s	holds
+2026-11-30T03:15:21Z	ideas-usable	run	634aa23	9320aab10ef2556b	exit 0, 3.8 s	holds
+2026-11-30T03:15:25Z	ideas-group-sync	run	634aa23	91a34c7f8e12477d	exit 0, 3.9 s	holds
+2026-11-30T03:15:28Z	nostart-day	run	634aa23	e646c9f022ffc0ef	exit 0, 3.8 s	holds
+2026-11-30T03:15:32Z	nostart-plan	run	634aa23	68694c2280e83eb9	exit 0, 3.9 s	holds
+2026-11-30T03:15:36Z	nostart-group	run	634aa23	a59304322a56cec8	exit 0, 3.8 s	holds
+2026-11-30T03:15:40Z	travel-split	run	634aa23	70705cdaab7af455	exit 0, 3.8 s	holds
+2026-11-30T03:15:44Z	aud-convert	run	634aa23	fe348913a01bc511	exit 0, 3.9 s	holds
+2026-11-30T03:15:48Z	aud-kept-rate	run	634aa23	fe348913a01bc511	exit 0, 3.8 s	holds
+2026-11-30T03:15:51Z	aud-group	run	634aa23	e3146ea7386871a6	exit 0, 3.9 s	holds
+2026-11-30T03:16:03Z	expenses-balance	amend	634aa23	1ee5843f2c3e5253	was {"property":"Shared-cost balances always sum to zero yen and settling them leaves everyone at zero","covers":"src/features/expenses/money.ts,src/features/expenses/money.test.ts","command":"npx vitest run src/features/expenses/money.test.ts","level":"sampled"} evidence: Costs are now split in Australian dollars at the owner's request: balances and settle work in whole AUD cents (money.ts toCents, Transfer.cents); the zero-sum and settle-clears checks are unchanged	unchecked
+2026-11-30T03:16:03Z	expenses-balance	run	634aa23	1ee5843f2c3e5253	exit 0, 3.7 s	holds

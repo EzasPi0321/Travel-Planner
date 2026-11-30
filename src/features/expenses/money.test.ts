@@ -11,7 +11,7 @@ describe('expenses, worked by hand', () => {
     // Alex: +9000 - 3000 = +6000. Sam: -3000 + 3000 - 1500 = -1500. Kai: -3000 - 1500 = -4500.
     const b = balances(w([e(9000, 'JPY', 0, [0, 1, 2]), e(30, 'AUD', 1, [1, 2])]));
     expect(b).toEqual([6000, -1500, -4500]);
-    expect(settle(b)).toEqual([{ from: 2, to: 0, yen: 4500 }, { from: 1, to: 0, yen: 1500 }]);
+    expect(settle(b)).toEqual([{ from: 2, to: 0, cents: 4500 }, { from: 1, to: 0, cents: 1500 }]);
   });
   it('balances always sum to zero and settling clears them', () => {
     let seed = 7; const r = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
@@ -21,7 +21,7 @@ describe('expenses, worked by hand', () => {
       const b = balances(w(ex, people));
       expect(b.reduce((s, x) => s + x, 0)).toBe(0);
       const after = [...b];
-      for (const t of settle(b)) { after[t.from] += t.yen; after[t.to] -= t.yen; }
+      for (const t of settle(b)) { after[t.from] += t.cents; after[t.to] -= t.cents; }
       expect(after.every((x) => x === 0)).toBe(true);
     }
   });

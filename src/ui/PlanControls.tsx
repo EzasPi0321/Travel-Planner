@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { hm } from '../dates';
+import { dur, hm } from '../dates';
 import { downloadIcs, downloadItinerary } from '../features';
 import { summarize } from '../plan/trip';
 import type { Trip } from '../types';
@@ -57,6 +57,7 @@ export const PlanControls = memo(function PlanControls({
             : `IC card ~¥${summary.pass.payg.toLocaleString()}`}
           {' · '}
           <button className="linkbtn" onClick={onUndo}>Undo Auto-Plan</button>
+          <div>Travel <b>{dur(summary.moveMin)}</b> in total: {dur(summary.transportMin)} on transport, {dur(summary.walkMin)} walking</div>
         </div>
       )}
       {hasStops && (downloadIcs || onCopyItinerary || downloadItinerary) && (

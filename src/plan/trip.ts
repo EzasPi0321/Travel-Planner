@@ -166,7 +166,7 @@ export function passAdvice(dailyFares: number[]): PassAdvice {
   return { payg, best, save: payg - best.yen };
 }
 
-export interface Summary { moveMin: number; yen: number; baseMove: number; baseYen: number; savedMin: number; savedYen: number; walks: number; legs: number; pass: PassAdvice; tokyoOnly: boolean; travellers: number }
+export interface Summary { moveMin: number; walkMin: number; transportMin: number; yen: number; baseMove: number; baseYen: number; savedMin: number; savedYen: number; walks: number; legs: number; pass: PassAdvice; tokyoOnly: boolean; travellers: number }
 const isTokyoArea = (lat: number, lng: number) => lat >= 35.5 && lat <= 35.85 && lng >= 139.5 && lng <= 139.95;
 
 /** Minutes and yen for the whole group against the baseline. The pass only covers Tokyo subway rides, so it is advice only for Tokyo trips. */
@@ -182,7 +182,9 @@ export function summarize(t: Trip, weight: 0 | 1 | 2 = t.weight): Summary {
     return [ep.start, ep.end].every((x) => !x || isTokyoArea(x.lat, x.lng));
   }) && scheduled.every((p) => isTokyoArea(p.lat, p.lng));
   return {
-    moveMin, yen: yen * t.travellers, baseMove, baseYen: baseYen * t.travellers,
+    moveMin, walkMin: legsAll.filter((l) => l.walk).reduce((m, l) => m + l.min, 0),
+    transportMin: legsAll.filter((l) => !l.walk).reduce((m, l) => m + l.min, 0),
+    yen: yen * t.travellers, baseMove, baseYen: baseYen * t.travellers,
     savedMin: baseMove - moveMin, savedYen: (baseYen - yen) * t.travellers,
     walks: legsAll.filter((l) => l.walk).length, legs: legsAll.length,
     pass: passAdvice(sims.map((d) => d.yen)), tokyoOnly, travellers: t.travellers,

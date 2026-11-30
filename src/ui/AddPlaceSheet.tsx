@@ -27,12 +27,10 @@ interface Props {
   onTrip?: (f: (t: Trip) => Trip) => void;
 }
 
-const CITIES = ['All', 'Tokyo', 'Kyoto', 'Osaka', 'Nara', 'Hakone', 'Kamakura', 'Hiroshima', 'Kanazawa', 'Sapporo', 'Fukuoka'];
 
 export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClose, picked, onPickMode, googleKey, trip, apiKey, onAddIdea, onTrip }: Props) {
   const init = editing ?? draft;
   const [q, setQ] = useState('');
-  const [city, setCity] = useState('All');
   const [mode, setMode] = useState<'search' | 'own'>(init || picked ? 'own' : 'search');
   const [liveHits, setLiveHits] = useState<PlaceHit[]>([]);
   const [searching, setSearching] = useState(false);
@@ -64,10 +62,9 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
     const s = q.trim().toLowerCase();
     return CATALOGUE.filter((p) => {
       const c = p.city ?? 'Tokyo';
-      if (city !== 'All' && c !== city && !(city === 'Hakone' && (c === 'Fujiyoshida' || c === 'Nikko')) && !(city === 'Kanazawa' && c === 'Takayama')) return false;
       return !s || p.name.toLowerCase().includes(s) || (p.area ?? '').toLowerCase().includes(s) || c.toLowerCase().includes(s);
     });
-  }, [q, city]);
+  }, [q]);
 
   const lat = parseFloat(own.lat), lng = parseFloat(own.lng);
   const hoursOk = (!own.open && !own.close) || (!!own.open && !!own.close && own.open < own.close);
@@ -152,13 +149,6 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               {showSearchSpin ? 'Searching…' : googleKey ? 'Google Search' : 'Search Japan'}
             </button>
           </div>
-          <div className="samples" style={{ marginTop: 8 }}>
-            {CITIES.map((c) => (
-              <button key={c} type="button" className="chip" aria-pressed={city === c}
-                style={city === c ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
-                onClick={() => setCity(c)}>{c}</button>
-            ))}
-          </div>
 
           {liveHits.length > 0 && (
             <div style={{ marginTop: 12 }}>
@@ -177,11 +167,11 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
           )}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
 
-          {!q.trim() && city === 'All' && CityIdeas && trip && onTrip && onAddIdea && (
+          {!q.trim() && CityIdeas && trip && onTrip && onAddIdea && (
             <div style={{ marginTop: 12 }}><CityIdeas trip={trip} apiKey={apiKey} onAdd={onAddIdea} onTrip={onTrip} /></div>
           )}
 
-          {!q.trim() && city === 'All' && (curatedSugs.length > 0 || (apiKey && aiPlaceSuggestions && trip)) && (
+          {!q.trim() && (curatedSugs.length > 0 || (apiKey && aiPlaceSuggestions && trip)) && (
             <div style={{ marginTop: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <div className="sh-sub">Suggested for this trip</div>
