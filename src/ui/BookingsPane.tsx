@@ -214,7 +214,8 @@ export function BookingsPane({
         )}
 
         <h2>Your bookings</h2>
-        {trip.bookings.length ? trip.bookings.map((b) => (
+        {trip.bookings.some((b) => b.kind === 'flight') && <p className="note">Flights are on the Flights tab.</p>}
+        {trip.bookings.some((b) => b.kind !== 'flight') ? trip.bookings.filter((b) => b.kind !== 'flight').map((b) => (
           <div key={b.id} className="bk">
             <span className="ic" style={{ background: b.kind === 'flight' ? 'var(--accent)' : 'var(--ok)' }}>
               {b.kind === 'flight' ? <IPlane /> : <IBed />}
@@ -230,7 +231,7 @@ export function BookingsPane({
               <ITrash />
             </button>
           </div>
-        )) : <div className="empty">No bookings yet</div>}
+        )) : <div className="empty">No hotels booked yet</div>}
         {Checklist && <Checklist key={`todos-${resets}`} />}
       </div>
     </div>

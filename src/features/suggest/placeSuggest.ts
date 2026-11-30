@@ -40,8 +40,8 @@ export function suggestFromCatalogue(trip: Trip, have: Set<string>, limit = 6): 
 /** Optional Claude-powered place suggestions using the user's saved Anthropic key.
  *  Every returned place is validated against placeSchema and Japan bounds. */
 export async function aiPlaceSuggestions(apiKey: string, trip: Trip): Promise<Place[]> {
-  const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const { claudeClient } = await import('../../import/claudeClient');
+  const client = await claudeClient(apiKey);
   const existingNames = trip.places.map((p) => p.name).join(', ') || 'None yet';
   const cities = [...new Set(trip.places.map((p) => p.city ?? 'Tokyo'))].join(', ') || 'Tokyo';
   const res = await client.messages.create({

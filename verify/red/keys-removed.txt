@@ -1,0 +1,5 @@
+FAIL keys-removed: seeded defect: removing a member neither forgets their secret nor checks the removed list, so they keep the host's keys
+   × the host's keys > K5 a member an admin removes loses the shared keys at once, and the server refuses their changes 32ms
+AssertionError: expected 200 to be 403 // Object.is equality
+- Expected
++ Received

@@ -899,3 +899,12 @@ h2:first-child { margin-top: 0; }
 /* Ideas for your cities: why it is worth it, and what the dates mean for it */
 .idea .idea-why { display: block; margin-top: 3px; color: var(--ink); }
 .idea .idea-date { display: block; margin-top: 2px; font-style: italic; }
+
+/* group admins: a small role badge, and an admin's actions on a member's row */
+.role-badge { margin-left: 6px; padding: 1px 6px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; vertical-align: 1px; }
+.member-acts { display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; font-size: 12.5px; }
+
+/* group flights: who lands and leaves when, and the day line naming who is not part of a day's plan */
+.arrival-row { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
+.arrival-row .dot { width: 8px; height: 8px; border-radius: 50%; align-self: center; }
+.zone.away { color: var(--warn, #B45309); }

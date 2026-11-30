@@ -1,0 +1,5 @@
+FAIL gflights-away: seeded defect: someone who has not landed yet is planned for as if they were there
+   × friends on different flights > GF3 someone not there yet, gone, landing too late or leaving too early is left out of that day and named 5ms
+AssertionError: expected { start: 705, end: 1260, …(2) } to match object { start: 705, away: [ { …(4) } ] }
+- Expected
++ Received

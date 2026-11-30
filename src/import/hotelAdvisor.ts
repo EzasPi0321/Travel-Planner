@@ -1,11 +1,11 @@
 // Optional Claude hotel advisor: suggests neighbourhoods and hotels for Trip.com / Booking.com
 // based on the user's activities when no hotel is booked yet. Dynamically imported only when a key is saved.
-import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import type { Trip } from '../types';
 import { addDays } from '../dates';
 import { AI_MODEL } from './model';
+import { claudeClient } from './claudeClient';
 import { bookingSearchUrl, tripComSearchUrl, type HotelSuggestion } from './hotelSearch';
 
 const Schema = z.object({
@@ -22,7 +22,7 @@ const Schema = z.object({
 });
 
 export async function aiHotelSuggestions(apiKey: string, trip: Trip): Promise<HotelSuggestion[]> {
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const client = await claudeClient(apiKey);
   const placesList = trip.places.slice(0, 40).map((p) => `- ${p.name} (${p.city ?? 'Japan'}, ${p.area ?? ''}, ${p.lat.toFixed(4)},${p.lng.toFixed(4)})`).join('\n');
   const res = await client.messages.parse({
     model: AI_MODEL,

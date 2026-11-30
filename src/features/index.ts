@@ -16,7 +16,7 @@ export const FEATURES = {
   group: true, // Plan with friends: share link, profiles, change log sync (src/collab)
   talk: true, // votes and comments on places in a group trip (src/features/talk)
   checklist: true, // "Before you go" checklist on the Bookings tab, shared in a group (src/features/checklist)
-  datePoll: true, // "When can everyone go?" date availability poll in GroupSheet (src/features/datepoll)
+  datePoll: false, // off at the owner's request. "When can everyone go?" date availability poll in GroupSheet (src/features/datepoll)
   exportRoute: true, // Multi-stop Google Maps route & itinerary copy (src/features/export)
   placeSuggest: true, // Curated + optional AI place suggestions in AddPlaceSheet (src/features/suggest)
   cityIdeas: true, // List cities, Claude suggests places for the trip dates; Not interested steers later ideas (src/features/suggest/cityIdeas.ts)

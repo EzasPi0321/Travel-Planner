@@ -1,6 +1,6 @@
 // Turning an ordered list of places into a timed day, and the rules a day must keep.
-import type { Booking, ISODate, LatLng, Place, Trip } from '../types';
-import { toMin, weekday } from '../dates';
+import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
+import { toHM, toMin, weekday } from '../dates';
 import { leg, NO_LEG, type Leg } from './geo';
 import { localEvents, resolveHotelPos } from '../import/toBookings';
 
@@ -11,17 +11,54 @@ export const AFTER_LANDING = 105;
 /** before a flight: the ride out plus two hours at the airport */
 export const BEFORE_FLIGHT = 180;
 
-export interface Window { start: number; end: number; why?: string }
+/** Someone in the group who is not part of a day's shared plan, and why. */
+export interface Away { id: string; why: 'not-yet' | 'gone' | 'lands-late' | 'leaves-early'; date?: ISODate; at?: string }
+export interface Window { start: number; end: number; why?: string; away?: Away[] }
 
-/** The free time on a day: 9:00 to 21:00, cut by a landing or a departure flight. */
-export function dayWindow(date: ISODate, bookings: Booking[]): Window {
+/** Less shared time than this on a day and a person is not waited for: the day is planned without them. */
+export const MIN_SHARED = 120;
+
+/** The free time on a day for one traveller: 9:00 to 21:00, cut by a landing or a departure flight. */
+function oneWindow(date: ISODate, events: BookingEvent[], you = true): Window {
   let start = DAY_START, end = DAY_END; const why: string[] = [];
-  for (const e of bookings.flatMap(localEvents)) {
+  for (const e of events) {
     if (e.date !== date) continue;
-    if (e.type === 'arrive') { const s = toMin(e.time) + AFTER_LANDING; if (s > start) { start = s; why.push('you land at ' + e.time); } }
-    if (e.type === 'depart') { const s = toMin(e.time) - BEFORE_FLIGHT; if (s < end) { end = s; why.push('your flight leaves at ' + e.time); } }
+    if (e.type === 'arrive') { const s = toMin(e.time) + AFTER_LANDING; if (s > start) { start = s; why.push((you ? 'you land at ' : 'lands at ') + e.time); } }
+    if (e.type === 'depart') { const s = toMin(e.time) - BEFORE_FLIGHT; if (s < end) { end = s; why.push((you ? 'your flight leaves at ' : 'flies at ') + e.time); } }
   }
   return { start, end: Math.max(start, end), why: why.join(', ') || undefined };
+}
+
+/** The time a day's plan can use.
+ *  With no "who's on it" on any flight, every flight is everyone's: the day is cut by every landing and departure.
+ *  When flights name who is on them, each person's own day is worked out from their flights, and the shared plan fits
+ *  the people who are there: it starts once the last of them is in and ends before the first of them has to fly.
+ *  Someone who has not landed yet, has flown home, lands too late or leaves too early to share two hours of the day
+ *  is left out of that day, and listed in `away` so the day can say so. */
+export function dayWindow(date: ISODate, bookings: Booking[]): Window {
+  const people = [...new Set(bookings.flatMap((b) => b.who ?? []))];
+  if (!people.length) return oneWindow(date, bookings.flatMap(localEvents));
+  const away: Away[] = [];
+  const here: Window[] = [];
+  for (const id of people) {
+    const evs = bookings.filter((b) => !b.who || b.who.includes(id)).flatMap(localEvents);
+    const at = (e: BookingEvent) => `${e.date} ${e.time}`;
+    const lands = evs.filter((e) => e.type === 'arrive').sort((x, y) => at(x).localeCompare(at(y)));
+    const firstIn = lands[0];
+    const leaves = evs.filter((e) => e.type === 'depart' && (!firstIn || at(e) > at(firstIn))).sort((x, y) => at(x).localeCompare(at(y)));
+    const lastOut = leaves[leaves.length - 1];
+    if (firstIn && date < firstIn.date) { away.push({ id, why: 'not-yet', date: firstIn.date, at: firstIn.time }); continue; }
+    if (lastOut && date > lastOut.date) { away.push({ id, why: 'gone', date: lastOut.date }); continue; }
+    const w = oneWindow(date, evs, false);
+    if (w.start > DAY_END - MIN_SHARED) { away.push({ id, why: 'lands-late', date, at: evs.find((e) => e.type === 'arrive' && e.date === date)?.time }); continue; }
+    if (w.end < DAY_START + MIN_SHARED) { away.push({ id, why: 'leaves-early', date, at: evs.find((e) => e.type === 'depart' && e.date === date)?.time }); continue; }
+    here.push(w);
+  }
+  if (!here.length) return { start: DAY_START, end: DAY_START, why: 'nobody in the group is here', away };
+  const start = Math.max(DAY_START, ...here.map((w) => w.start));
+  const end = Math.min(DAY_END, ...here.map((w) => w.end));
+  const why = [start > DAY_START ? `everyone is in by ${toHM(start)}` : '', end < DAY_END ? `the first flight out means wrapping up by ${toHM(end)}` : ''].filter(Boolean).join(', ');
+  return { start, end: Math.max(start, end), why: why || undefined, away: away.length ? away : undefined };
 }
 
 export const openMin = (p: Place) => (p.open ? toMin(p.open) : 0);

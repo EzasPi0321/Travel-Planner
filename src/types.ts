@@ -43,6 +43,8 @@ export interface Booking {
   price?: string;
   detail?: string;
   events: BookingEvent[];
+  /** in a group trip, the members on this booking (a flight); unset means everyone */
+  who?: string[];
 }
 
 /** An idea the traveller passed on. Kept with the trip so the same idea, and ideas like it, are not suggested again. */

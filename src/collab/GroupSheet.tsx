@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '../ui/Sheet';
 import { ICopy, ICheck, ILink } from '../ui/icons';
-import { MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
+import { activeMembers, adminsOf, MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
 import { deviceLink, isLoopback, newProfile, pickColor, reachableLink, serverAlive, serverLanUrl, type Group, type Profile } from './useGroup';
 import { copyTextFallback } from '../utils/clipboard';
 import { DatePoll } from '../features';
@@ -35,6 +35,9 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'setTodo': return c.done ? `${who} ticked off a checklist item` : `${who} unticked a checklist item`;
     case 'removeTodo': return `${who} removed a checklist item`;
     case 'datePoll': return `${who} updated their available dates`;
+    case 'bookingWho': return `${who} changed who is on ${s.trip.bookings.find((b) => b.id === c.id)?.title ?? 'a flight'}`;
+    case 'setAdmin': return c.on ? `${who} made ${memberName(s, c.id)} an admin` : `${who} took admin rights from ${memberName(s, c.id)}`;
+    case 'removeMember': return `${who} removed ${memberName(s, c.id)} from the trip`;
   }
 }
 
@@ -62,6 +65,8 @@ export function activityLines(s: SharedState, max = 12): { id: string; author: s
   }
   return out.slice(0, max);
 }
+
+const memberName = (s: SharedState, id: string) => s.members.find((m) => m.id === id)?.name ?? 'someone';
 
 const ago = (iso: string) => {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -109,6 +114,8 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   const [copied, setCopied] = useState<'' | 'yes' | 'manual'>('');
   const [deviceCopied, setDeviceCopied] = useState<'' | 'yes' | 'manual'>('');
   const [leaving, setLeaving] = useState(false);
+  /** the member an admin is about to remove: asked once before it happens */
+  const [removing, setRemoving] = useState<string | null>(null);
   const linkRef = useRef<HTMLInputElement>(null);
   /** the trip server's Wi-Fi address, for links made on this computer's own address */
   const [lanUrl, setLanUrl] = useState('');
@@ -155,7 +162,9 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
 
   const link = reachableLink(appUrl, group.session, lanUrl);
   const localOnly = isLoopback(link);
-  const people = group.state.members.filter((m) => m.id !== 'email');
+  const people = activeMembers(group.state);
+  const admins = adminsOf(group.state);
+  const iAmAdmin = admins.includes(group.me.id);
   const recent = activityLines(group.state);
   const myDeviceLink = group.session.token ? deviceLink(appUrl, group.session, group.me.id, group.session.token, lanUrl) : '';
   /** Share on a phone's share sheet when there is one; else copy. Plain http (a Wi-Fi address) has neither
@@ -184,10 +193,28 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
 
         <h2>People</h2>
         <ul className="members">
-          {people.map((m) => (
-            <li key={m.id}><Avatar m={m} me={m.id === group.me.id} /><span>{m.name}{m.id === group.me.id && <span className="note"> (you)</span>}</span><span className="note">joined {ago(m.joinedAt)}</span></li>
-          ))}
+          {people.map((m) => {
+            const isAdmin = admins.includes(m.id), isMe = m.id === group.me.id;
+            return (
+              <li key={m.id}>
+                <Avatar m={m} me={isMe} />
+                <span>{m.name}{isMe && <span className="note"> (you)</span>}{isAdmin && <span className="role-badge">Admin</span>}</span>
+                {iAmAdmin && !isMe ? (
+                  <span className="member-acts">
+                    {isAdmin
+                      ? <button type="button" className="linkbtn" onClick={() => group.act({ kind: 'setAdmin', id: m.id, on: false })}>Remove admin</button>
+                      : <button type="button" className="linkbtn" onClick={() => group.act({ kind: 'setAdmin', id: m.id, on: true })}>Make admin</button>}
+                    {removing === m.id
+                      ? <><button type="button" className="linkbtn" style={{ color: 'var(--err)' }} onClick={() => { group.act({ kind: 'removeMember', id: m.id }); setRemoving(null); }}>Remove {m.name}?</button>
+                          <button type="button" className="linkbtn" onClick={() => setRemoving(null)}>Keep</button></>
+                      : <button type="button" className="linkbtn" style={{ color: 'var(--err)' }} onClick={() => setRemoving(m.id)}>Remove</button>}
+                  </span>
+                ) : <span className="note">joined {ago(m.joinedAt)}</span>}
+              </li>
+            );
+          })}
         </ul>
+        {iAmAdmin && people.length > 1 && <p className="note">As an admin you can make others admins, or remove someone from the trip. Removed people keep nothing but their past costs, which still count when settling up. Anyone with the link could still join again as someone new.</p>}
 
         {DatePoll && (
           <DatePoll

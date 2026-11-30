@@ -1,0 +1,5 @@
+FAIL flight-added-like-import: seeded defect: the flight number is stored as typed, so imported and hand-added flights differ
+   × flights added by hand > F2 an added flight is stored like an imported one and moves the first day to start after landing 3ms
+AssertionError: expected 'qf 25' to be 'QF25' // Object.is equality
+Expected: "QF25"
+Received: "qf 25"

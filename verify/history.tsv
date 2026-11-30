@@ -694,3 +694,329 @@ ts	id	event	commit	hash	note	result
 2026-11-30T03:15:51Z	aud-group	run	634aa23	e3146ea7386871a6	exit 0, 3.9 s	holds
 2026-11-30T03:16:03Z	expenses-balance	amend	634aa23	1ee5843f2c3e5253	was {"property":"Shared-cost balances always sum to zero yen and settling them leaves everyone at zero","covers":"src/features/expenses/money.ts,src/features/expenses/money.test.ts","command":"npx vitest run src/features/expenses/money.test.ts","level":"sampled"} evidence: Costs are now split in Australian dollars at the owner's request: balances and settle work in whole AUD cents (money.ts toCents, Transfer.cents); the zero-sum and settle-clears checks are unchanged	unchecked
 2026-11-30T03:16:03Z	expenses-balance	run	634aa23	1ee5843f2c3e5253	exit 0, 3.7 s	holds
+2026-11-30T03:29:26Z	keys-members-only	add	ce33c00	be000492ec1832d5	Only members of a trip, by their secret, get the host's map key and the Claude relay; strangers and wrong secrets are refused and nothing reaches Anthropic	unchecked
+2026-11-30T03:29:26Z	keys-relay-limits	add	ce33c00	be000492ec1832d5	The relay forwards only this app's model, an answer size within the cap and no streaming; anything else is refused before Anthropic is called	unchecked
+2026-11-30T03:29:27Z	keys-per-member-cap	add	ce33c00	be000492ec1832d5	Each member can make at most the hourly number of Claude requests through the relay, and one member reaching it does not stop another	unchecked
+2026-11-30T03:29:27Z	keys-removed	add	ce33c00	8f626f6b0cabff74	A member an admin removes loses the shared keys at once and the server refuses their changes	unchecked
+2026-11-30T03:29:28Z	admin-rights	add	ce33c00	4ec7492d09a6d71b	The person who started a trip is its admin; only admins can give or take admin rights, and a trip always keeps at least one admin	unchecked
+2026-11-30T03:29:28Z	admin-remove	add	ce33c00	4ec7492d09a6d71b	Only an admin can remove a member, never themselves; a removed member can change nothing and cannot rejoin under that profile, and their costs still settle	unchecked
+2026-11-30T03:29:29Z	plan-no-loss	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:29:34Z	plan-closed-days	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:29:39Z	plan-hours	run	ce33c00	16802b4edc370561	exit 0, 5.2 s	holds
+2026-11-30T03:29:44Z	plan-bookings	run	ce33c00	16802b4edc370561	exit 0, 5 s	holds
+2026-11-30T03:29:49Z	plan-time-sums	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:29:54Z	plan-finishes	run	ce33c00	16802b4edc370561	exit 0, 3.6 s	holds
+2026-11-30T03:29:58Z	expenses-balance	run	ce33c00	1ee5843f2c3e5253	exit 0, 3.5 s	holds
+2026-11-30T03:30:01Z	trip-edits	run	ce33c00	59b9fb3ec9e9cf2f	exit 0, 3.6 s	holds
+2026-11-30T03:30:05Z	email-reader	run	ce33c00	91eec568e1a419d0	exit 0, 3.7 s	holds
+2026-11-30T03:30:09Z	calendar-export	run	ce33c00	282e079471534034	exit 0, 3.6 s	holds
+2026-11-30T03:30:12Z	trip-storage	run	ce33c00	8fe155bb1abcbdf6	exit 0, 3.6 s	holds
+2026-11-30T03:30:16Z	plan-stable	run	ce33c00	16802b4edc370561	exit 0, 6.5 s	holds
+2026-11-30T03:30:22Z	plan-cheaper	run	ce33c00	ca613c528ac01855	exit 0, 4.1 s	holds
+2026-11-30T03:30:26Z	server-access	run	ce33c00	82c8f50a1e966bb4	exit 0, 4.2 s	holds
+2026-11-30T03:30:31Z	hotel-links	run	ce33c00	2e292a62f81d5625	exit 0, 3.6 s	holds
+2026-11-30T03:30:34Z	group-merge	run	ce33c00	90c6b675a16190e3	exit 0, 3.8 s	holds
+2026-11-30T03:30:38Z	group-once	run	ce33c00	90c6b675a16190e3	exit 0, 3.9 s	holds
+2026-11-30T03:30:42Z	group-replay	run	ce33c00	90c6b675a16190e3	exit 0, 4 s	holds
+2026-11-30T03:30:46Z	group-members	run	ce33c00	90c6b675a16190e3	exit 0, 3.7 s	holds
+2026-11-30T03:30:50Z	group-moves	run	ce33c00	90c6b675a16190e3	exit 0, 3.9 s	holds
+2026-11-30T03:30:53Z	group-fields	run	ce33c00	90c6b675a16190e3	exit 0, 3.7 s	holds
+2026-11-30T03:30:57Z	group-gate	run	ce33c00	90c6b675a16190e3	exit 0, 3.6 s	holds
+2026-11-30T03:31:01Z	group-undo	run	ce33c00	5810a2140858ecee	exit 0, 3.7 s	holds
+2026-11-30T03:31:04Z	server-overlap	run	ce33c00	4007b17e4240686e	exit 0, 3.8 s	holds
+2026-11-30T03:31:08Z	server-members	run	ce33c00	4007b17e4240686e	exit 0, 3.7 s	holds
+2026-11-30T03:31:12Z	server-file	run	ce33c00	4007b17e4240686e	exit 0, 3.7 s	holds
+2026-11-30T03:31:16Z	group-words	run	ce33c00	e7f32d7b0f83f2f1	exit 0, 4.2 s	holds
+2026-11-30T03:31:20Z	device-link	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:31:24Z	refused-named	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:31:28Z	share-reachable	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:31:33Z	ideas-no-repeat	run	ce33c00	b61823500b6c1929	exit 0, 3.6 s	holds
+2026-11-30T03:31:36Z	ideas-avoid-kind	run	ce33c00	b61823500b6c1929	exit 0, 3.7 s	holds
+2026-11-30T03:31:40Z	ideas-usable	run	ce33c00	b61823500b6c1929	exit 0, 3.6 s	holds
+2026-11-30T03:31:43Z	ideas-group-sync	run	ce33c00	a64fbfaff034a0c4	exit 0, 3.6 s	holds
+2026-11-30T03:31:47Z	nostart-day	run	ce33c00	e646c9f022ffc0ef	exit 0, 3.7 s	holds
+2026-11-30T03:31:51Z	nostart-plan	run	ce33c00	68694c2280e83eb9	exit 0, 3.7 s	holds
+2026-11-30T03:31:54Z	nostart-group	run	ce33c00	40ccf0d555abf90d	exit 0, 3.7 s	holds
+2026-11-30T03:31:58Z	travel-split	run	ce33c00	70705cdaab7af455	exit 0, 3.7 s	holds
+2026-11-30T03:32:02Z	aud-convert	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T03:32:06Z	aud-kept-rate	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T03:32:09Z	aud-group	run	ce33c00	e6112efeb9762d8f	exit 0, 3.7 s	holds
+2026-11-30T03:32:13Z	keys-members-only	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:32:16Z	keys-relay-limits	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:32:20Z	keys-per-member-cap	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:32:24Z	keys-removed	run	ce33c00	8f626f6b0cabff74	exit 0, 3.7 s	holds
+2026-11-30T03:32:28Z	admin-rights	run	ce33c00	4ec7492d09a6d71b	exit 0, 3.7 s	holds
+2026-11-30T03:32:31Z	admin-remove	run	ce33c00	4ec7492d09a6d71b	exit 0, 3.6 s	holds
+2026-11-30T03:32:43Z	email-reader	sync	ce33c00	91eec568e1a419d0	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:44Z	server-access	sync	ce33c00	82c8f50a1e966bb4	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:44Z	group-merge	sync	ce33c00	90c6b675a16190e3	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:45Z	group-once	sync	ce33c00	90c6b675a16190e3	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:45Z	group-replay	sync	ce33c00	90c6b675a16190e3	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:45Z	group-members	sync	ce33c00	90c6b675a16190e3	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:46Z	group-moves	sync	ce33c00	90c6b675a16190e3	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:46Z	group-fields	sync	ce33c00	90c6b675a16190e3	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:47Z	group-gate	sync	ce33c00	90c6b675a16190e3	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:47Z	group-undo	sync	ce33c00	5810a2140858ecee	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:47Z	server-overlap	sync	ce33c00	4007b17e4240686e	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:48Z	server-members	sync	ce33c00	4007b17e4240686e	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:48Z	server-file	sync	ce33c00	4007b17e4240686e	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:49Z	group-words	sync	ce33c00	e7f32d7b0f83f2f1	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:49Z	device-link	sync	ce33c00	c36d3681b2559da1	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:50Z	refused-named	sync	ce33c00	c36d3681b2559da1	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:50Z	share-reachable	sync	ce33c00	c36d3681b2559da1	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:50Z	ideas-no-repeat	sync	ce33c00	b61823500b6c1929	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:51Z	ideas-avoid-kind	sync	ce33c00	b61823500b6c1929	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:51Z	ideas-usable	sync	ce33c00	b61823500b6c1929	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:52Z	ideas-group-sync	sync	ce33c00	a64fbfaff034a0c4	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:53Z	nostart-group	sync	ce33c00	40ccf0d555abf90d	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:53Z	aud-group	sync	ce33c00	e6112efeb9762d8f	This turn: Claude calls get their client from claudeClient.ts (own key, or the group relay); claude.ts, cityIdeas.ts and placeSuggest.ts make the same requests as before. changes.ts adds admins/removed, adminsOf/activeMembers and the setAdmin/removeMember changes, and refuses changes from removed members; schema.ts accepts the two new changes. server/app.ts adds members-only /config and the Claude relay, forgets a removed member's secret and refuses their changes; CORS allows any header. useGroup fetches the shared keys and leaves when removed. Full suite 135 green after the edit.	holds
+2026-11-30T03:32:54Z	plan-no-loss	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:32:59Z	plan-closed-days	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:33:04Z	plan-hours	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:33:09Z	plan-bookings	run	ce33c00	16802b4edc370561	exit 0, 5 s	holds
+2026-11-30T03:33:14Z	plan-time-sums	run	ce33c00	16802b4edc370561	exit 0, 5.2 s	holds
+2026-11-30T03:33:19Z	plan-finishes	run	ce33c00	16802b4edc370561	exit 0, 3.6 s	holds
+2026-11-30T03:33:23Z	expenses-balance	run	ce33c00	1ee5843f2c3e5253	exit 0, 3.5 s	holds
+2026-11-30T03:33:26Z	trip-edits	run	ce33c00	59b9fb3ec9e9cf2f	exit 0, 3.6 s	holds
+2026-11-30T03:33:30Z	email-reader	run	ce33c00	91eec568e1a419d0	exit 0, 3.7 s	holds
+2026-11-30T03:33:34Z	calendar-export	run	ce33c00	282e079471534034	exit 0, 3.6 s	holds
+2026-11-30T03:33:37Z	trip-storage	run	ce33c00	8fe155bb1abcbdf6	exit 0, 3.6 s	holds
+2026-11-30T03:33:41Z	plan-stable	run	ce33c00	16802b4edc370561	exit 0, 6.5 s	holds
+2026-11-30T03:33:47Z	plan-cheaper	run	ce33c00	ca613c528ac01855	exit 0, 4.2 s	holds
+2026-11-30T03:33:52Z	server-access	run	ce33c00	82c8f50a1e966bb4	exit 0, 4.6 s	holds
+2026-11-30T03:33:56Z	hotel-links	run	ce33c00	2e292a62f81d5625	exit 0, 3.6 s	holds
+2026-11-30T03:34:00Z	group-merge	run	ce33c00	90c6b675a16190e3	exit 0, 3.9 s	holds
+2026-11-30T03:34:04Z	group-once	run	ce33c00	90c6b675a16190e3	exit 0, 3.9 s	holds
+2026-11-30T03:34:07Z	group-replay	run	ce33c00	90c6b675a16190e3	exit 0, 4 s	holds
+2026-11-30T03:34:11Z	group-members	run	ce33c00	90c6b675a16190e3	exit 0, 3.7 s	holds
+2026-11-30T03:34:15Z	group-moves	run	ce33c00	90c6b675a16190e3	exit 0, 3.9 s	holds
+2026-11-30T03:34:19Z	group-fields	run	ce33c00	90c6b675a16190e3	exit 0, 3.7 s	holds
+2026-11-30T03:34:23Z	group-gate	run	ce33c00	90c6b675a16190e3	exit 0, 3.6 s	holds
+2026-11-30T03:34:26Z	group-undo	run	ce33c00	5810a2140858ecee	exit 0, 3.7 s	holds
+2026-11-30T03:34:30Z	server-overlap	run	ce33c00	4007b17e4240686e	exit 0, 3.8 s	holds
+2026-11-30T03:34:34Z	server-members	run	ce33c00	4007b17e4240686e	exit 0, 3.7 s	holds
+2026-11-30T03:34:37Z	server-file	run	ce33c00	4007b17e4240686e	exit 0, 3.7 s	holds
+2026-11-30T03:34:41Z	group-words	run	ce33c00	e7f32d7b0f83f2f1	exit 0, 4.2 s	holds
+2026-11-30T03:34:45Z	device-link	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:34:49Z	refused-named	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:34:54Z	share-reachable	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:34:58Z	ideas-no-repeat	run	ce33c00	b61823500b6c1929	exit 0, 3.7 s	holds
+2026-11-30T03:35:02Z	ideas-avoid-kind	run	ce33c00	b61823500b6c1929	exit 0, 3.6 s	holds
+2026-11-30T03:35:05Z	ideas-usable	run	ce33c00	b61823500b6c1929	exit 0, 3.6 s	holds
+2026-11-30T03:35:09Z	ideas-group-sync	run	ce33c00	a64fbfaff034a0c4	exit 0, 3.7 s	holds
+2026-11-30T03:35:13Z	nostart-day	run	ce33c00	e646c9f022ffc0ef	exit 0, 3.6 s	holds
+2026-11-30T03:35:16Z	nostart-plan	run	ce33c00	68694c2280e83eb9	exit 0, 3.7 s	holds
+2026-11-30T03:35:20Z	nostart-group	run	ce33c00	40ccf0d555abf90d	exit 0, 3.7 s	holds
+2026-11-30T03:35:24Z	travel-split	run	ce33c00	70705cdaab7af455	exit 0, 3.7 s	holds
+2026-11-30T03:35:27Z	aud-convert	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T03:35:31Z	aud-kept-rate	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T03:35:35Z	aud-group	run	ce33c00	e6112efeb9762d8f	exit 0, 3.7 s	holds
+2026-11-30T03:35:38Z	keys-members-only	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:35:42Z	keys-relay-limits	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:35:46Z	keys-per-member-cap	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:35:49Z	keys-removed	run	ce33c00	8f626f6b0cabff74	exit 0, 3.7 s	holds
+2026-11-30T03:35:53Z	admin-rights	run	ce33c00	4ec7492d09a6d71b	exit 0, 3.7 s	holds
+2026-11-30T03:35:57Z	admin-remove	run	ce33c00	4ec7492d09a6d71b	exit 0, 3.6 s	holds
+2026-11-30T03:36:24Z	client-route	add	ce33c00	5d839e8de13f80eb	An own Claude key goes straight to Anthropic; a group access goes to that trip's relay with the member secret and no real key	unchecked
+2026-11-30T03:36:25Z	client-route	run	ce33c00	5d839e8de13f80eb	exit 0, 3.6 s	holds
+2026-11-30T03:36:39Z	client-route	run	ce33c00	5d839e8de13f80eb	exit 0, 3.7 s	holds
+2026-11-30T03:41:37Z	flight-form-rules	add	ce33c00	f7e64e75db392038	A flight added by hand needs a number, two different three-letter airports, both dates and times, and cannot land on an earlier date than it leaves	unchecked
+2026-11-30T03:41:37Z	flight-added-like-import	add	ce33c00	d7860b17db4349aa	A flight added by hand is stored like an imported one and shapes the plan the same way; adding the same booking twice is skipped	unchecked
+2026-11-30T03:41:38Z	plan-no-loss	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:41:43Z	plan-closed-days	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:41:48Z	plan-hours	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:41:53Z	plan-bookings	run	ce33c00	16802b4edc370561	exit 0, 5 s	holds
+2026-11-30T03:41:58Z	plan-time-sums	run	ce33c00	16802b4edc370561	exit 0, 5.1 s	holds
+2026-11-30T03:42:03Z	plan-finishes	run	ce33c00	16802b4edc370561	exit 0, 3.6 s	holds
+2026-11-30T03:42:07Z	expenses-balance	run	ce33c00	1ee5843f2c3e5253	exit 0, 3.5 s	holds
+2026-11-30T03:42:10Z	trip-edits	run	ce33c00	59b9fb3ec9e9cf2f	exit 0, 3.6 s	holds
+2026-11-30T03:42:14Z	email-reader	run	ce33c00	91eec568e1a419d0	exit 0, 3.7 s	holds
+2026-11-30T03:42:18Z	calendar-export	run	ce33c00	282e079471534034	exit 0, 3.7 s	holds
+2026-11-30T03:42:21Z	trip-storage	run	ce33c00	8fe155bb1abcbdf6	exit 0, 3.6 s	holds
+2026-11-30T03:42:25Z	plan-stable	run	ce33c00	16802b4edc370561	exit 0, 6.5 s	holds
+2026-11-30T03:42:31Z	plan-cheaper	run	ce33c00	ca613c528ac01855	exit 0, 4.1 s	holds
+2026-11-30T03:42:35Z	server-access	run	ce33c00	82c8f50a1e966bb4	exit 0, 4.2 s	holds
+2026-11-30T03:42:40Z	hotel-links	run	ce33c00	2e292a62f81d5625	exit 0, 3.6 s	holds
+2026-11-30T03:42:43Z	group-merge	run	ce33c00	90c6b675a16190e3	exit 0, 3.8 s	holds
+2026-11-30T03:42:47Z	group-once	run	ce33c00	90c6b675a16190e3	exit 0, 3.9 s	holds
+2026-11-30T03:42:51Z	group-replay	run	ce33c00	90c6b675a16190e3	exit 0, 3.9 s	holds
+2026-11-30T03:42:55Z	group-members	run	ce33c00	90c6b675a16190e3	exit 0, 3.6 s	holds
+2026-11-30T03:42:59Z	group-moves	run	ce33c00	90c6b675a16190e3	exit 0, 3.9 s	holds
+2026-11-30T03:43:02Z	group-fields	run	ce33c00	90c6b675a16190e3	exit 0, 3.6 s	holds
+2026-11-30T03:43:06Z	group-gate	run	ce33c00	90c6b675a16190e3	exit 0, 3.7 s	holds
+2026-11-30T03:43:10Z	group-undo	run	ce33c00	c436dc82d2483cd9	exit 0, 3.7 s	holds
+2026-11-30T03:43:13Z	server-overlap	run	ce33c00	4007b17e4240686e	exit 0, 3.8 s	holds
+2026-11-30T03:43:17Z	server-members	run	ce33c00	4007b17e4240686e	exit 0, 3.7 s	holds
+2026-11-30T03:43:21Z	server-file	run	ce33c00	4007b17e4240686e	exit 0, 3.6 s	holds
+2026-11-30T03:43:25Z	group-words	run	ce33c00	e7f32d7b0f83f2f1	exit 0, 4.2 s	holds
+2026-11-30T03:43:29Z	device-link	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:43:33Z	refused-named	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:43:37Z	share-reachable	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:43:41Z	ideas-no-repeat	run	ce33c00	b61823500b6c1929	exit 0, 3.7 s	holds
+2026-11-30T03:43:45Z	ideas-avoid-kind	run	ce33c00	b61823500b6c1929	exit 0, 3.7 s	holds
+2026-11-30T03:43:49Z	ideas-usable	run	ce33c00	b61823500b6c1929	exit 0, 3.7 s	holds
+2026-11-30T03:43:53Z	ideas-group-sync	run	ce33c00	a64fbfaff034a0c4	exit 0, 3.7 s	holds
+2026-11-30T03:43:56Z	nostart-day	run	ce33c00	e646c9f022ffc0ef	exit 0, 3.7 s	holds
+2026-11-30T03:44:00Z	nostart-plan	run	ce33c00	68694c2280e83eb9	exit 0, 3.7 s	holds
+2026-11-30T03:44:04Z	nostart-group	run	ce33c00	40ccf0d555abf90d	exit 0, 3.7 s	holds
+2026-11-30T03:44:07Z	travel-split	run	ce33c00	70705cdaab7af455	exit 0, 3.6 s	holds
+2026-11-30T03:44:11Z	aud-convert	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T03:44:15Z	aud-kept-rate	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T03:44:18Z	aud-group	run	ce33c00	e6112efeb9762d8f	exit 0, 3.7 s	holds
+2026-11-30T03:44:22Z	keys-members-only	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:44:26Z	keys-relay-limits	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:44:29Z	keys-per-member-cap	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:44:33Z	keys-removed	run	ce33c00	8f626f6b0cabff74	exit 0, 3.7 s	holds
+2026-11-30T03:44:37Z	admin-rights	run	ce33c00	4ec7492d09a6d71b	exit 0, 3.7 s	holds
+2026-11-30T03:44:40Z	admin-remove	run	ce33c00	4ec7492d09a6d71b	exit 0, 3.6 s	holds
+2026-11-30T03:44:44Z	client-route	run	ce33c00	5d839e8de13f80eb	exit 0, 3.6 s	holds
+2026-11-30T03:44:48Z	flight-form-rules	run	ce33c00	f7e64e75db392038	exit 0, 4 s	holds
+2026-11-30T03:44:52Z	flight-added-like-import	run	ce33c00	d7860b17db4349aa	exit 0, 4.1 s	holds
+2026-11-30T03:45:01Z	group-undo	sync	ce33c00	c436dc82d2483cd9	App.tsx this turn: Flights tab added; booking removal with Undo moved into removeBookingWithUndo (same before/after diff as before); shared keys and group-message toast wired. The Undo path applyTripChanges(cur, diffTrips(after, before)) is unchanged. Full suite 138 green.	holds
+2026-11-30T03:45:01Z	group-undo	run	ce33c00	c436dc82d2483cd9	exit 0, 3.7 s	holds
+2026-11-30T03:53:31Z	gflights-old-way	add	ce33c00	99cf97ae9abf0e48	With no who on any flight, every flight is everyone's and each day is cut by every landing and departure, as before	unchecked
+2026-11-30T03:53:31Z	gflights-shared-time	add	ce33c00	99cf97ae9abf0e48	When flights name who is on them, shared time starts when the last person present is in and ends before the first of them has to fly	unchecked
+2026-11-30T03:53:32Z	gflights-away	add	ce33c00	99cf97ae9abf0e48	Someone who has not landed yet, has flown home, lands too late or leaves too early to share two hours is left out of that day's plan and named	unchecked
+2026-11-30T03:53:32Z	gflights-plan-rules	add	ce33c00	c45a20f4cdca64f2	Auto-Plan with friends on different flights keeps every planning rule and keeps every place	unchecked
+2026-11-30T03:53:33Z	gflights-sync	add	ce33c00	42edec21678be082	Who is on a flight reaches the group as one change the server rules accept, and the arrivals list follows it	unchecked
+2026-11-30T03:53:33Z	plan-no-loss	run	ce33c00	48716afcd97b030c	exit 0, 5.1 s	holds
+2026-11-30T03:53:38Z	plan-closed-days	run	ce33c00	48716afcd97b030c	exit 0, 5 s	holds
+2026-11-30T03:53:43Z	plan-hours	run	ce33c00	48716afcd97b030c	exit 0, 5 s	holds
+2026-11-30T03:53:48Z	plan-bookings	run	ce33c00	48716afcd97b030c	exit 0, 5 s	holds
+2026-11-30T03:53:53Z	plan-time-sums	run	ce33c00	48716afcd97b030c	exit 0, 5.1 s	holds
+2026-11-30T03:53:58Z	plan-finishes	run	ce33c00	48716afcd97b030c	exit 0, 3.7 s	holds
+2026-11-30T03:54:02Z	expenses-balance	run	ce33c00	1ee5843f2c3e5253	exit 0, 3.5 s	holds
+2026-11-30T03:54:06Z	trip-edits	run	ce33c00	59b9fb3ec9e9cf2f	exit 0, 3.6 s	holds
+2026-11-30T03:54:09Z	email-reader	run	ce33c00	91eec568e1a419d0	exit 0, 3.7 s	holds
+2026-11-30T03:54:13Z	calendar-export	run	ce33c00	282e079471534034	exit 0, 3.6 s	holds
+2026-11-30T03:54:17Z	trip-storage	run	ce33c00	8fe155bb1abcbdf6	exit 0, 3.6 s	holds
+2026-11-30T03:54:20Z	plan-stable	run	ce33c00	48716afcd97b030c	exit 0, 6.6 s	holds
+2026-11-30T03:54:27Z	plan-cheaper	run	ce33c00	6aacb5e141755a33	exit 0, 4.2 s	holds
+2026-11-30T03:54:31Z	server-access	run	ce33c00	82c8f50a1e966bb4	exit 0, 4.6 s	holds
+2026-11-30T03:54:35Z	hotel-links	run	ce33c00	2e292a62f81d5625	exit 0, 3.7 s	holds
+2026-11-30T03:54:39Z	group-merge	run	ce33c00	4781b40a70ac23ad	exit 0, 3.9 s	holds
+2026-11-30T03:54:43Z	group-once	run	ce33c00	4781b40a70ac23ad	exit 0, 3.9 s	holds
+2026-11-30T03:54:47Z	group-replay	run	ce33c00	4781b40a70ac23ad	exit 0, 3.9 s	holds
+2026-11-30T03:54:51Z	group-members	run	ce33c00	4781b40a70ac23ad	exit 0, 3.6 s	holds
+2026-11-30T03:54:54Z	group-moves	run	ce33c00	4781b40a70ac23ad	exit 0, 3.8 s	holds
+2026-11-30T03:54:58Z	group-fields	run	ce33c00	4781b40a70ac23ad	exit 0, 3.7 s	holds
+2026-11-30T03:55:02Z	group-gate	run	ce33c00	4781b40a70ac23ad	exit 0, 4.1 s	holds
+2026-11-30T03:55:06Z	group-undo	run	ce33c00	e9e227d626ea1204	exit 0, 3.7 s	holds
+2026-11-30T03:55:10Z	server-overlap	run	ce33c00	84463126a4faf877	exit 0, 3.9 s	holds
+2026-11-30T03:55:14Z	server-members	run	ce33c00	84463126a4faf877	exit 0, 3.7 s	holds
+2026-11-30T03:55:17Z	server-file	run	ce33c00	84463126a4faf877	exit 0, 3.7 s	holds
+2026-11-30T03:55:21Z	group-words	run	ce33c00	5357447276a62b96	exit 0, 4.2 s	holds
+2026-11-30T03:55:25Z	device-link	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:55:29Z	refused-named	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:55:34Z	share-reachable	run	ce33c00	c36d3681b2559da1	exit 0, 4.6 s	holds
+2026-11-30T03:55:38Z	ideas-no-repeat	run	ce33c00	b61823500b6c1929	exit 0, 3.6 s	holds
+2026-11-30T03:55:42Z	ideas-avoid-kind	run	ce33c00	b61823500b6c1929	exit 0, 3.7 s	holds
+2026-11-30T03:55:46Z	ideas-usable	run	ce33c00	b61823500b6c1929	exit 0, 3.7 s	holds
+2026-11-30T03:55:49Z	ideas-group-sync	run	ce33c00	680812b787c0536f	exit 0, 3.6 s	holds
+2026-11-30T03:55:53Z	nostart-day	run	ce33c00	ac7563667a144fdc	exit 0, 3.6 s	holds
+2026-11-30T03:55:56Z	nostart-plan	run	ce33c00	79fdfb27623c87dd	exit 0, 3.8 s	holds
+2026-11-30T03:56:00Z	nostart-group	run	ce33c00	7af1c26bf45f2913	exit 0, 3.7 s	holds
+2026-11-30T03:56:04Z	travel-split	run	ce33c00	5556bad5380ab0a8	exit 0, 3.7 s	holds
+2026-11-30T03:56:08Z	aud-convert	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T03:56:11Z	aud-kept-rate	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T03:56:15Z	aud-group	run	ce33c00	f91c0e63872ffd24	exit 0, 3.6 s	holds
+2026-11-30T03:56:19Z	keys-members-only	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:56:22Z	keys-relay-limits	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:56:26Z	keys-per-member-cap	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T03:56:30Z	keys-removed	run	ce33c00	4ed4a1afc4f8e373	exit 0, 3.7 s	holds
+2026-11-30T03:56:33Z	admin-rights	run	ce33c00	b9185b00bb25560c	exit 0, 3.6 s	holds
+2026-11-30T03:56:37Z	admin-remove	run	ce33c00	b9185b00bb25560c	exit 0, 3.6 s	holds
+2026-11-30T03:56:41Z	client-route	run	ce33c00	5d839e8de13f80eb	exit 0, 3.6 s	holds
+2026-11-30T03:56:44Z	flight-form-rules	run	ce33c00	1e0d8e5d4ace83c9	exit 0, 4 s	holds
+2026-11-30T03:56:48Z	flight-added-like-import	run	ce33c00	6c12024be804678d	exit 0, 4.1 s	holds
+2026-11-30T03:56:52Z	gflights-old-way	run	ce33c00	99cf97ae9abf0e48	exit 0, 4.2 s	holds
+2026-11-30T03:56:57Z	gflights-shared-time	run	ce33c00	99cf97ae9abf0e48	exit 0, 4.2 s	holds
+2026-11-30T03:57:01Z	gflights-away	run	ce33c00	99cf97ae9abf0e48	exit 0, 4.1 s	holds
+2026-11-30T03:57:05Z	gflights-plan-rules	run	ce33c00	c45a20f4cdca64f2	exit 0, 4.3 s	holds
+2026-11-30T03:57:09Z	gflights-sync	run	ce33c00	42edec21678be082	exit 0, 5.1 s	holds
+2026-11-30T03:57:20Z	plan-no-loss	sync	ce33c00	48716afcd97b030c	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:21Z	plan-closed-days	sync	ce33c00	48716afcd97b030c	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:21Z	plan-hours	sync	ce33c00	48716afcd97b030c	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:22Z	plan-bookings	sync	ce33c00	48716afcd97b030c	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:22Z	plan-time-sums	sync	ce33c00	48716afcd97b030c	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:22Z	plan-finishes	sync	ce33c00	48716afcd97b030c	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:23Z	plan-stable	sync	ce33c00	48716afcd97b030c	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:23Z	plan-cheaper	sync	ce33c00	6aacb5e141755a33	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:24Z	group-merge	sync	ce33c00	4781b40a70ac23ad	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:24Z	group-once	sync	ce33c00	4781b40a70ac23ad	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:25Z	group-replay	sync	ce33c00	4781b40a70ac23ad	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:25Z	group-members	sync	ce33c00	4781b40a70ac23ad	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:26Z	group-moves	sync	ce33c00	4781b40a70ac23ad	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:26Z	group-fields	sync	ce33c00	4781b40a70ac23ad	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:26Z	group-gate	sync	ce33c00	4781b40a70ac23ad	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:27Z	group-undo	sync	ce33c00	e9e227d626ea1204	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:27Z	server-overlap	sync	ce33c00	84463126a4faf877	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:28Z	server-members	sync	ce33c00	84463126a4faf877	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:28Z	server-file	sync	ce33c00	84463126a4faf877	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:29Z	group-words	sync	ce33c00	5357447276a62b96	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:29Z	ideas-group-sync	sync	ce33c00	680812b787c0536f	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:29Z	nostart-day	sync	ce33c00	ac7563667a144fdc	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:30Z	nostart-plan	sync	ce33c00	79fdfb27623c87dd	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:30Z	nostart-group	sync	ce33c00	7af1c26bf45f2913	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:31Z	travel-split	sync	ce33c00	5556bad5380ab0a8	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:31Z	aud-group	sync	ce33c00	f91c0e63872ffd24	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:32Z	keys-removed	sync	ce33c00	4ed4a1afc4f8e373	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:32Z	admin-rights	sync	ce33c00	b9185b00bb25560c	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:33Z	admin-remove	sync	ce33c00	b9185b00bb25560c	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:33Z	flight-form-rules	sync	ce33c00	1e0d8e5d4ace83c9	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:33Z	flight-added-like-import	sync	ce33c00	6c12024be804678d	This turn: schedule.ts dayWindow keeps the old every-flight-for-everyone rule when no booking has who (helper oneWindow, same arithmetic and wording); with who it plans the time shared by the people present and lists who is away. Booking gains optional who; schema accepts it and a bookingWho change; changes.ts applies and diffs it; GroupSheet describes it; FlightsPane gains who chips, Just mine and the arrivals list; DayBlock shows who is away. Full suite 143 green after the edit.	holds
+2026-11-30T03:57:34Z	plan-no-loss	run	ce33c00	48716afcd97b030c	exit 0, 5.4 s	holds
+2026-11-30T03:57:39Z	plan-closed-days	run	ce33c00	48716afcd97b030c	exit 0, 6.1 s	holds
+2026-11-30T03:57:45Z	plan-hours	run	ce33c00	48716afcd97b030c	exit 0, 5.6 s	holds
+2026-11-30T03:57:51Z	plan-bookings	run	ce33c00	48716afcd97b030c	exit 0, 5.1 s	holds
+2026-11-30T03:57:56Z	plan-time-sums	run	ce33c00	48716afcd97b030c	exit 0, 5.5 s	holds
+2026-11-30T03:58:02Z	plan-finishes	run	ce33c00	48716afcd97b030c	exit 0, 3.9 s	holds
+2026-11-30T03:58:06Z	expenses-balance	run	ce33c00	1ee5843f2c3e5253	exit 0, 3.7 s	holds
+2026-11-30T03:58:09Z	trip-edits	run	ce33c00	59b9fb3ec9e9cf2f	exit 0, 3.8 s	holds
+2026-11-30T03:58:13Z	email-reader	run	ce33c00	91eec568e1a419d0	exit 0, 3.9 s	holds
+2026-11-30T03:58:17Z	calendar-export	run	ce33c00	282e079471534034	exit 0, 3.8 s	holds
+2026-11-30T03:58:21Z	trip-storage	run	ce33c00	8fe155bb1abcbdf6	exit 0, 3.7 s	holds
+2026-11-30T03:58:24Z	plan-stable	run	ce33c00	48716afcd97b030c	exit 0, 7.2 s	holds
+2026-11-30T03:58:32Z	plan-cheaper	run	ce33c00	6aacb5e141755a33	exit 0, 4.3 s	holds
+2026-11-30T03:58:36Z	server-access	run	ce33c00	82c8f50a1e966bb4	exit 0, 4.2 s	holds
+2026-11-30T03:58:40Z	hotel-links	run	ce33c00	2e292a62f81d5625	exit 0, 3.6 s	holds
+2026-11-30T03:58:44Z	group-merge	run	ce33c00	4781b40a70ac23ad	exit 0, 3.9 s	holds
+2026-11-30T03:58:48Z	group-once	run	ce33c00	4781b40a70ac23ad	exit 0, 3.9 s	holds
+2026-11-30T03:58:51Z	group-replay	run	ce33c00	4781b40a70ac23ad	exit 0, 4 s	holds
+2026-11-30T03:58:55Z	group-members	run	ce33c00	4781b40a70ac23ad	exit 0, 3.7 s	holds
+2026-11-30T03:58:59Z	group-moves	run	ce33c00	4781b40a70ac23ad	exit 0, 3.9 s	holds
+2026-11-30T03:59:03Z	group-fields	run	ce33c00	4781b40a70ac23ad	exit 0, 3.7 s	holds
+2026-11-30T03:59:07Z	group-gate	run	ce33c00	4781b40a70ac23ad	exit 0, 3.7 s	holds
+2026-11-30T03:59:10Z	group-undo	run	ce33c00	e9e227d626ea1204	exit 0, 3.6 s	holds
+2026-11-30T03:59:14Z	server-overlap	run	ce33c00	84463126a4faf877	exit 0, 3.9 s	holds
+2026-11-30T03:59:18Z	server-members	run	ce33c00	84463126a4faf877	exit 0, 3.7 s	holds
+2026-11-30T03:59:22Z	server-file	run	ce33c00	84463126a4faf877	exit 0, 3.7 s	holds
+2026-11-30T03:59:25Z	group-words	run	ce33c00	5357447276a62b96	exit 0, 4.3 s	holds
+2026-11-30T03:59:30Z	device-link	run	ce33c00	c36d3681b2559da1	exit 0, 4.3 s	holds
+2026-11-30T03:59:34Z	refused-named	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:59:38Z	share-reachable	run	ce33c00	c36d3681b2559da1	exit 0, 4.2 s	holds
+2026-11-30T03:59:42Z	ideas-no-repeat	run	ce33c00	b61823500b6c1929	exit 0, 3.7 s	holds
+2026-11-30T03:59:46Z	ideas-avoid-kind	run	ce33c00	b61823500b6c1929	exit 0, 3.7 s	holds
+2026-11-30T03:59:50Z	ideas-usable	run	ce33c00	b61823500b6c1929	exit 0, 3.6 s	holds
+2026-11-30T03:59:53Z	ideas-group-sync	run	ce33c00	680812b787c0536f	exit 0, 3.7 s	holds
+2026-11-30T03:59:57Z	nostart-day	run	ce33c00	ac7563667a144fdc	exit 0, 3.7 s	holds
+2026-11-30T04:00:01Z	nostart-plan	run	ce33c00	79fdfb27623c87dd	exit 0, 3.7 s	holds
+2026-11-30T04:00:04Z	nostart-group	run	ce33c00	7af1c26bf45f2913	exit 0, 3.7 s	holds
+2026-11-30T04:00:08Z	travel-split	run	ce33c00	5556bad5380ab0a8	exit 0, 3.6 s	holds
+2026-11-30T04:00:12Z	aud-convert	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T04:00:15Z	aud-kept-rate	run	ce33c00	fe348913a01bc511	exit 0, 3.7 s	holds
+2026-11-30T04:00:19Z	aud-group	run	ce33c00	f91c0e63872ffd24	exit 0, 3.6 s	holds
+2026-11-30T04:00:23Z	keys-members-only	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T04:00:26Z	keys-relay-limits	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T04:00:30Z	keys-per-member-cap	run	ce33c00	be000492ec1832d5	exit 0, 3.7 s	holds
+2026-11-30T04:00:34Z	keys-removed	run	ce33c00	4ed4a1afc4f8e373	exit 0, 3.7 s	holds
+2026-11-30T04:00:37Z	admin-rights	run	ce33c00	b9185b00bb25560c	exit 0, 3.7 s	holds
+2026-11-30T04:00:41Z	admin-remove	run	ce33c00	b9185b00bb25560c	exit 0, 3.7 s	holds
+2026-11-30T04:00:45Z	client-route	run	ce33c00	5d839e8de13f80eb	exit 0, 3.6 s	holds
+2026-11-30T04:00:48Z	flight-form-rules	run	ce33c00	1e0d8e5d4ace83c9	exit 0, 4.1 s	holds
+2026-11-30T04:00:52Z	flight-added-like-import	run	ce33c00	6c12024be804678d	exit 0, 4 s	holds
+2026-11-30T04:00:56Z	gflights-old-way	run	ce33c00	99cf97ae9abf0e48	exit 0, 4.1 s	holds
+2026-11-30T04:01:01Z	gflights-shared-time	run	ce33c00	99cf97ae9abf0e48	exit 0, 4.2 s	holds
+2026-11-30T04:01:05Z	gflights-away	run	ce33c00	99cf97ae9abf0e48	exit 0, 4.2 s	holds
+2026-11-30T04:01:09Z	gflights-plan-rules	run	ce33c00	c45a20f4cdca64f2	exit 0, 4.2 s	holds
+2026-11-30T04:01:13Z	gflights-sync	run	ce33c00	42edec21678be082	exit 0, 4.1 s	holds

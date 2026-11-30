@@ -1,11 +1,11 @@
-import { memo, useState, type DragEvent, type ReactNode } from 'react';
+import { memo, useContext, useState, type DragEvent, type ReactNode } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { dur, fmtDay, hm, toHM, toMin, tripDays } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
-import { PlaceSocial } from '../features/talk/PlaceTalk';
+import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
-import { dayEndpoints, travelSplit, type DaySim, type Row } from '../plan/schedule';
+import { dayEndpoints, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
 import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { IMove, INav } from './icons';
@@ -107,6 +107,8 @@ export const DayBlock = memo(function DayBlock({
   }));
   items.sort((a, b) => a.at - b.at);
   const w = sim.window;
+  const group = useContext(GroupContext)?.group;
+  const nameOf = (id: string) => group?.state.members.find((m) => m.id === id)?.name ?? 'Someone';
   const ep = dayEndpoints(trip, sim.date);
   const movedHotel = !!ep.start && !!ep.end && ep.start.name !== ep.end.name;
   const routeInfo = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start ?? undefined, ep.end ?? undefined) : null;
@@ -143,6 +145,7 @@ export const DayBlock = memo(function DayBlock({
           )}
         </span>
       </h3>
+      {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
       {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
@@ -153,6 +156,15 @@ export const DayBlock = memo(function DayBlock({
     </section>
   );
 });
+
+/** One line for someone who is not part of a day's plan. */
+export function awayNote(a: Away, nameOf: (id: string) => string): string {
+  const n = nameOf(a.id);
+  if (a.why === 'not-yet') return `Before ${n} arrives (${a.date ? fmtDay(a.date) : ''}${a.at ? ` ${a.at}` : ''})`;
+  if (a.why === 'gone') return `${n} has flown home`;
+  if (a.why === 'lands-late') return `${n} lands${a.at ? ` at ${a.at}` : ''} and joins later`;
+  return `${n} flies out${a.at ? ` at ${a.at}` : ''}`;
+}
 
 const StopRow = memo(function StopRow({
   r,

@@ -61,6 +61,14 @@ Good to know:
 - **Restore points.** The server keeps the trip as it was, at most one copy every ten minutes and the last 30, inside its data file (`snapshots` on each trip). There is no restore button yet.
 - **Leaving the group** brings back the trip you had on that device before you joined.
 
+### Share your Claude and Google keys with the group
+
+Keys saved in Settings stay in that one browser. To let everyone in your group trips use yours, copy `.env.example` to `.env`, fill in `ANTHROPIC_API_KEY` and `GOOGLE_MAPS_KEY`, and restart the trip server. It prints which keys it shares.
+
+- **Claude:** the key stays on the server. Members' Claude requests go through it (`/api/shared/<trip>/claude`), only for members of that trip, only for this app's model and answer size, and at most 40 an hour per person and 300 a day per trip.
+- **Google Maps:** handed to members for the map and place search. Browser keys are visible to the pages that use them, so restrict it in Google Cloud Console to your app's address.
+- Anyone who saves their own key in Settings uses their own instead.
+
 ### Host it for friends anywhere
 
 Group trips are mostly planned over days, from different homes, so the server needs a public `https://` address. Any Node host works. What it needs:

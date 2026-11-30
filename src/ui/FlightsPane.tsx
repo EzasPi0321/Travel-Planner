@@ -1,0 +1,156 @@
+import { useState } from 'react';
+import type { Booking, Trip } from '../types';
+import { fmtDay } from '../dates';
+import { toBooking } from '../import/toBookings';
+import { AIRPORTS } from '../import/parse';
+import { IPlane, IPlus, ITrash } from './icons';
+
+/** A flight entered by hand, checked before it is added. Pure, so the rules are tested without a screen. */
+export interface FlightForm { flightNo: string; from: string; to: string; departDate: string; departTime: string; arriveDate: string; arriveTime: string; ref: string }
+export const emptyFlight = (date: string): FlightForm => ({ flightNo: '', from: '', to: '', departDate: date, departTime: '', arriveDate: date, arriveTime: '', ref: '' });
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/, CODE = /^[A-Z]{3}$/;
+
+/** What is wrong with a hand-entered flight, in words; empty when it can be added. */
+export function flightProblem(f: FlightForm): string {
+  if (!f.flightNo.trim()) return 'Add the flight number, like QF25.';
+  if (!CODE.test(f.from) || !CODE.test(f.to)) return 'Use three-letter airport codes, like SYD and HND.';
+  if (f.from === f.to) return 'The flight has to land somewhere else.';
+  if (!DATE.test(f.departDate) || !TIME.test(f.departTime) || !DATE.test(f.arriveDate) || !TIME.test(f.arriveTime)) return 'Add the date and time it leaves and lands.';
+  // local times differ across time zones, so a landing on an earlier date than the departure is the only sure mistake
+  if (f.arriveDate < f.departDate) return 'It cannot land on an earlier date than it leaves.';
+  return '';
+}
+
+/** The booking for a hand-entered flight: the same shape as one read from a confirmation email. */
+export function flightFromForm(f: FlightForm): Booking {
+  const sure = <T,>(value: T) => ({ value, sure: true });
+  return toBooking({
+    kind: 'flight', ref: f.ref.trim() ? sure(f.ref.trim().toUpperCase()) : null, price: null,
+    legs: [{ flightNo: sure(f.flightNo.trim().toUpperCase().replace(/\s+/g, '')), from: sure(f.from), to: sure(f.to),
+      depart: sure({ date: f.departDate, time: f.departTime }), arrive: sure({ date: f.arriveDate, time: f.arriveTime }) }],
+  });
+}
+
+/** When a flight leaves: its first departure, for sorting. */
+const leaves = (b: Booking) => b.events.filter((e) => e.type === 'depart').map((e) => `${e.date} ${e.time}`).sort()[0] ?? '';
+
+/** When each person lands in and leaves the country, from the flights they are on. Pure, for the side-by-side list. */
+export function arrivals(bookings: Booking[], ids: string[]): { id: string; lands?: { date: string; time: string }; leaves?: { date: string; time: string } }[] {
+  return ids.map((id) => {
+    const evs = bookings.filter((b) => b.kind === 'flight' && (!b.who || b.who.includes(id))).flatMap((b) => b.events.filter((e) => !!e.pos));
+    const key = (e: { date: string; time: string }) => `${e.date} ${e.time}`;
+    const lands = evs.filter((e) => e.type === 'arrive').sort((x, y) => key(x).localeCompare(key(y)))[0];
+    const leaves = evs.filter((e) => e.type === 'depart' && (!lands || key(e) > key(lands))).sort((x, y) => key(y).localeCompare(key(x)))[0];
+    return { id, lands: lands && { date: lands.date, time: lands.time }, leaves: leaves && { date: leaves.date, time: leaves.time } };
+  });
+}
+
+interface Props {
+  trip: Trip;
+  /** group members, when in a group: each flight then says who is on it */
+  members?: { id: string; name: string; color: string }[];
+  meId?: string;
+  onSetWho?: (bookingId: string, who: string[] | undefined) => void;
+  onAddBookings: (bs: Booking[]) => void;
+  onRemoveBooking: (b: Booking) => void;
+  onOpenImport: () => void;
+}
+
+/** The Flights tab: every flight in the trip in order, and a short form to add one by hand. */
+export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings, onRemoveBooking, onOpenImport }: Props) {
+  const grouped = members.length > 1 && !!onSetWho;
+  const [justMe, setJustMe] = useState(false);
+  const all = trip.bookings.filter((b) => b.kind === 'flight').sort((a, b) => leaves(a).localeCompare(leaves(b)));
+  const flights = grouped && justMe && meId ? all.filter((b) => !b.who || b.who.includes(meId)) : all;
+  const onIt = (b: Booking, id: string) => !b.who || b.who.includes(id);
+  const toggle = (b: Booking, id: string) => {
+    const cur = b.who ?? members.map((m) => m.id);
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    if (!next.length) return; // a flight has at least one person on it
+    onSetWho!(b.id, next.length === members.length ? undefined : members.map((m) => m.id).filter((x) => next.includes(x)));
+  };
+  const [adding, setAdding] = useState(false);
+  const [f, setF] = useState<FlightForm>(() => emptyFlight(trip.start));
+  const [tried, setTried] = useState(false);
+  const problem = flightProblem(f);
+  const code = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+  const known = (c: string) => (CODE.test(c) ? AIRPORTS[c]?.name : undefined);
+
+  return (
+    <div className="pad">
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={() => { setAdding(!adding); setTried(false); }}><IPlus />{adding ? 'Close' : 'Add a flight'}</button>
+        <button className="ghost" onClick={onOpenImport}>Paste a confirmation</button>
+      </div>
+
+      {adding && (
+        <div className="card-b" style={{ marginTop: 12 }}>
+          <label className="fr"><span>Flight</span><input value={f.flightNo} maxLength={10} placeholder="QF25" autoFocus onChange={(e) => setF({ ...f, flightNo: e.target.value })} /></label>
+          <div className="fr"><span>From → to</span><div className="two">
+            <input aria-label="From airport code" value={f.from} placeholder="SYD" onChange={(e) => setF({ ...f, from: code(e.target.value) })} />
+            <input aria-label="To airport code" value={f.to} placeholder="HND" onChange={(e) => setF({ ...f, to: code(e.target.value) })} />
+          </div></div>
+          {(known(f.from) || known(f.to)) && <p className="note" style={{ margin: '0 0 6px 104px' }}>{known(f.from) ?? f.from} → {known(f.to) ?? f.to}</p>}
+          <div className="fr"><span>Leaves</span><div className="two">
+            <input type="date" aria-label="Departure date" value={f.departDate} onChange={(e) => setF({ ...f, departDate: e.target.value, arriveDate: f.arriveDate < e.target.value ? e.target.value : f.arriveDate })} />
+            <input type="time" aria-label="Departure time" value={f.departTime} onChange={(e) => setF({ ...f, departTime: e.target.value })} />
+          </div></div>
+          <div className="fr"><span>Lands</span><div className="two">
+            <input type="date" aria-label="Arrival date" value={f.arriveDate} onChange={(e) => setF({ ...f, arriveDate: e.target.value })} />
+            <input type="time" aria-label="Arrival time" value={f.arriveTime} onChange={(e) => setF({ ...f, arriveTime: e.target.value })} />
+          </div></div>
+          <label className="fr"><span>Booking ref</span><input value={f.ref} maxLength={20} placeholder="Optional" onChange={(e) => setF({ ...f, ref: e.target.value })} /></label>
+          <p className="note">Times are local at each airport, as on your ticket.</p>
+          {tried && problem && <p className="note" role="status" style={{ color: 'var(--err)' }}>{problem}</p>}
+          <button className="btn wide" data-wide="true" onClick={() => {
+            setTried(true);
+            if (problem) return;
+            onAddBookings([flightFromForm(f)]);
+            setF(emptyFlight(f.arriveDate)); setTried(false); setAdding(false);
+          }}>Add flight</button>
+        </div>
+      )}
+
+      {grouped && all.some((b) => b.who) && (
+        <>
+          <h2>Who lands and leaves when</h2>
+          {arrivals(all, members.map((m) => m.id)).map((r) => { const m = members.find((x) => x.id === r.id)!; return (
+            <div key={r.id} className="arrival-row">
+              <span className="dot" style={{ background: m.color }} /><b>{m.name}</b>
+              <span className="note">{r.lands ? `lands ${fmtDay(r.lands.date)} ${r.lands.time}` : 'no landing entered'} · {r.leaves ? `leaves ${fmtDay(r.leaves.date)} ${r.leaves.time}` : 'no departure entered'}</span>
+            </div>
+          ); })}
+          <p className="note">Shared days are planned from when everyone is in until the first person has to fly. Someone not there yet, or gone, is left out of that day's plan, and the day says so.</p>
+        </>
+      )}
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+        <h2>{grouped && justMe ? 'Your flights' : 'Flights'}</h2>
+        {grouped && meId && <button type="button" className="linkbtn" onClick={() => setJustMe(!justMe)}>{justMe ? 'Show everyone' : 'Just mine'}</button>}
+      </div>
+      {flights.length ? flights.map((b) => (
+        <div key={b.id} className="bk">
+          <span className="ic" style={{ background: 'var(--accent)' }}><IPlane /></span>
+          <div>
+            <b>{b.title}</b> {b.ref && <span className="code">{b.ref}</span>}
+            {b.detail && <div className="note" style={{ margin: 0 }}>{b.detail}</div>}
+            {grouped && (
+              <div className="samples" style={{ margin: '6px 0 2px' }} role="group" aria-label={`Who is on ${b.title}`}>
+                {members.map((m) => { const on = onIt(b, m.id); return (
+                  <button key={m.id} type="button" className="chip" aria-pressed={on} onClick={() => toggle(b, m.id)}
+                    style={on ? { background: m.color, color: '#fff', borderColor: m.color } : undefined}>{m.name}</button>
+                ); })}
+              </div>
+            )}
+            <div className="d">
+              {b.events.map((e, i) => <div key={i}>{e.type === 'depart' ? 'Leaves' : 'Lands'} {fmtDay(e.date)} {e.time} · {e.where}</div>)}
+              {b.price && <div>{b.price}</div>}
+            </div>
+          </div>
+          <button className="icon-btn" aria-label={`Remove ${b.title}`} onClick={() => onRemoveBooking(b)}><ITrash /></button>
+        </div>
+      )) : <div className="empty">{all.length ? 'None of these flights are yours.' : 'No flights yet. Add one, or paste a confirmation email.'}</div>}
+      <p className="note">Your landing and departure times shape the plan: the first day starts after you land, the last ends three hours before you fly.</p>
+    </div>
+  );
+}

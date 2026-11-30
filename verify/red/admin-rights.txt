@@ -1,0 +1,5 @@
+FAIL admin-rights: seeded defect: anyone can make themselves an admin
+   × group admins > AD1 the person who started the trip is its admin, and only admins can give or take admin rights 6ms
+AssertionError: expected [ 'aki', 'ben' ] to deeply equal [ 'aki' ]
+- Expected
++ Received

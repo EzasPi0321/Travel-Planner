@@ -2,6 +2,7 @@
 // Every existing edit in the app goes through `update(fn)`; in a group it becomes small changes (see diffTrips).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Trip } from '../types';
+import { groupClaude } from '../import/claudeClient';
 import { applyAll, diffTrips, envelope, MEMBER_COLORS, type Change, type Envelope, type SharedState } from './changes';
 
 const PROFILE_KEY = 'travel-planner.profile.v1';
@@ -120,6 +121,8 @@ export function useGroup(local: Local) {
   /** the group trip's own forwarding address: forwarded bookings land in the group */
   const [inboundEmail, setInboundEmail] = useState('');
   const [error, setError] = useState('');
+  /** the host's keys this trip's server shares with members (see server/app.ts /config) */
+  const [hostKeys, setHostKeys] = useState<{ claude: boolean; googleKey: string }>({ claude: false, googleKey: '' });
   /** what the server just refused to save, in words, so the app can say so instead of letting it vanish */
   const [refused, setRefused] = useState<{ n: number; text: string } | null>(null);
   const sending = useRef(false);
@@ -185,6 +188,18 @@ export function useGroup(local: Local) {
       if ((e as Error).message.includes('not valid')) setError((e as Error).message);
     }
   }, [session, accept]);
+
+  // ask once per trip whether its server shares the host's keys; members only, so it needs this device's secret
+  const sessionToken = session ? session.token ?? tokenFor(session.code) : undefined;
+  useEffect(() => {
+    setHostKeys({ claude: false, googleKey: '' });
+    if (!session || !sessionToken) return;
+    let live = true;
+    call<{ claude?: boolean; googleKey?: string | null }>(`${norm(session.serverUrl)}/api/shared/${session.code}/config`, { headers: { 'x-member-token': sessionToken } })
+      .then((r) => { if (live) setHostKeys({ claude: !!r.claude, googleKey: r.googleKey ?? '' }); })
+      .catch(() => { /* an older server, or offline: no shared keys */ });
+    return () => { live = false; };
+  }, [session?.serverUrl, session?.code, sessionToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // first load, then every few seconds; also right away when the tab comes back
   useEffect(() => {
@@ -255,6 +270,19 @@ export function useGroup(local: Local) {
 
   const renameMe = (p: Profile) => { saveProfile(p); setMe(p); if (session) send([{ kind: 'profile', member: { ...p, joinedAt: '' } }]); };
 
+  // taken out of the trip by an admin: stop syncing on this device and bring the person's own trip back
+  const wasRemoved = !!(me && state?.removed?.includes(me.id));
+  useEffect(() => {
+    if (!wasRemoved) return;
+    setError('An admin removed you from this group trip. Your own trip is back on this device.');
+    write(SESSION_KEY, null); setSession(null); setState(null); setPending([]);
+    const backup = read<Trip>(SOLO_BACKUP_KEY);
+    if (backup) { local.update(() => backup); write(SOLO_BACKUP_KEY, null); }
+  }, [wasRemoved]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const group: Group | null = session && me && view ? { session, me, state: view, pending: pending.length, online, act: (c) => send([c]), leave } : null;
-  return { trip: view?.trip ?? local.trip, update, group, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '', refused };
+  return { trip: view?.trip ?? local.trip, update, group, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '', refused,
+    /** Claude through the trip server with the host's key, when it shares one; empty otherwise */
+    groupClaude: session && sessionToken && hostKeys.claude ? groupClaude(session.serverUrl, session.code, sessionToken) : '',
+    hostGoogleKey: session ? hostKeys.googleKey : '' };
 }

@@ -1,0 +1,5 @@
+FAIL gflights-sync: seeded defect: who is on a flight is never sent to the group
+   × friends on different flights > GF5 who is on a flight reaches the group as one change the server rules accept, and the side-by-side list follows it 4ms
+AssertionError: expected [] to deeply equal [ { kind: 'bookingWho', …(2) } ]
+- Expected
++ Received

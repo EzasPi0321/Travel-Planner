@@ -1,0 +1,5 @@
+FAIL keys-members-only: seeded defect: anyone with the trip code gets the map key and the Claude relay
+   × the host's keys > K1 only members get the map key and the Claude relay; strangers and wrong secrets are refused 31ms
+AssertionError: expected 200 to be 403 // Object.is equality
+- Expected
++ Received

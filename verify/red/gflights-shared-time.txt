@@ -1,0 +1,5 @@
+FAIL gflights-shared-time: seeded defect: shared time starts when the first person is in, not the last
+   × friends on different flights > GF2 shared time starts when the last person is in and ends before the first has to fly 4ms
+AssertionError: expected 585 to be 885 // Object.is equality
+- Expected
++ Received

@@ -7,6 +7,7 @@ import type { Field, Parsed, ParseResult, Span, When } from './parse';
 import { isISO } from '../dates';
 
 import { AI_MODEL } from './model';
+import { claudeClient } from './claudeClient';
 export { AI_MODEL };
 
 const Quoted = z.object({ value: z.string(), quote: z.string(), sure: z.boolean() });
@@ -58,9 +59,10 @@ export function fromAi(text: string, out: AiOutput): ParseResult {
 }
 
 export function aiReader(apiKey: string, today = new Date()) {
-  // The key belongs to the person using the app and never leaves their browser except to Anthropic.
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  // Own key: sent only to Anthropic. Group access: the trip server adds the host's key (see claudeClient.ts).
+  const clientP = claudeClient(apiKey);
   return async (text: string): Promise<ParseResult> => {
+    const client = await clientP;
     let response;
     try {
       response = await client.messages.parse({

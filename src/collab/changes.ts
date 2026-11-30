@@ -38,7 +38,13 @@ export type Change =
   | { kind: 'addTodo'; todo: Pick<Todo, 'id' | 'text'> }
   | { kind: 'setTodo'; id: string; done: boolean }
   | { kind: 'removeTodo'; id: string }
-  | { kind: 'datePoll'; dates: ISODate[] };
+  | { kind: 'datePoll'; dates: ISODate[] }
+  /** who is on a booking (a flight); null means everyone */
+  | { kind: 'bookingWho'; id: string; who: string[] | null }
+  /** admins only: give or take admin rights (a trip always keeps at least one admin) */
+  | { kind: 'setAdmin'; id: string; on: boolean }
+  /** admins only: take a member out of the trip; their changes and a rejoin under that profile are refused from then on */
+  | { kind: 'removeMember'; id: string };
 
 export interface Envelope { id: string; author: string; at: string; change: Change }
 
@@ -62,7 +68,21 @@ export interface SharedState {
   applied: string[];
   /** the latest changes, newest last, for the activity list */
   recent: Envelope[];
+  /** member ids with admin rights; when unset, the person who started the trip (see adminsOf) */
+  admins?: string[];
+  /** members an admin took out of the trip: kept in members so their costs still settle, but they can no longer edit */
+  removed?: string[];
 }
+
+/** The trip's admins: the stored list, or for a trip from before admins existed, the person who started it
+ *  (the first member after the forwarded-email member). */
+export function adminsOf(s: Pick<SharedState, 'admins' | 'members' | 'removed'>): string[] {
+  if (s.admins?.length) return s.admins;
+  const first = s.members.find((m) => m.id !== 'email' && !s.removed?.includes(m.id));
+  return first ? [first.id] : [];
+}
+/** Members who can still take part: everyone but the forwarded-email member and anyone removed. */
+export const activeMembers = (s: Pick<SharedState, 'members' | 'removed'>) => s.members.filter((m) => m.id !== 'email' && !s.removed?.includes(m.id));
 
 export const RECENT_MAX = 60;
 
@@ -104,6 +124,8 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
   if (s.applied.includes(e.id)) return s;
   const c = checkChange(e.change) as Change | null;
   if (!c) return s; // breaks a rule in schema.ts: refused, never stored
+  // a removed member can no longer change anything, nor join again under the same profile
+  if (s.removed?.includes(e.author)) return s;
   const isMember = s.members.some((m) => m.id === e.author);
   if (c.kind !== 'join' && !isMember) return s;
   let next: SharedState = { ...s };
@@ -113,6 +135,21 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
       if (c.member.id !== e.author || s.members.some((m) => m.id === c.member.id)) return s;
       next.members = [...s.members, c.member];
       break;
+    case 'setAdmin': {
+      const admins = adminsOf(s);
+      if (!admins.includes(e.author) || !activeMembers(s).some((m) => m.id === c.id)) return s;
+      const nextAdmins = c.on ? [...new Set([...admins, c.id])] : admins.filter((x) => x !== c.id);
+      if (!nextAdmins.length) return s; // never leave a trip with no admin
+      next.admins = nextAdmins;
+      break;
+    }
+    case 'removeMember': {
+      const admins = adminsOf(s);
+      if (!admins.includes(e.author) || c.id === e.author || !activeMembers(s).some((m) => m.id === c.id)) return s;
+      next.admins = admins.filter((x) => x !== c.id);
+      next.removed = [...(s.removed ?? []), c.id];
+      break;
+    }
     case 'profile':
       if (c.member.id !== e.author) return s;
       next.members = s.members.map((m) => (m.id === c.member.id ? { ...m, name: c.member.name, color: c.member.color } : m));
@@ -159,6 +196,11 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
     }
     case 'addBookings': next.trip = addBookings(t, c.bookings).trip; break;
     case 'removeBooking': next.trip = removeBooking(t, c.id); break;
+    case 'bookingWho': {
+      if (!t.bookings.some((b) => b.id === c.id)) return s;
+      next.trip = { ...t, bookings: t.bookings.map((b) => { if (b.id !== c.id) return b; const { who: _w, ...rest } = b; void _w; return c.who ? { ...rest, who: c.who } : rest; }) };
+      break;
+    }
     case 'vote': {
       if (!t.places.some((p) => p.id === c.placeId)) return s;
       const cur = (s.votes[c.placeId] ?? []).filter((id) => id !== e.author);
@@ -261,6 +303,11 @@ export function diffTrips(a: Trip, b: Trip): Change[] {
   const added = b.bookings.filter((x) => !aB.has(x.id));
   if (added.length) out.push({ kind: 'addBookings', bookings: added });
   for (const x of a.bookings) if (!bB.has(x.id)) out.push({ kind: 'removeBooking', id: x.id });
+  // who is on a booking that both have
+  for (const y of b.bookings) {
+    const x = a.bookings.find((z) => z.id === y.id);
+    if (x && !same(x.who ?? null, y.who ?? null)) out.push({ kind: 'bookingWho', id: y.id, who: y.who?.length ? y.who : null });
+  }
   return out;
 }
 

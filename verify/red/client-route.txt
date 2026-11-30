@@ -1,0 +1,5 @@
+FAIL client-route: seeded defect: a group access is sent to api.anthropic.com instead of the trip's relay
+   × reaching Claude > CL1 an own key goes to Anthropic; a group access goes to that trip's relay with the member secret and no real key 97ms
+AssertionError: expected 'https://api.anthropic.com' to be 'http://192.168.0.213:8787/api/shared/…' // Object.is equality
+Expected: "http://192.168.0.213:8787/api/shared/abcd1234/claude"
+Received: "https://api.anthropic.com"

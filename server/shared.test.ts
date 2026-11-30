@@ -160,7 +160,8 @@ describe('the server under friends who overlap, lie or send junk (review round 1
     await withServer(async (url) => {
       const r = await fetch(`${url}/api/shared/abcd/changes`, { method: 'OPTIONS' });
       expect(r.status).toBe(204);
-      expect(r.headers.get('access-control-allow-headers')).toContain('x-member-token');
+      // '*' or a list naming it: either lets the browser send the member secret (and the Anthropic library's own headers)
+      expect(r.headers.get('access-control-allow-headers')).toMatch(/^\*$|x-member-token/);
     });
   });
 

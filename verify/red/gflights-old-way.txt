@@ -1,0 +1,5 @@
+FAIL gflights-old-way: seeded defect: a trip with no "who" on its flights gets different day notes than before
+   × friends on different flights > GF1 with no "who" on any flight, every flight is everyone's, as before 4ms
+AssertionError: expected { start: 945, end: 1260, …(1) } to deeply equal { start: 945, end: 1260, …(1) }
+- Expected
++ Received

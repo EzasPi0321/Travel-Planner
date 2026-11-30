@@ -1,0 +1,5 @@
+FAIL admin-remove: seeded defect: a removed member can still change the trip
+   × group admins > AD2 a removed member can change nothing and cannot rejoin under that profile, but their costs still settle 7ms
+AssertionError: expected 8 to be 6 // Object.is equality
+- Expected
++ Received

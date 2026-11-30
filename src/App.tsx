@@ -5,6 +5,7 @@ import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { applyTripChanges, diffTrips, type SharedState } from './collab/changes';
 import { Avatar } from './collab/GroupSheet';
 import { peekGroup, readJoinLink, useGroup, type Session } from './collab/useGroup';
+import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
 import { fmtDay, tripDays } from './dates';
 import { ExpensesPane, FEATURES, formatTripItinerary, resetFeatures } from './features';
@@ -19,6 +20,7 @@ import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates,
 import { useTrip } from './store';
 import { loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import type { Booking, ISODate, LatLng, Place, Trip } from './types';
+import { FlightsPane } from './ui/FlightsPane';
 import { BookingsPane } from './ui/BookingsPane';
 import { Bucket, DayBlock, EVENT_LABEL } from './ui/DayBlock';
 import { HotelFinderDrawer } from './ui/HotelFinderDrawer';
@@ -60,7 +62,7 @@ export function App() {
       ? 'No trip uses this link. Check that it was copied whole, or ask for a new one.'
       : `Can't reach the trip's server at ${s.serverUrl}. The person who shared the link needs to keep it running, and this device has to reach it: the same Wi-Fi, or a public address.`));
   }, []);
-  const [tab, setTab] = useState<'plan' | 'bookings' | 'money'>('plan');
+  const [tab, setTab] = useState<'plan' | 'flights' | 'bookings' | 'money'>('plan');
   const [modal, setModal] = useState<Modal>(null);
   const [shownModal, setShownModal] = useState<Modal>(null);
   const [banner, setBanner] = useState<{ text: string; undo?: { before: Trip; after: Trip }; settings?: boolean } | null>(null);
@@ -110,7 +112,10 @@ export function App() {
   const byId = useMemo(() => new Map(viewTrip.places.map((p) => [p.id, p])), [viewTrip.places]);
   const sims = useMemo(() => simulateTrip(viewTrip), [viewTrip]);
   const summary = useMemo(() => (viewTrip.planned ? summarize(viewTrip) : null), [viewTrip]);
-  const reader = useMemo(() => (apiKey ? async (text: string) => (await import('./import/claude')).aiReader(apiKey)(text) : undefined), [apiKey]);
+  // your own keys first; in a group whose server shares the host's keys, those (members only)
+  const claude = apiKey || groupApi.groupClaude;
+  const mapsKey = googleKey || groupApi.hostGoogleKey;
+  const reader = useMemo(() => (claude ? async (text: string) => (await import('./import/claude')).aiReader(claude)(text) : undefined), [claude]);
 
   const flash = useCallback((s: string) => {
     window.clearTimeout(toastTimerRef.current);
@@ -120,6 +125,8 @@ export function App() {
   }, []);
   // a change the group's server refused: say so, never let it vanish quietly
   useEffect(() => { if (groupApi.refused) flash(groupApi.refused.text); }, [groupApi.refused, flash]);
+  // the group's own messages, such as being removed by an admin
+  useEffect(() => { if (groupApi.error) flash(groupApi.error); }, [groupApi.error, flash]);
 
   const seenVersion = useRef<number | null>(null);
   useEffect(() => {
@@ -245,6 +252,14 @@ export function App() {
     update((t) => movePlace(t, id, to));
   }, [byId, trip, update]);
 
+  const flightCount = trip.bookings.filter((b) => b.kind === 'flight').length;
+  /** remove a flight or a hotel, with Undo in the banner */
+  const removeBookingWithUndo = (b: Booking) => {
+    const before = trip;
+    update((t) => removeBooking(t, b.id));
+    setBanner({ text: `Removed ${b.title}.`, undo: { before, after: removeBooking(before, b.id) } });
+  };
+
   const onToggleDay = useCallback((d: ISODate) => {
     setFocusDay((cur) => (cur === d ? null : d));
   }, []);
@@ -333,11 +348,17 @@ export function App() {
 
           <TabList role="tablist" aria-label="Trip sections" className="trip-tabs" hasDivider value={tab} onChange={(v) => setTab(v as typeof tab)}>
             <Tab value="plan" label="Plan" />
-            <Tab value="bookings" label="Bookings" endContent={trip.bookings.length ? <span className="cnt">{trip.bookings.length}</span> : undefined} />
+            <Tab value="flights" label="Flights" endContent={flightCount ? <span className="cnt">{flightCount}</span> : undefined} />
+            <Tab value="bookings" label="Bookings" endContent={trip.bookings.length - flightCount ? <span className="cnt">{trip.bookings.length - flightCount}</span> : undefined} />
             {ExpensesPane && <Tab value="money" label="Money" />}
           </TabList>
 
-          {tab === 'money' && ExpensesPane ? (
+          {tab === 'flights' ? (
+            <div className="pane"><FlightsPane trip={trip}
+              members={group ? activeMembers(group.state) : undefined} meId={group?.me.id}
+              onSetWho={group ? (id, who) => update((t) => ({ ...t, bookings: t.bookings.map((b) => { if (b.id !== id) return b; const { who: _w, ...rest } = b; void _w; return who ? { ...rest, who } : rest; }) })) : undefined}
+              onAddBookings={(bs) => { onAddBookings(bs); setTab('flights'); }} onRemoveBooking={removeBookingWithUndo} onOpenImport={() => setModal({ kind: 'import' })} /></div>
+          ) : tab === 'money' && ExpensesPane ? (
             <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? trip.start} /></div>
           ) : tab === 'plan' ? (
             <div className="pane" key="plan">
@@ -353,7 +374,7 @@ export function App() {
               {hotelBookings.length === 0 && (
                 <HotelFinderDrawer
                   trip={trip}
-                  apiKey={apiKey}
+                  apiKey={claude}
                   open={hotelFinderOpen}
                   onToggle={() => setHotelFinderOpen(!hotelFinderOpen)}
                   onLinkKey={() => setModal({ kind: 'settings' })}
@@ -408,7 +429,7 @@ export function App() {
           ) : (
             <BookingsPane
               trip={trip}
-              googleKey={googleKey}
+              googleKey={mapsKey}
               sync={sync}
               groupActive={!!group}
               groupInboundEmail={groupApi.inboundEmail}
@@ -420,11 +441,7 @@ export function App() {
               onOpenImport={() => setModal({ kind: 'import' })}
               onOpenSettings={() => setModal({ kind: 'settings' })}
               onAddBookings={onAddBookings}
-              onRemoveBooking={(b) => {
-                const before = trip;
-                update((t) => removeBooking(t, b.id));
-                setBanner({ text: `Removed ${b.title}.`, undo: { before, after: removeBooking(before, b.id) } });
-              }}
+              onRemoveBooking={removeBookingWithUndo}
               onSyncRemoteBookings={(remoteTrip) => update(() => remoteTrip)}
               onFlash={flash}
             />
@@ -436,7 +453,7 @@ export function App() {
             <MapView
               pins={displayPins}
               lines={lines}
-              googleKey={googleKey || undefined}
+              googleKey={mapsKey || undefined}
               fitKey={`${viewTrip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
               onHover={setHotPlace}
               spotlight={arrived}
@@ -468,7 +485,7 @@ export function App() {
         </main>
 
         <Suspense fallback={null}>
-          {shownModal?.kind === 'import' && <ImportSheet open={modal?.kind === 'import'} onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} googleKey={googleKey || undefined} />}
+          {shownModal?.kind === 'import' && <ImportSheet open={modal?.kind === 'import'} onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} googleKey={mapsKey || undefined} />}
           {shownModal?.kind === 'add' && (
             <AddPlaceSheet
               key={`add-${shownModal.picked?.lat ?? 'n'}-${shownModal.picked?.lng ?? 'n'}`}
@@ -476,9 +493,9 @@ export function App() {
               have={new Set(trip.places.map((p) => p.id))}
               draft={shownModal.draft}
               picked={shownModal.picked}
-              googleKey={googleKey || undefined}
+              googleKey={mapsKey || undefined}
               trip={trip}
-              apiKey={apiKey || undefined}
+              apiKey={claude || undefined}
               onClose={() => setModal(null)}
               onPickMode={(draft) => { setModal(null); setPicking({ draft }); setTall(false); }}
               onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); flash(`${p.name} added to the wishlist`); }}
@@ -493,9 +510,9 @@ export function App() {
               have={new Set(trip.places.map((p) => p.id))}
               editing={shownModal.place}
               picked={shownModal.picked}
-              googleKey={googleKey || undefined}
+              googleKey={mapsKey || undefined}
               trip={trip}
-              apiKey={apiKey || undefined}
+              apiKey={claude || undefined}
               onClose={() => setModal(null)}
               onPickMode={(draft) => { setModal(null); setPicking({ edit: { ...shownModal.place, ...draft } }); setTall(false); }}
               onAdd={(p) => { update((t) => updatePlace(t, p)); setModal(null); flash(`${p.name} updated`); }}

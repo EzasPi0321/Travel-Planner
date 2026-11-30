@@ -1,0 +1,5 @@
+FAIL flight-form-rules: seeded defect: a flight landing before the day it leaves is accepted
+   × flights added by hand > F1 a flight needs a number, two different airport codes, both dates and times, and cannot land before the day it leaves 3ms
+AssertionError: expected '' to match /earlier date/
+- Expected: 
++ Received: 

@@ -41,6 +41,7 @@ const bookingSchema = z.object({
   price: text(80).optional(),
   detail: text(500).optional(),
   events: z.array(z.object({ type: z.enum(['arrive', 'depart', 'checkin', 'checkout']), date: isoDate, time: hm, where: text(120), pos: z.object({ lat, lng }).optional() })).max(20),
+  who: z.array(id).min(1).max(30).optional(),
 });
 
 export const memberSchema = z.object({
@@ -79,6 +80,8 @@ export const changeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('meta'), patch: metaPatch }),
   z.object({ kind: z.literal('addBookings'), bookings: z.array(bookingSchema).min(1).max(20) }),
   z.object({ kind: z.literal('removeBooking'), id }),
+  // who is on a flight; null means everyone
+  z.object({ kind: z.literal('bookingWho'), id, who: z.array(id).min(1).max(30).nullable() }),
   z.object({ kind: z.literal('vote'), placeId: id, on: z.boolean() }),
   z.object({ kind: z.literal('comment'), comment: z.object({ id, placeId: id, author: text(40), text: z.string().trim().min(1).max(500), at: text(40) }) }),
   z.object({ kind: z.literal('removeComment'), id }),
@@ -90,6 +93,8 @@ export const changeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('setTodo'), id, done: z.boolean() }),
   z.object({ kind: z.literal('removeTodo'), id }),
   z.object({ kind: z.literal('datePoll'), dates: z.array(isoDate).max(60) }),
+  z.object({ kind: z.literal('setAdmin'), id, on: z.boolean() }),
+  z.object({ kind: z.literal('removeMember'), id }),
 ]);
 
 export const envelopeSchema = z.object({ id, author: z.string().min(1).max(40), at: text(40), change: changeSchema });

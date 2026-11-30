@@ -4,6 +4,7 @@ import type { Booking, Trip } from '../src/types';
 import { parseEmail } from '../src/import/parse';
 import { toBooking } from '../src/import/toBookings';
 import { addBookings } from '../src/plan/trip';
+import { AI_MODEL } from '../src/import/model';
 import type { StoredTrip, TripStore } from './store';
 import { applyAll, envelope, startShared, type Envelope, type Member } from '../src/collab/changes';
 import { checkEnvelope } from '../src/collab/schema';
@@ -22,6 +23,10 @@ export interface ServerOptions {
   /** addresses phones on the same Wi-Fi can open (http://192.168.x.x:8787). A share link made on this computer's
    *  own address (127.0.0.1, localhost) uses one of these instead, because on a phone 127.0.0.1 is the phone. */
   lanUrls?: string[];
+  /** the host's Claude key: group members' Claude requests are sent with it (members only, capped per person) */
+  claudeKey?: string;
+  /** the host's Google Maps browser key, handed to group members; restrict it to the app's address in Google Cloud */
+  googleMapsKey?: string;
 }
 
 function json(res: ServerResponse, status: number, body: unknown) {
@@ -29,7 +34,8 @@ function json(res: ServerResponse, status: number, body: unknown) {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, x-member-token',
+    // any header: the Anthropic library the app uses sends its own (x-api-key, anthropic-version, x-stainless-*)
+    'Access-Control-Allow-Headers': '*',
     'Cache-Control': 'no-store',
   });
   res.end(JSON.stringify(body));
@@ -107,7 +113,24 @@ const issueToken = () => randomBytes(24).toString('base64url');
 const SNAPSHOT_EVERY_MS = 10 * 60 * 1000;
 const SNAPSHOTS_KEPT = 30;
 
-export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret, staticDir, lanUrls = [] }: ServerOptions) {
+/** The only model and the largest answer a member's Claude request may ask for, and how many each member may send. */
+export const CLAUDE_RELAY = { model: AI_MODEL, maxTokens: 16000, perMemberPerHour: 40, perTripPerDay: 300, betas: ['server-side-fallback-2026-07-01'] };
+
+export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey }: ServerOptions) {
+  const relayCounts = new Map<string, { count: number; resetAt: number }>();
+  const relayOk = (k: string, max: number, ms: number) => {
+    const now = Date.now(); const cur = relayCounts.get(k);
+    if (!cur || now > cur.resetAt) { relayCounts.set(k, { count: 1, resetAt: now + ms }); return true; }
+    if (cur.count >= max) return false;
+    cur.count++; return true;
+  };
+  /** the member a request speaks for, from its secret; null for anyone else */
+  const memberOf = (rec: StoredTrip, token: string) => {
+    if (!token) return null;
+    const h = hashToken(token);
+    const id = Object.entries(rec.tokens ?? {}).find(([, v]) => v === h)?.[0] ?? null;
+    return id && !rec.shared?.removed?.includes(id) ? id : null;
+  };
   return async (req: IncomingMessage, res: ServerResponse) => {
     if (req.method === 'OPTIONS') return json(res, 204, {});
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -134,9 +157,39 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
         store.set(rec);
         return json(res, 201, { code: id, inboundEmail: rec.inboundEmail, state: shared, token });
       }
-      const sharedMatch = /^\/api\/shared\/([a-z0-9]{4,24})(\/changes)?$/i.exec(path);
+      const sharedMatch = /^\/api\/shared\/([a-z0-9]{4,24})(\/changes|\/config|\/claude\/v1\/messages)?$/i.exec(path);
       if (sharedMatch) {
         const code = sharedMatch[1].toLowerCase();
+        // the host's keys, for members of this trip only
+        if (sharedMatch[2] === '/config' || sharedMatch[2] === '/claude/v1/messages') {
+          const rec = store.get(code);
+          if (!rec?.shared) return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'This trip link is not valid any more' } });
+          const who = memberOf(rec, String(req.headers['x-member-token'] ?? ''));
+          if (!who) return json(res, 403, { type: 'error', error: { type: 'permission_error', message: 'Only members of this trip can use its keys.' } });
+          if (sharedMatch[2] === '/config') {
+            if (req.method !== 'GET') return json(res, 405, { error: 'GET only' });
+            return json(res, 200, { claude: !!claudeKey, googleKey: googleMapsKey ?? null });
+          }
+          if (req.method !== 'POST') return json(res, 405, { type: 'error', error: { type: 'invalid_request_error', message: 'POST only' } });
+          if (!claudeKey) return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'This trip server has no Claude key.' } });
+          const body = JSON.parse(await readBody(req) || '{}') as { model?: unknown; max_tokens?: unknown; stream?: unknown; messages?: unknown };
+          if (body.model !== CLAUDE_RELAY.model || typeof body.max_tokens !== 'number' || body.max_tokens > CLAUDE_RELAY.maxTokens || body.stream || !Array.isArray(body.messages)) {
+            return json(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: `The trip's Claude key only answers ${CLAUDE_RELAY.model} requests of up to ${CLAUDE_RELAY.maxTokens} tokens.` } });
+          }
+          if (!relayOk(`m:${code}:${who}`, CLAUDE_RELAY.perMemberPerHour, 3600_000) || !relayOk(`t:${code}`, CLAUDE_RELAY.perTripPerDay, 86_400_000)) {
+            return json(res, 429, { type: 'error', error: { type: 'rate_limit_error', message: 'You have used the trip\'s Claude key a lot this hour. Try again later, or add your own key in Settings.' } });
+          }
+          const version = String(req.headers['anthropic-version'] ?? '2023-06-01');
+          const betas = String(req.headers['anthropic-beta'] ?? '').split(',').map((b) => b.trim()).filter((b) => CLAUDE_RELAY.betas.includes(b));
+          const r = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-api-key': claudeKey, 'anthropic-version': /^\d{4}-\d{2}-\d{2}$/.test(version) ? version : '2023-06-01', ...(betas.length ? { 'anthropic-beta': betas.join(',') } : {}) },
+            body: JSON.stringify(body),
+          });
+          const text = await r.text();
+          res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Cache-Control': 'no-store' });
+          return res.end(text);
+        }
         if (req.method === 'GET' && !sharedMatch[2]) {
           const rec = store.get(code);
           if (!rec?.shared) return json(res, 404, { error: 'This trip link is not valid any more' });
@@ -161,6 +214,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
             const e = checkEnvelope(raw);
             const rawId = typeof (raw as { id?: unknown })?.id === 'string' ? (raw as { id: string }).id : '';
             if (!e || e.author === EMAIL_MEMBER.id) { if (rawId) rejected.push(rawId); continue; }
+            if (rec.shared.removed?.includes(e.author)) { rejected.push(e.id); continue; } // taken out of the trip by an admin
             const isMember = rec.shared.members.some((m) => m.id === e.author) || accepted.some((x) => x.change.kind === 'join' && x.author === e.author);
             if (e.change.kind === 'join' && !isMember) {
               if (e.change.member.id !== e.author || !validMember(e.change.member)) { rejected.push(e.id); continue; }
@@ -178,6 +232,8 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
             accepted.push({ ...e, at: now } as Envelope);
           }
           let shared = applyAll(rec.shared, accepted);
+          // a removed member's secret is forgotten, so nothing they send is accepted again
+          for (const id of shared.removed ?? []) delete tokens[id];
           // restore points: the trip as it was, at most every ten minutes, the last thirty kept in the data file
           const snaps = rec.snapshots ?? [];
           const lastSnap = snaps[snaps.length - 1];

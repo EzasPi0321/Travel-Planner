@@ -1,0 +1,5 @@
+FAIL gflights-plan-rules: seeded defect: Auto-Plan skips flights that name who is on them, so it plans outside the time people are there
+   × friends on different flights > GF4 Auto-Plan with different flights keeps every rule, across many random trips 14ms
+AssertionError: expected [ { id: 'nishiki', …(2) }, …(1) ] to deeply equal []
+- Expected
++ Received
