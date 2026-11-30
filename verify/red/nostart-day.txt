@@ -1,0 +1,5 @@
+FAIL nostart-day: seeded defect: a day with no start still adds a ride back to Tokyo Station
+   × a trip with no start location > N1 a day starts at its first stop, ends at its last, and its moving time is the sum of the legs between stops 4ms
+AssertionError: expected { walk: false, mode: 'train', …(3) } to be null
+- Expected: 
++ Received: 

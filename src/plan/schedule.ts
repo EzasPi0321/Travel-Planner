@@ -1,7 +1,7 @@
 // Turning an ordered list of places into a timed day, and the rules a day must keep.
 import type { Booking, ISODate, LatLng, Place, Trip } from '../types';
 import { toMin, weekday } from '../dates';
-import { leg, type Leg } from './geo';
+import { leg, NO_LEG, type Leg } from './geo';
 import { localEvents, resolveHotelPos } from '../import/toBookings';
 
 export const DAY_START = 9 * 60;
@@ -32,12 +32,13 @@ export type Problem = 'closed' | 'too-late' | 'before-open' | 'wrong-day' | 'ove
 export interface Row { place: Place; leg: Leg; arrive: number; start: number; end: number; wait: number; problems: Problem[] }
 export interface DaySim { date: ISODate; rows: Row[]; back: Leg | null; backAt: number; moveMin: number; yen: number; window: Window; ok: boolean }
 
-/** Walk the day in order from `base` to `endBase`. Wait for opening time; a fixed ticket waits for its time. Problems are reported, never hidden. */
-export function simulateDay(date: ISODate, places: Place[], base: LatLng, w: Window, weight: 0 | 1 | 2, allTrain = false, endBase: LatLng = base): DaySim {
-  let t = w.start, at: LatLng = base, moveMin = 0, yen = 0;
+/** Walk the day in order from `base` to `endBase`. Wait for opening time; a fixed ticket waits for its time. Problems are reported, never hidden.
+ *  With no `base` the day starts at its first stop; with no `endBase` it ends at its last. */
+export function simulateDay(date: ISODate, places: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, allTrain = false, endBase: LatLng | null = base): DaySim {
+  let t = w.start, at: LatLng | null = base, moveMin = 0, yen = 0;
   const rows: Row[] = [];
   for (const p of places) {
-    const l = leg(at, p, weight, allTrain);
+    const l = at ? leg(at, p, weight, allTrain) : NO_LEG;
     let arrive = t + l.min;
     const isFixedToday = !!(p.fixed && p.fixed.date === date);
     let start = isFixedToday ? Math.max(arrive, toMin(p.fixed!.time)) : Math.max(arrive, openMin(p));
@@ -52,7 +53,7 @@ export function simulateDay(date: ISODate, places: Place[], base: LatLng, w: Win
     rows.push({ place: p, leg: l, arrive, start, end, wait: start - arrive, problems });
     moveMin += l.min; yen += l.yen; t = end; at = p;
   }
-  const back = places.length ? leg(at, endBase, weight, allTrain) : null;
+  const back = places.length && at && endBase ? leg(at, endBase, weight, allTrain) : null;
   if (back) { moveMin += back.min; yen += back.yen; }
   const backAt = t + (back?.min ?? 0);
   if (rows.length && backAt > w.end) rows[rows.length - 1].problems.push('over-time');
@@ -60,7 +61,7 @@ export function simulateDay(date: ISODate, places: Place[], base: LatLng, w: Win
 }
 
 export const byId = (t: Trip) => new Map(t.places.map((p) => [p.id, p]));
-export const baseForDay = (t: Pick<Trip, 'base' | 'dayBases'>, date: ISODate) => t.dayBases?.[date] ?? t.base;
+export const baseForDay = (t: Pick<Trip, 'base' | 'dayBases'>, date: ISODate): BasePoint | null => t.dayBases?.[date] ?? t.base ?? null;
 
 export type BasePoint = LatLng & { name: string };
 
@@ -85,7 +86,7 @@ function hotelStays(bookings: Booking[]): HotelStay[] {
  * - Hotel B (Dec 9–11): Dec 9 starts at Hotel A (checkout) and ends at Hotel B (checkin).
  * Falls back to `dayBases` / `trip.base` when no hotel booking covers that day.
  */
-export function dayEndpoints(t: Pick<Trip, 'base' | 'dayBases' | 'bookings'>, date: ISODate): { start: BasePoint; end: BasePoint } {
+export function dayEndpoints(t: Pick<Trip, 'base' | 'dayBases' | 'bookings'>, date: ISODate): { start: BasePoint | null; end: BasePoint | null } {
   const fallback = baseForDay(t, date);
   const stays = hotelStays(t.bookings);
   if (!stays.length) return { start: fallback, end: fallback };
@@ -94,8 +95,8 @@ export function dayEndpoints(t: Pick<Trip, 'base' | 'dayBases' | 'bookings'>, da
   const stayingTonight = stays.find((s) => s.checkin <= date && date < s.checkout);
 
   const startStay = overnightPrev ?? checkingIn;
-  const start: BasePoint = startStay ? { name: startStay.name, ...startStay.pos } : fallback;
+  const start: BasePoint | null = startStay ? { name: startStay.name, ...startStay.pos } : fallback;
   const endStay = stayingTonight ?? overnightPrev;
-  const end: BasePoint = endStay ? { name: endStay.name, ...endStay.pos } : startStay ? start : fallback;
+  const end: BasePoint | null = endStay ? { name: endStay.name, ...endStay.pos } : startStay ? start : fallback;
   return { start, end };
 }

@@ -57,12 +57,13 @@ const metaPatch = z.object({
   travellers: z.number().int().min(1).max(30),
   weight: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   planned: z.boolean(),
-  unplacedWhy: z.record(id, text(300)),
-  before: z.object({ days: z.record(isoDate, idList), wishlist: idList, unplaced: idList }),
-  base: named,
-  dayBases: z.record(isoDate, named),
-  cities: z.array(z.string().trim().min(1).max(60)).max(20),
-  notInterested: z.array(z.object({ name: z.string().trim().min(1).max(120), city: text(80).optional(), kind: text(40).optional(), reason: text(60).optional() }).strict()).max(300),
+  unplacedWhy: z.record(id, text(300)).nullable(),
+  before: z.object({ days: z.record(isoDate, idList), wishlist: idList, unplaced: idList }).nullable(),
+  // null clears an optional field (applyChange deletes it): no start location, no per-day bases
+  base: named.nullable(),
+  dayBases: z.record(isoDate, named).nullable(),
+  cities: z.array(z.string().trim().min(1).max(60)).max(20).nullable(),
+  notInterested: z.array(z.object({ name: z.string().trim().min(1).max(120), city: text(80).optional(), kind: text(40).optional(), reason: text(60).optional() }).strict()).max(300).nullable(),
 }).partial().strict();
 
 export const changeSchema = z.discriminatedUnion('kind', [

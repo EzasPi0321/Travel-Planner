@@ -1,0 +1,5 @@
+FAIL nostart-group: seeded defect: the server refuses a change that clears the start location
+   × a trip with no start location > N3 a hotel booking still gives the days its start, and clearing the start in a group reaches everyone 5ms
+AssertionError: expected false to be true // Object.is equality
+- Expected
++ Received

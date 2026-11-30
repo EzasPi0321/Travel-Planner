@@ -381,7 +381,7 @@ export function App() {
                   onDragPreview={onDragPreview}
                   onDragFinish={onDragFinish}
                   onMove={handleMove}
-                  onDir={(to) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTrip, s.date).start })}
+                  onDir={(to) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTrip, s.date).start ?? undefined })}
                   onFood={onFood}
                 />
               ))}
@@ -396,7 +396,7 @@ export function App() {
                         <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}</small></div>
                         <div className="tags"><span className="tag warn">{fmtDay(e.date)}</span><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
                       </div>
-                      <div className="acts"><button className="dir" onClick={() => setModal({ kind: 'dir', to: e.pos ? { ...e.pos, name: e.where } : { ...trip.base, name: b.title } })} aria-label={`Directions to ${e.where}`}><INav /><span>Directions</span></button></div>
+                      <div className="acts"><button className="dir" onClick={() => setModal({ kind: 'dir', to: e.pos ? { ...e.pos, name: e.where } : trip.base ? { ...trip.base, name: b.title } : { lat: 35.6812, lng: 139.7671, name: e.where } })} aria-label={`Directions to ${e.where}`}><INav /><span>Directions</span></button></div>
                     </div>
                   ))}
                 </section>

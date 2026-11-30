@@ -34,6 +34,10 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
   const [gSaved, setGSaved] = useState(false);
   const [kSaved, setKSaved] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  /** the name as typed: it may be empty while editing; the trip keeps a name, saved when you leave the field */
+  const [name, setName] = useState(trip.name);
+  useEffect(() => { setName(trip.name); }, [trip.name]);
+  const saveName = () => { const n = name.trim() || 'Trip'; setName(n); if (n !== trip.name) onTrip((t) => ({ ...t, name: n })); };
   const [serverUrl, setServerUrl] = useState(sync?.serverUrl ?? 'http://localhost:8787');
   const [joinCode, setJoinCode] = useState('');
   const [syncMsg, setSyncMsg] = useState('');
@@ -88,9 +92,15 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
     <Sheet open={open} eyebrow="Settings" title="Trip, maps and sync" onClose={onClose}>
       <div className="pad">
         <h2>Trip</h2>
-        <label className="fr"><span>Name</span><input value={trip.name} maxLength={40} onChange={(e) => onTrip((t) => ({ ...t, name: e.target.value || 'Trip' }))} /></label>
+        <label className="fr"><span>Name</span><input value={name} maxLength={40} placeholder="Name your trip" onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} /></label>
         <label className="fr"><span>Travellers</span><input type="number" min={1} max={12} value={trip.travellers} onChange={(e) => onTrip((t) => ({ ...t, travellers: Math.min(12, Math.max(1, Math.round(+e.target.value) || 1)) }))} /></label>
-        <p className="note">Routes follow your booked hotels in Bookings (checkout to check-in on move days).</p>
+        <div className="fr"><span>Start from</span>
+          {trip.base ? (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ fontWeight: 500 }}>{trip.base.name}</b>
+              <button type="button" className="linkbtn" onClick={() => onTrip((t) => { const { base: _drop, ...rest } = t; void _drop; return rest; })}>Clear</button></span>
+          ) : <span className="note" style={{ margin: 0 }}>No start: each day begins at its first stop</span>}
+        </div>
+        <p className="note">Routes follow your booked hotels in Bookings (checkout to check-in on move days). With no hotel and no start, each day begins at its first stop.</p>
 
         <h2>Google Maps & Places</h2>
         <label className="fr"><span>Google key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="AIza…" value={gKey} onChange={(e) => setGKey(e.target.value.trim())} /></label>

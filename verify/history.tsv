@@ -487,3 +487,101 @@ ts	id	event	commit	hash	note	result
 2026-11-30T02:21:14Z	ideas-usable	run	e798206	9320aab10ef2556b	exit 0, 3.8 s	holds
 2026-11-30T02:21:17Z	ideas-group-sync	run	e798206	53917ccc359b2cb8	exit 0, 3.8 s	holds
 2026-11-30T02:21:29Z	waived-src-features-suggest-ideaspanel-tsx	waive	e798206		Screen wiring for city ideas: it renders state and calls acceptIdeas/avoidedKinds/ideasPrompt in cityIdeas.ts, whose rules are rows ideas-no-repeat, ideas-avoid-kind, ideas-usable and ideas-group-sync	waived
+2026-11-30T02:50:06Z	nostart-day	add	3d72589	edd2f54840532e92	With no start location and no hotel, a day starts at its first stop with no travel before it, has no ride back, and its moving time is the sum of the legs between stops	unchecked
+2026-11-30T02:50:06Z	nostart-plan	add	3d72589	6453b66652563843	Auto-Plan on a trip with no start location keeps every planning rule and keeps every place exactly once	unchecked
+2026-11-30T02:50:07Z	nostart-group	add	3d72589	f44bb2e90d4c1961	Clearing the start location is one trip change the group server accepts, and every member's trip loses its start; a booked hotel still gives a day its start	unchecked
+2026-11-30T02:50:07Z	plan-no-loss	run	3d72589	58a3c53d1cc36541	exit 0, 5.2 s	holds
+2026-11-30T02:50:12Z	plan-closed-days	run	3d72589	58a3c53d1cc36541	exit 0, 5.6 s	holds
+2026-11-30T02:50:18Z	plan-hours	run	3d72589	58a3c53d1cc36541	exit 0, 5 s	holds
+2026-11-30T02:50:23Z	plan-bookings	run	3d72589	58a3c53d1cc36541	exit 0, 5 s	holds
+2026-11-30T02:50:28Z	plan-time-sums	run	3d72589	58a3c53d1cc36541	exit 0, 5.1 s	holds
+2026-11-30T02:50:33Z	plan-finishes	run	3d72589	58a3c53d1cc36541	exit 0, 3.6 s	holds
+2026-11-30T02:50:37Z	expenses-balance	run	3d72589	0f61d013782d697e	exit 0, 3.6 s	holds
+2026-11-30T02:50:40Z	trip-edits	run	3d72589	c2657c2fb9fe4987	exit 0, 3.9 s	holds
+2026-11-30T02:50:44Z	email-reader	run	3d72589	5fd705d4ed0f3367	exit 0, 4.5 s	holds
+2026-11-30T02:50:48Z	calendar-export	run	3d72589	282e079471534034	exit 0, 3.6 s	holds
+2026-11-30T02:50:52Z	trip-storage	run	3d72589	8fe155bb1abcbdf6	exit 0, 3.6 s	holds
+2026-11-30T02:50:56Z	plan-stable	run	3d72589	58a3c53d1cc36541	exit 0, 6.6 s	holds
+2026-11-30T02:51:02Z	plan-cheaper	run	3d72589	43886fa95c6debc6	exit 0, 4.1 s	holds
+2026-11-30T02:51:06Z	server-access	run	3d72589	a60b76efaf609ab4	exit 0, 4.2 s	holds
+2026-11-30T02:51:11Z	hotel-links	run	3d72589	2e292a62f81d5625	exit 0, 3.6 s	holds
+2026-11-30T02:51:14Z	group-merge	run	3d72589	5f7a8ddaefe67281	exit 0, 3.9 s	holds
+2026-11-30T02:51:18Z	group-once	run	3d72589	5f7a8ddaefe67281	exit 0, 3.9 s	holds
+2026-11-30T02:51:22Z	group-replay	run	3d72589	5f7a8ddaefe67281	exit 0, 3.9 s	holds
+2026-11-30T02:51:26Z	group-members	run	3d72589	5f7a8ddaefe67281	exit 0, 3.7 s	holds
+2026-11-30T02:51:30Z	group-moves	run	3d72589	5f7a8ddaefe67281	exit 0, 3.8 s	holds
+2026-11-30T02:51:33Z	group-fields	run	3d72589	5f7a8ddaefe67281	exit 0, 3.7 s	holds
+2026-11-30T02:51:37Z	group-gate	run	3d72589	5f7a8ddaefe67281	exit 0, 3.6 s	holds
+2026-11-30T02:51:41Z	group-undo	run	3d72589	470a1c1780200c25	exit 0, 3.7 s	holds
+2026-11-30T02:51:44Z	server-overlap	run	3d72589	0b51272d474d82b2	exit 0, 3.8 s	holds
+2026-11-30T02:51:48Z	server-members	run	3d72589	0b51272d474d82b2	exit 0, 3.7 s	holds
+2026-11-30T02:51:52Z	server-file	run	3d72589	0b51272d474d82b2	exit 0, 3.7 s	holds
+2026-11-30T02:51:56Z	group-words	run	3d72589	ba9d70a50623ec0e	exit 0, 4.2 s	holds
+2026-11-30T02:52:00Z	device-link	run	3d72589	b0c9b289a7ca5c8a	exit 0, 4.2 s	holds
+2026-11-30T02:52:04Z	refused-named	run	3d72589	b0c9b289a7ca5c8a	exit 0, 4.2 s	holds
+2026-11-30T02:52:08Z	share-reachable	run	3d72589	b0c9b289a7ca5c8a	exit 0, 4.2 s	holds
+2026-11-30T02:52:12Z	ideas-no-repeat	run	3d72589	9320aab10ef2556b	exit 0, 3.7 s	holds
+2026-11-30T02:52:16Z	ideas-avoid-kind	run	3d72589	9320aab10ef2556b	exit 0, 3.6 s	holds
+2026-11-30T02:52:20Z	ideas-usable	run	3d72589	9320aab10ef2556b	exit 0, 3.7 s	holds
+2026-11-30T02:52:23Z	ideas-group-sync	run	3d72589	cb18e5e8cd4d77c6	exit 0, 3.7 s	holds
+2026-11-30T02:52:27Z	nostart-day	run	3d72589	edd2f54840532e92	exit 0, 3.6 s	holds
+2026-11-30T02:52:31Z	nostart-plan	run	3d72589	6453b66652563843	exit 0, 3.7 s	holds
+2026-11-30T02:52:34Z	nostart-group	run	3d72589	f44bb2e90d4c1961	exit 0, 3.7 s	holds
+2026-11-30T02:52:59Z	plan-no-loss	sync	3d72589	58a3c53d1cc36541	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:00Z	plan-closed-days	sync	3d72589	58a3c53d1cc36541	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:00Z	plan-hours	sync	3d72589	58a3c53d1cc36541	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:00Z	plan-bookings	sync	3d72589	58a3c53d1cc36541	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:01Z	plan-time-sums	sync	3d72589	58a3c53d1cc36541	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:01Z	plan-finishes	sync	3d72589	58a3c53d1cc36541	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:02Z	trip-edits	sync	3d72589	c2657c2fb9fe4987	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:02Z	plan-stable	sync	3d72589	58a3c53d1cc36541	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:02Z	plan-cheaper	sync	3d72589	43886fa95c6debc6	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:03Z	group-merge	sync	3d72589	5f7a8ddaefe67281	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:03Z	group-once	sync	3d72589	5f7a8ddaefe67281	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:04Z	group-replay	sync	3d72589	5f7a8ddaefe67281	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:04Z	group-members	sync	3d72589	5f7a8ddaefe67281	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:05Z	group-moves	sync	3d72589	5f7a8ddaefe67281	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:05Z	group-fields	sync	3d72589	5f7a8ddaefe67281	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:05Z	group-gate	sync	3d72589	5f7a8ddaefe67281	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:06Z	group-undo	sync	3d72589	470a1c1780200c25	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:06Z	server-overlap	sync	3d72589	0b51272d474d82b2	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:07Z	server-members	sync	3d72589	0b51272d474d82b2	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:07Z	server-file	sync	3d72589	0b51272d474d82b2	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:07Z	ideas-group-sync	sync	3d72589	cb18e5e8cd4d77c6	The start location is now optional: Trip.base is optional; dayEndpoints and baseForDay return null for no start; simulateDay, buildDay, improve, kmeans (seeds from the places' centre), assign and whyNot treat a missing start or end as no travel; summarize treats a missing end as in the Tokyo area. Group schema: optional trip fields (base, dayBases, before, unplacedWhy, cities, notInterested) accept null, which is how a meta change clears them. With a start set, every path computes what it did before. Full suite 123 green after the edit.	holds
+2026-11-30T02:53:08Z	plan-no-loss	run	3d72589	58a3c53d1cc36541	exit 0, 5.1 s	holds
+2026-11-30T02:53:13Z	plan-closed-days	run	3d72589	58a3c53d1cc36541	exit 0, 5 s	holds
+2026-11-30T02:53:18Z	plan-hours	run	3d72589	58a3c53d1cc36541	exit 0, 5 s	holds
+2026-11-30T02:53:23Z	plan-bookings	run	3d72589	58a3c53d1cc36541	exit 0, 5 s	holds
+2026-11-30T02:53:28Z	plan-time-sums	run	3d72589	58a3c53d1cc36541	exit 0, 5.1 s	holds
+2026-11-30T02:53:33Z	plan-finishes	run	3d72589	58a3c53d1cc36541	exit 0, 3.6 s	holds
+2026-11-30T02:53:37Z	expenses-balance	run	3d72589	0f61d013782d697e	exit 0, 3.5 s	holds
+2026-11-30T02:53:40Z	trip-edits	run	3d72589	c2657c2fb9fe4987	exit 0, 3.6 s	holds
+2026-11-30T02:53:44Z	email-reader	run	3d72589	5fd705d4ed0f3367	exit 0, 3.7 s	holds
+2026-11-30T02:53:48Z	calendar-export	run	3d72589	282e079471534034	exit 0, 3.6 s	holds
+2026-11-30T02:53:51Z	trip-storage	run	3d72589	8fe155bb1abcbdf6	exit 0, 3.5 s	holds
+2026-11-30T02:53:55Z	plan-stable	run	3d72589	58a3c53d1cc36541	exit 0, 6.6 s	holds
+2026-11-30T02:54:01Z	plan-cheaper	run	3d72589	43886fa95c6debc6	exit 0, 4.1 s	holds
+2026-11-30T02:54:05Z	server-access	run	3d72589	a60b76efaf609ab4	exit 0, 4.1 s	holds
+2026-11-30T02:54:10Z	hotel-links	run	3d72589	2e292a62f81d5625	exit 0, 3.6 s	holds
+2026-11-30T02:54:13Z	group-merge	run	3d72589	5f7a8ddaefe67281	exit 0, 3.9 s	holds
+2026-11-30T02:54:17Z	group-once	run	3d72589	5f7a8ddaefe67281	exit 0, 3.8 s	holds
+2026-11-30T02:54:21Z	group-replay	run	3d72589	5f7a8ddaefe67281	exit 0, 4 s	holds
+2026-11-30T02:54:25Z	group-members	run	3d72589	5f7a8ddaefe67281	exit 0, 3.6 s	holds
+2026-11-30T02:54:28Z	group-moves	run	3d72589	5f7a8ddaefe67281	exit 0, 3.9 s	holds
+2026-11-30T02:54:32Z	group-fields	run	3d72589	5f7a8ddaefe67281	exit 0, 3.7 s	holds
+2026-11-30T02:54:36Z	group-gate	run	3d72589	5f7a8ddaefe67281	exit 0, 3.7 s	holds
+2026-11-30T02:54:40Z	group-undo	run	3d72589	470a1c1780200c25	exit 0, 3.6 s	holds
+2026-11-30T02:54:43Z	server-overlap	run	3d72589	0b51272d474d82b2	exit 0, 3.9 s	holds
+2026-11-30T02:54:47Z	server-members	run	3d72589	0b51272d474d82b2	exit 0, 3.7 s	holds
+2026-11-30T02:54:51Z	server-file	run	3d72589	0b51272d474d82b2	exit 0, 3.7 s	holds
+2026-11-30T02:54:55Z	group-words	run	3d72589	ba9d70a50623ec0e	exit 0, 4.2 s	holds
+2026-11-30T02:54:59Z	device-link	run	3d72589	b0c9b289a7ca5c8a	exit 0, 4.2 s	holds
+2026-11-30T02:55:03Z	refused-named	run	3d72589	b0c9b289a7ca5c8a	exit 0, 4.2 s	holds
+2026-11-30T02:55:07Z	share-reachable	run	3d72589	b0c9b289a7ca5c8a	exit 0, 4.2 s	holds
+2026-11-30T02:55:11Z	ideas-no-repeat	run	3d72589	9320aab10ef2556b	exit 0, 3.7 s	holds
+2026-11-30T02:55:15Z	ideas-avoid-kind	run	3d72589	9320aab10ef2556b	exit 0, 3.6 s	holds
+2026-11-30T02:55:19Z	ideas-usable	run	3d72589	9320aab10ef2556b	exit 0, 3.7 s	holds
+2026-11-30T02:55:22Z	ideas-group-sync	run	3d72589	cb18e5e8cd4d77c6	exit 0, 3.6 s	holds
+2026-11-30T02:55:26Z	nostart-day	run	3d72589	edd2f54840532e92	exit 0, 3.7 s	holds
+2026-11-30T02:55:30Z	nostart-plan	run	3d72589	6453b66652563843	exit 0, 3.7 s	holds
+2026-11-30T02:55:33Z	nostart-group	run	3d72589	f44bb2e90d4c1961	exit 0, 3.6 s	holds

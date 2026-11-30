@@ -37,15 +37,15 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group
       const lane = (i % 3) - 1;
       const dim = !!focusDay && s.date !== focusDay;
       const ep = dayEndpoints(viewTrip, s.date);
-      dayBasesSeen.set(`${ep.start.name}|${ep.start.lat}|${ep.start.lng}`, ep.start);
-      dayBasesSeen.set(`${ep.end.name}|${ep.end.lat}|${ep.end.lng}`, ep.end);
-      let prev: LatLng = ep.start;
+      for (const x of [ep.start, ep.end]) if (x) dayBasesSeen.set(`${x.name}|${x.lat}|${x.lng}`, x);
+      // no start location: the day's line starts at its first stop
+      let prev: LatLng | null = ep.start;
       s.rows.forEach((r, j) => {
         outPins.push({ id: r.place.id, pos: r.place, color: c, text: String(j + 1), label: `${fmtDay(s.date)} · ${r.place.name}`, kind: 'stop', dimmed: dim, hot: false });
-        outLines.push({ id: `${s.date}-${j}`, points: [prev, r.place], color: c, dashed: r.leg.walk, dimmed: dim, lane });
+        if (prev) outLines.push({ id: `${s.date}-${j}`, points: [prev, r.place], color: c, dashed: r.leg.walk, dimmed: dim, lane });
         prev = r.place;
       });
-      if (s.rows.length && s.back) {
+      if (s.rows.length && s.back && prev && ep.end) {
         outLines.push({ id: `${s.date}-back`, points: [prev, ep.end], color: c, dashed: s.back.walk, dimmed: dim, lane });
       }
     });
@@ -74,7 +74,7 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group
     }
 
     const bases = [...dayBasesSeen.values()];
-    if (!bases.length) bases.push(viewTrip.base);
+    if (!bases.length && viewTrip.base) bases.push(viewTrip.base);
     bases.forEach((b, k) => outPins.push({
       id: `_base_${k}`,
       pos: b,

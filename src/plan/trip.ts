@@ -179,7 +179,7 @@ export function summarize(t: Trip, weight: 0 | 1 | 2 = t.weight): Summary {
   const scheduled = sims.flatMap((d) => d.rows.map((r) => r.place));
   const tokyoOnly = tripDays(t.start, t.end).every((d) => {
     const ep = dayEndpoints(t, d);
-    return isTokyoArea(ep.start.lat, ep.start.lng) && isTokyoArea(ep.end.lat, ep.end.lng);
+    return [ep.start, ep.end].every((x) => !x || isTokyoArea(x.lat, x.lng));
   }) && scheduled.every((p) => isTokyoArea(p.lat, p.lng));
   return {
     moveMin, yen: yen * t.travellers, baseMove, baseYen: baseYen * t.travellers,

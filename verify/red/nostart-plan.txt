@@ -1,0 +1,2 @@
+FAIL nostart-plan: seeded defect: Auto-Plan measures the ride home to a start that does not exist, and fails on a trip with no start
+   × a trip with no start location > N2 Auto-Plan with no start keeps every rule and every place, across many random trips 9ms

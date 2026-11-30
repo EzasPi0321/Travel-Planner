@@ -49,7 +49,7 @@ export async function aiPlaceSuggestions(apiKey: string, trip: Trip): Promise<Pl
     max_tokens: 900,
     messages: [{
       role: 'user',
-      content: `Suggest 4 distinct places to visit in ${cities}, Japan (staying near ${trip.base.name}, ${trip.start} to ${trip.end}) that are NOT already in this list: ${existingNames}.
+      content: `Suggest 4 distinct places to visit in ${cities}, Japan (${trip.base ? `staying near ${trip.base.name}, ` : ''}${trip.start} to ${trip.end}) that are NOT already in this list: ${existingNames}.
 Return ONLY a JSON array of objects with fields: name, city, area, lat (number in Japan 24..46), lng (number in Japan 122..154), dur (minutes number 30..180), open ("HH:MM"), close ("HH:MM").`,
     }],
   });

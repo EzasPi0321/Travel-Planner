@@ -18,9 +18,11 @@ export function poolOf(t: Trip): string[] {
   return out;
 }
 
-function kmeans(pts: Place[], k: number, base: LatLng): Place[][] {
+function kmeans(pts: Place[], k: number, base?: LatLng): Place[][] {
   if (k <= 1) return [pts];
   const sorted = [...pts].sort((a, b) => a.id.localeCompare(b.id));
+  // no start location: seed from the middle of the places instead
+  if (!base) base = centroid(sorted);
   const seeds: LatLng[] = [sorted.reduce((f, p) => (crowKm(p, base) > crowKm(f, base) ? p : f), sorted[0])];
   while (seeds.length < k) {
     let best = sorted[0], bd = -1;
@@ -42,14 +44,15 @@ function kmeans(pts: Place[], k: number, base: LatLng): Place[][] {
 const centroid = (ps: LatLng[]): LatLng => ({ lat: ps.reduce((s, p) => s + p.lat, 0) / ps.length, lng: ps.reduce((s, p) => s + p.lng, 0) / ps.length });
 
 /** Which cluster goes on which day: fewest closed-day clashes, closest to that day's hotel endpoints and tickets, best fit for the time. */
-function assign(groups: Place[][], days: ISODate[], windows: Record<ISODate, Window>, fixedOn: Record<ISODate, Place[]>, endpointsOf: (d: ISODate) => { start: BasePoint; end: BasePoint }): ISODate[] {
+function assign(groups: Place[][], days: ISODate[], windows: Record<ISODate, Window>, fixedOn: Record<ISODate, Place[]>, endpointsOf: (d: ISODate) => { start: BasePoint | null; end: BasePoint | null }): ISODate[] {
   const cost = (g: Place[], d: ISODate) => {
     const clash = g.filter((p) => closedOn(p, d)).length * 1000;
     const f = fixedOn[d] ?? [];
     const c = centroid(g);
     const ep = endpointsOf(d);
     const nearTicket = f.length ? crowKm(c, centroid(f)) * 10 : 0;
-    const nearBase = Math.min(crowKm(c, ep.start), crowKm(c, ep.end)) * 4;
+    const ends = [ep.start, ep.end].filter((x): x is BasePoint => !!x);
+    const nearBase = ends.length ? Math.min(...ends.map((x) => crowKm(c, x))) * 4 : 0;
     const need = g.reduce((s, p) => s + p.dur + 25, 0) + f.reduce((s, p) => s + p.dur, 0);
     const room = windows[d].end - windows[d].start;
     return clash + nearTicket + nearBase + Math.max(0, need - room) / 6;
@@ -71,10 +74,10 @@ function assign(groups: Place[][], days: ISODate[], windows: Record<ISODate, Win
 }
 
 /** Fill one day in time order, choosing the next stop that keeps every rule and costs the least time. */
-export function buildDay(date: ISODate, cands: Place[], base: LatLng, w: Window, weight: 0 | 1 | 2, endBase: LatLng = base): { order: Place[]; left: Place[] } {
+export function buildDay(date: ISODate, cands: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, endBase: LatLng | null = base): { order: Place[]; left: Place[] } {
   const rest = [...cands].sort((a, b) => a.id.localeCompare(b.id));
   const order: Place[] = [];
-  let t = w.start, at: LatLng = base;
+  let t = w.start, at: LatLng | null = base;
   const fixedTime = (p: Place) => (p.fixed && p.fixed.date === date ? toMin(p.fixed.time) : null);
   for (;;) {
     let best: Place | null = null, bs = Infinity, bEnd = 0;
@@ -83,12 +86,12 @@ export function buildDay(date: ISODate, cands: Place[], base: LatLng, w: Window,
       const ft = fixedTime(p);
       if (p.fixed && ft === null) continue;
       if (ft !== null && ft < openMin(p)) continue;
-      const arrive = t + leg(at, p, weight).min;
+      const arrive = t + (at ? leg(at, p, weight).min : 0);
       if (ft !== null && arrive > ft) continue;
       const start = ft !== null ? ft : Math.max(arrive, openMin(p));
       const end = start + p.dur;
       if (end > closeMin(p)) continue;
-      if (end + leg(p, endBase, weight).min > w.end) continue;
+      if (end + (endBase ? leg(p, endBase, weight).min : 0) > w.end) continue;
       // keep every later ticket reachable
       if (rest.some((f) => f !== p && fixedTime(f) !== null && end + leg(p, f, weight).min > fixedTime(f)!)) continue;
       let score = start - t;
@@ -104,7 +107,7 @@ export function buildDay(date: ISODate, cands: Place[], base: LatLng, w: Window,
 }
 
 /** 2-opt on the free stretches: reverse a run of stops when that moves less and still keeps every rule. */
-function improve(date: ISODate, order: Place[], base: LatLng, w: Window, weight: 0 | 1 | 2, endBase: LatLng = base): Place[] {
+function improve(date: ISODate, order: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, endBase: LatLng | null = base): Place[] {
   let cur = order, cost = simulateDay(date, cur, base, w, weight, false, endBase).moveMin;
   for (let pass = 0; pass < 3; pass++) {
     let better = false;
@@ -164,7 +167,7 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
   return { days, unplaced };
 }
 
-function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>, endpointsOf: (d: ISODate) => { start: BasePoint; end: BasePoint }, weight: 0 | 1 | 2): string {
+function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>, endpointsOf: (d: ISODate) => { start: BasePoint | null; end: BasePoint | null }, weight: 0 | 1 | 2): string {
   if (p.fixed) {
     const d = p.fixed.date;
     const ft = toMin(p.fixed.time);
@@ -173,11 +176,11 @@ function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>, e
     if (ft < openMin(p)) return 'Your ticket time is before it opens.';
     if (ft + p.dur > closeMin(p)) return 'Closes before your ticket visit finishes.';
     const ep = endpointsOf(d);
-    if (windows[d].start + leg(ep.start, p, weight).min > ft) return 'Too early for that day after your flight.';
-    if (ft + p.dur + leg(p, ep.end, weight).min > windows[d].end) return 'Your ticket finishes too late for that day.';
+    if (windows[d].start + (ep.start ? leg(ep.start, p, weight).min : 0) > ft) return 'Too early for that day after your flight.';
+    if (ft + p.dur + (ep.end ? leg(p, ep.end, weight).min : 0) > windows[d].end) return 'Your ticket finishes too late for that day.';
     return 'Cannot reach the ticket time from the rest of that day.';
   }
-  if (usable.every((d) => { const ep = endpointsOf(d); return leg(ep.start, p, weight).min + p.dur + leg(p, ep.end, weight).min > windows[d].end - windows[d].start; })) {
+  if (usable.every((d) => { const ep = endpointsOf(d); return (ep.start ? leg(ep.start, p, weight).min : 0) + p.dur + (ep.end ? leg(p, ep.end, weight).min : 0) > windows[d].end - windows[d].start; })) {
     return 'Too far from your hotel for those days.';
   }
   if (usable.every((d) => closedOn(p, d))) return 'Closed on every free day of the trip.';

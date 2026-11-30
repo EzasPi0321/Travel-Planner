@@ -63,8 +63,9 @@ export interface Trip {
   /** why Auto-Plan could not fit each unplaced place */
   unplacedWhy?: Record<string, string>;
   bookings: Booking[];
-  /** where you sleep by default; routes start and end here unless overridden for a day */
-  base: LatLng & { name: string };
+  /** where you sleep by default; routes start and end here unless overridden for a day or a hotel is booked.
+   *  With none, each day starts at its first stop and ends at its last. */
+  base?: LatLng & { name: string };
   /** optional per-day base (e.g. Kyoto hotel on days 3-5 of a multi-city Japan trip) */
   dayBases?: Record<ISODate, LatLng & { name: string }>;
   /** 0 fastest, 1 balanced, 2 cheapest */

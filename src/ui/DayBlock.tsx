@@ -98,7 +98,7 @@ export const DayBlock = memo(function DayBlock({
           <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
         </div>
         <div className="acts">
-          <button className="dir" onClick={() => onDir(e.pos ? { ...e.pos, name: e.where } : { ...trip.base, name: b.title })} aria-label={`Directions to ${e.where}`}>
+          <button className="dir" onClick={() => onDir(e.pos ? { ...e.pos, name: e.where } : trip.base ? { ...trip.base, name: b.title } : { lat: 35.6812, lng: 139.7671, name: e.where })} aria-label={`Directions to ${e.where}`}>
             <INav /><span>Directions</span>
           </button>
         </div>
@@ -108,8 +108,8 @@ export const DayBlock = memo(function DayBlock({
   items.sort((a, b) => a.at - b.at);
   const w = sim.window;
   const ep = dayEndpoints(trip, sim.date);
-  const movedHotel = ep.start.name !== ep.end.name;
-  const routeInfo = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start, ep.end) : null;
+  const movedHotel = !!ep.start && !!ep.end && ep.start.name !== ep.end.name;
+  const routeInfo = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start ?? undefined, ep.end ?? undefined) : null;
   return (
     <section
       className={`day ${over ? 'drop' : ''} ${focused ? '' : 'dim'}`}
@@ -142,11 +142,11 @@ export const DayBlock = memo(function DayBlock({
           )}
         </span>
       </h3>
-      {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start.name} to ${ep.end.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
+      {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
           {items.map((it) => it.node)}
-          {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.mode} {sim.back.min} min back to {ep.end.name}, ~{toHM(sim.backAt)}</div>}
+          {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.mode} {sim.back.min} min back to {ep.end?.name}, ~{toHM(sim.backAt)}</div>}
         </div>
       ) : <div className="empty">{w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}
     </section>
@@ -197,10 +197,10 @@ const StopRow = memo(function StopRow({
   const leaveAt = r.arrive - r.leg.min;
   return (
     <>
-      <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
+      {!r.leg.none && <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
         {j === 0 && leaveAt > windowStart ? <><b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
         {r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen}` : ''}
-      </div>
+      </div>}
       <div
         className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`}
         key={`${p.id}-${planKey}`}

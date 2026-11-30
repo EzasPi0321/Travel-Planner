@@ -230,7 +230,7 @@ describe('must-not-break properties ledger', () => {
 
   it('first stop of the day does not wait outside at 09:00 for an opening/ticket time', () => {
     const t = seedTrip();
-    const s = simulateDay('2026-12-07', [t.places.find((p) => p.id === 'teamlab')!], t.base, { start: 9 * 60, end: 21 * 60 }, 1);
+    const s = simulateDay('2026-12-07', [t.places.find((p) => p.id === 'teamlab')!], t.base!, { start: 9 * 60, end: 21 * 60 }, 1);
     expect(s.rows[0].start).toBe(10 * 60 + 30);
     expect(s.rows[0].wait).toBe(0);
     expect(s.rows[0].arrive).toBe(10 * 60 + 30);

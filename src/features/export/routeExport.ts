@@ -64,9 +64,9 @@ export function formatTripItinerary(trip: Trip): string {
       const ticket = r.place.fixed ? ` · Ticket ${r.place.fixed.time}` : '';
       lines.push(`- ${toHM(r.start)}–${toHM(r.end)} **${r.place.name}** (${r.place.area ?? r.place.city ?? 'Stop'}, ${r.place.dur} min${ticket})`);
     }
-    const route = googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start, ep.end);
+    const route = googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start ?? undefined, ep.end ?? undefined);
     if (route) lines.push(`  [Open route in Google Maps](${route.url})`);
-    if (sim.back) {
+    if (sim.back && ep.end) {
       lines.push(`  _Back to ${ep.end.name} ~${toHM(sim.backAt)} (${hm(sim.moveMin)} moving${sim.yen ? `, ¥${sim.yen.toLocaleString()}` : ''})_`);
     }
   });

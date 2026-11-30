@@ -29,7 +29,9 @@ export function fare(a: LatLng, b: LatLng): number {
 
 /** Walk when it is at least as fast as the train, or when it is short enough for the chosen weight. Never walk over 40 min. */
 export const WALK_UP_TO = [0, 15, 28] as const; // fastest, balanced, cheapest
-export interface Leg { walk: boolean; mode: 'walk' | 'train' | 'express' | 'shinkansen'; min: number; yen: number; km: number }
+export interface Leg { walk: boolean; mode: 'walk' | 'train' | 'express' | 'shinkansen'; min: number; yen: number; km: number; none?: true }
+/** The first leg of a day with no start location: the day begins at its first stop. */
+export const NO_LEG: Leg = { walk: true, mode: 'walk', min: 0, yen: 0, km: 0, none: true };
 export function leg(a: LatLng, b: LatLng, weight: 0 | 1 | 2, allTrain = false): Leg {
   const w = walkMin(a, b), t = trainMin(a, b), km = +streetKm(a, b).toFixed(2);
   if (!allTrain && w <= 40 && (w <= t || w <= WALK_UP_TO[weight])) return { walk: true, mode: 'walk', min: w, yen: 0, km };
