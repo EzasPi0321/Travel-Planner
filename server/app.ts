@@ -19,6 +19,9 @@ export interface ServerOptions {
   inboundSecret?: string;
   /** a built web app (vite build output) to serve, so the share link and the app share one address */
   staticDir?: string;
+  /** addresses phones on the same Wi-Fi can open (http://192.168.x.x:8787). A share link made on this computer's
+   *  own address (127.0.0.1, localhost) uses one of these instead, because on a phone 127.0.0.1 is the phone. */
+  lanUrls?: string[];
 }
 
 function json(res: ServerResponse, status: number, body: unknown) {
@@ -104,7 +107,7 @@ const issueToken = () => randomBytes(24).toString('base64url');
 const SNAPSHOT_EVERY_MS = 10 * 60 * 1000;
 const SNAPSHOTS_KEPT = 30;
 
-export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret, staticDir }: ServerOptions) {
+export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret, staticDir, lanUrls = [] }: ServerOptions) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     if (req.method === 'OPTIONS') return json(res, 204, {});
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -112,7 +115,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
 
     try {
       if (req.method === 'GET' && path === '/api/health') {
-        return json(res, 200, { ok: true, emailDomain });
+        return json(res, 200, { ok: true, emailDomain, lanUrls });
       }
 
       // ---- shared trips: a change log applied in arrival order ----

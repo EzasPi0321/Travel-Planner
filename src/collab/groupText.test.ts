@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAll, envelope, startShared, type Member } from './changes';
 import { activityLines, describe as describeChange } from './GroupSheet';
-import { deviceLink, readJoinLink, refusedText, shareLink } from './useGroup';
+import { deviceLink, reachableLink, readJoinLink, refusedText, shareLink } from './useGroup';
 import { seedTrip } from '../data/seed';
 import { CATALOGUE } from '../data/places';
 
@@ -32,6 +32,19 @@ describe('group words and links', () => {
     const back = readJoinLink(link)!;
     expect(back).toMatchObject({ code: 'abcd1234', serverUrl: s.serverUrl, memberId: 'member-01', token: 's3cr~et/+' });
     expect(readJoinLink(plain)!.token).toBeUndefined();
+  });
+
+  it('G4 a link made on this computer\'s own address points phones at the Wi-Fi address instead', () => {
+    const s = { code: 'abcd1234', serverUrl: 'http://127.0.0.1:8787' };
+    const lan = 'http://192.168.0.213:8787';
+    const fromDesktop = reachableLink('http://127.0.0.1:4179/', s, lan);
+    expect(fromDesktop).toBe(`${lan}/?join=abcd1234`);
+    expect(new URL(deviceLink('http://localhost:5173/', s, 'member-01', 'k', lan)).origin).toBe(lan);
+    // already on a Wi-Fi or public address: the link is left as it is
+    expect(reachableLink('http://192.168.0.213:8787/', { ...s, serverUrl: lan }, lan)).toBe(`${lan}/?join=abcd1234`);
+    expect(reachableLink('https://trip.example.com/', { ...s, serverUrl: 'https://trip.example.com' }, '')).toBe('https://trip.example.com/?join=abcd1234');
+    // no Wi-Fi address known: nothing better to offer, and the sheet says so
+    expect(reachableLink('http://127.0.0.1:4179/', s, '')).toContain('127.0.0.1:4179');
   });
 
   it('G3 a refused change is named in the message, so it never vanishes without a word', () => {

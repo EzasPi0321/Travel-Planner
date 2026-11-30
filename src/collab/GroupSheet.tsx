@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '../ui/Sheet';
 import { ICopy, ICheck, ILink } from '../ui/icons';
 import { MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
-import { deviceLink, newProfile, pickColor, serverAlive, shareLink, type Group, type Profile } from './useGroup';
+import { deviceLink, isLoopback, newProfile, pickColor, reachableLink, serverAlive, serverLanUrl, type Group, type Profile } from './useGroup';
 import { copyTextFallback } from '../utils/clipboard';
 import { DatePoll } from '../features';
 import type { ISODate } from '../types';
@@ -110,6 +110,15 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   const [deviceCopied, setDeviceCopied] = useState<'' | 'yes' | 'manual'>('');
   const [leaving, setLeaving] = useState(false);
   const linkRef = useRef<HTMLInputElement>(null);
+  /** the trip server's Wi-Fi address, for links made on this computer's own address */
+  const [lanUrl, setLanUrl] = useState('');
+  const groupServer = group?.session.serverUrl ?? '';
+  useEffect(() => {
+    if (!groupServer || !isLoopback(appUrl)) return;
+    let live = true;
+    serverLanUrl(groupServer).then((u) => { if (live) setLanUrl(u); });
+    return () => { live = false; };
+  }, [groupServer, appUrl]);
   const deviceRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -144,11 +153,11 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
     );
   }
 
-  const link = shareLink(appUrl, group.session);
-  const localOnly = /^https?:\/\/(localhost|127\.|\[::1\])/i.test(link);
+  const link = reachableLink(appUrl, group.session, lanUrl);
+  const localOnly = isLoopback(link);
   const people = group.state.members.filter((m) => m.id !== 'email');
   const recent = activityLines(group.state);
-  const myDeviceLink = group.session.token ? deviceLink(appUrl, group.session, group.me.id, group.session.token) : '';
+  const myDeviceLink = group.session.token ? deviceLink(appUrl, group.session, group.me.id, group.session.token, lanUrl) : '';
   /** Share on a phone's share sheet when there is one; else copy. Plain http (a Wi-Fi address) has neither
    *  navigator.share nor navigator.clipboard, so copy falls back to the old copy command, and if even that
    *  is refused the link is selected and the user is told to copy it. */
@@ -169,7 +178,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
         </div>
         {copied === 'manual' && <p className="note" role="status" style={{ color: 'var(--err)' }}>This browser would not copy the link. Press and hold the link above, then choose Copy.</p>}
         <p className="note">{localOnly
-          ? 'This link only opens on this computer. To invite friends, open the app at its Wi-Fi address and share from there.'
+          ? 'This link only opens on this computer. To invite friends, start the trip server with npm run friends, then open Plan with friends again.'
           : 'Anyone with this link can see and edit the trip. Keep the trip server running while you plan.'}</p>
         {!group.online && <div className="notes"><p>Can't reach the server. Your changes are kept on this device and sent when it is back{group.pending ? ` (${group.pending} waiting)` : ''}.</p></div>}
 

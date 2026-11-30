@@ -1,0 +1,5 @@
+FAIL share-reachable: seeded defect: a link made on 127.0.0.1 is handed out as it is, so a phone opens itself
+   × group words and links > G4 a link made on this computer's own address points phones at the Wi-Fi address instead 5ms
+AssertionError: expected 'http://127.0.0.1:4179/?join=abcd1234&…' to be 'http://192.168.0.213:8787/?join=abcd1…' // Object.is equality
+Expected: "http://192.168.0.213:8787/?join=abcd1234"
+Received: "http://127.0.0.1:4179/?join=abcd1234&server=http%3A%2F%2F127.0.0.1%3A8787"

@@ -39,8 +39,8 @@ export function shareLink(appUrl: string, s: Session): string {
 }
 /** A link that opens the same trip as the same person on another device. The secret goes after #,
  *  so browsers never send it to any server; the app removes it from the address bar once read. */
-export function deviceLink(appUrl: string, s: Session, memberId: string, token: string): string {
-  return `${shareLink(appUrl, s)}#me=${encodeURIComponent(memberId)}~${encodeURIComponent(token)}`;
+export function deviceLink(appUrl: string, s: Session, memberId: string, token: string, lanUrl = ''): string {
+  return `${reachableLink(appUrl, s, lanUrl)}#me=${encodeURIComponent(memberId)}~${encodeURIComponent(token)}`;
 }
 /** Read ?join=CODE&server=URL (and #me=ID~SECRET from a device link) from the address bar. */
 export function readJoinLink(href: string): (Session & { memberId?: string }) | null {
@@ -74,6 +74,23 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   if (!r.ok) throw new Error((body as { error?: string }).error ?? `Server error ${r.status}`);
   return body as T;
 }
+/** True for an address only this computer can open. */
+export const isLoopback = (url: string) => { try { return /^(localhost|127\.|\[::1\]$)/i.test(new URL(url).hostname); } catch { return false; } };
+/** The trip server's Wi-Fi address, when it has one (started with `npm run friends`). */
+export async function serverLanUrl(serverUrl: string): Promise<string> {
+  try {
+    const r = await fetch(`${norm(serverUrl)}/api/health`, { signal: AbortSignal.timeout(2500) });
+    const b = (await r.json()) as { lanUrls?: string[] };
+    return b.lanUrls?.[0] ? norm(b.lanUrls[0]) : '';
+  } catch { return ''; }
+}
+/** The link to hand out. Made on this computer's own address (the desktop window, a dev server), it would point a
+ *  phone at itself, so it points at the trip server's Wi-Fi address instead: that server serves the app too. */
+export function reachableLink(appUrl: string, s: Session, lanUrl: string): string {
+  if (!lanUrl || !isLoopback(appUrl)) return shareLink(appUrl, s);
+  return shareLink(`${lanUrl}/`, { ...s, serverUrl: isLoopback(s.serverUrl) ? lanUrl : s.serverUrl });
+}
+
 export async function serverAlive(serverUrl: string): Promise<boolean> {
   try { const r = await fetch(`${norm(serverUrl)}/api/health`, { signal: AbortSignal.timeout(2500) }); return r.ok; } catch { return false; }
 }

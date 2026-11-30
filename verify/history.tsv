@@ -334,3 +334,72 @@ ts	id	event	commit	hash	note	result
 2026-11-29T01:12:42Z	group-words	run	b9f817c	47ea6512b16c2c9e	exit 0, 4.4 s	holds
 2026-11-29T01:12:46Z	device-link	run	b9f817c	ce132bdd4e16ef47	exit 0, 4.4 s	holds
 2026-11-29T01:12:51Z	refused-named	run	b9f817c	ce132bdd4e16ef47	exit 0, 4.5 s	holds
+2026-11-29T01:23:42Z	share-reachable	add	e662aaf	b0c9b289a7ca5c8a	A share or device link made on this computer's own address (127.0.0.1, localhost) points at the trip server's Wi-Fi address when it has one, so a phone never opens itself	unchecked
+2026-11-29T01:23:42Z	plan-no-loss	run	e662aaf	54f4dded66aa53c9	exit 0, 5.7 s	holds
+2026-11-29T01:23:48Z	plan-closed-days	run	e662aaf	54f4dded66aa53c9	exit 0, 5.4 s	holds
+2026-11-29T01:23:53Z	plan-hours	run	e662aaf	54f4dded66aa53c9	exit 0, 5.5 s	holds
+2026-11-29T01:23:58Z	plan-bookings	run	e662aaf	54f4dded66aa53c9	exit 0, 5.2 s	holds
+2026-11-29T01:24:04Z	plan-time-sums	run	e662aaf	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-29T01:24:09Z	plan-finishes	run	e662aaf	54f4dded66aa53c9	exit 0, 3.9 s	holds
+2026-11-29T01:24:13Z	expenses-balance	run	e662aaf	0f61d013782d697e	exit 0, 3.8 s	holds
+2026-11-29T01:24:17Z	trip-edits	run	e662aaf	17547a2b90099ad0	exit 0, 3.9 s	holds
+2026-11-29T01:24:21Z	email-reader	run	e662aaf	5fd705d4ed0f3367	exit 0, 4 s	holds
+2026-11-29T01:24:25Z	calendar-export	run	e662aaf	282e079471534034	exit 0, 3.9 s	holds
+2026-11-29T01:24:28Z	trip-storage	run	e662aaf	8fe155bb1abcbdf6	exit 0, 3.8 s	holds
+2026-11-29T01:24:32Z	plan-stable	run	e662aaf	54f4dded66aa53c9	exit 0, 6.8 s	holds
+2026-11-29T01:24:39Z	plan-cheaper	run	e662aaf	14d8af79a1bc4bc0	exit 0, 4.4 s	holds
+2026-11-29T01:24:43Z	server-access	run	e662aaf	a60b76efaf609ab4	exit 0, 4.4 s	holds
+2026-11-29T01:24:48Z	hotel-links	run	e662aaf	2e292a62f81d5625	exit 0, 3.8 s	holds
+2026-11-29T01:24:52Z	group-merge	run	e662aaf	d2135e1728914112	exit 0, 4.1 s	holds
+2026-11-29T01:24:56Z	group-once	run	e662aaf	d2135e1728914112	exit 0, 4.1 s	holds
+2026-11-29T01:25:00Z	group-replay	run	e662aaf	d2135e1728914112	exit 0, 4.2 s	holds
+2026-11-29T01:25:04Z	group-members	run	e662aaf	d2135e1728914112	exit 0, 3.8 s	holds
+2026-11-29T01:25:08Z	group-moves	run	e662aaf	d2135e1728914112	exit 0, 4.1 s	holds
+2026-11-29T01:25:12Z	group-fields	run	e662aaf	d2135e1728914112	exit 0, 4 s	holds
+2026-11-29T01:25:16Z	group-gate	run	e662aaf	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:25:20Z	group-undo	run	e662aaf	7576386db9ef97d2	exit 0, 3.9 s	holds
+2026-11-29T01:25:24Z	server-overlap	run	e662aaf	e43e941904895d81	exit 0, 4.1 s	holds
+2026-11-29T01:25:28Z	server-members	run	e662aaf	e43e941904895d81	exit 0, 3.9 s	holds
+2026-11-29T01:25:32Z	server-file	run	e662aaf	e43e941904895d81	exit 0, 3.9 s	holds
+2026-11-29T01:25:36Z	group-words	run	e662aaf	ba9d70a50623ec0e	exit 0, 4.5 s	holds
+2026-11-29T01:25:40Z	device-link	run	e662aaf	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
+2026-11-29T01:25:45Z	refused-named	run	e662aaf	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
+2026-11-29T01:25:49Z	share-reachable	run	e662aaf	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
+2026-11-29T01:26:01Z	server-access	sync	e662aaf	a60b76efaf609ab4	This turn: /api/health also returns lanUrls (server/app.ts, index.ts); useGroup gained isLoopback, serverLanUrl and reachableLink, and deviceLink takes an optional Wi-Fi address; GroupSheet builds its links with reachableLink; App counts port 4179 as a dev address for the default server. None changes change-log, token, file-store, undo, activity text or refusal logic. Full suite 116 green after the edit.	holds
+2026-11-29T01:26:01Z	group-undo	sync	e662aaf	7576386db9ef97d2	This turn: /api/health also returns lanUrls (server/app.ts, index.ts); useGroup gained isLoopback, serverLanUrl and reachableLink, and deviceLink takes an optional Wi-Fi address; GroupSheet builds its links with reachableLink; App counts port 4179 as a dev address for the default server. None changes change-log, token, file-store, undo, activity text or refusal logic. Full suite 116 green after the edit.	holds
+2026-11-29T01:26:01Z	server-overlap	sync	e662aaf	e43e941904895d81	This turn: /api/health also returns lanUrls (server/app.ts, index.ts); useGroup gained isLoopback, serverLanUrl and reachableLink, and deviceLink takes an optional Wi-Fi address; GroupSheet builds its links with reachableLink; App counts port 4179 as a dev address for the default server. None changes change-log, token, file-store, undo, activity text or refusal logic. Full suite 116 green after the edit.	holds
+2026-11-29T01:26:02Z	server-members	sync	e662aaf	e43e941904895d81	This turn: /api/health also returns lanUrls (server/app.ts, index.ts); useGroup gained isLoopback, serverLanUrl and reachableLink, and deviceLink takes an optional Wi-Fi address; GroupSheet builds its links with reachableLink; App counts port 4179 as a dev address for the default server. None changes change-log, token, file-store, undo, activity text or refusal logic. Full suite 116 green after the edit.	holds
+2026-11-29T01:26:02Z	server-file	sync	e662aaf	e43e941904895d81	This turn: /api/health also returns lanUrls (server/app.ts, index.ts); useGroup gained isLoopback, serverLanUrl and reachableLink, and deviceLink takes an optional Wi-Fi address; GroupSheet builds its links with reachableLink; App counts port 4179 as a dev address for the default server. None changes change-log, token, file-store, undo, activity text or refusal logic. Full suite 116 green after the edit.	holds
+2026-11-29T01:26:03Z	group-words	sync	e662aaf	ba9d70a50623ec0e	This turn: /api/health also returns lanUrls (server/app.ts, index.ts); useGroup gained isLoopback, serverLanUrl and reachableLink, and deviceLink takes an optional Wi-Fi address; GroupSheet builds its links with reachableLink; App counts port 4179 as a dev address for the default server. None changes change-log, token, file-store, undo, activity text or refusal logic. Full suite 116 green after the edit.	holds
+2026-11-29T01:26:03Z	device-link	sync	e662aaf	b0c9b289a7ca5c8a	This turn: /api/health also returns lanUrls (server/app.ts, index.ts); useGroup gained isLoopback, serverLanUrl and reachableLink, and deviceLink takes an optional Wi-Fi address; GroupSheet builds its links with reachableLink; App counts port 4179 as a dev address for the default server. None changes change-log, token, file-store, undo, activity text or refusal logic. Full suite 116 green after the edit.	holds
+2026-11-29T01:26:04Z	refused-named	sync	e662aaf	b0c9b289a7ca5c8a	This turn: /api/health also returns lanUrls (server/app.ts, index.ts); useGroup gained isLoopback, serverLanUrl and reachableLink, and deviceLink takes an optional Wi-Fi address; GroupSheet builds its links with reachableLink; App counts port 4179 as a dev address for the default server. None changes change-log, token, file-store, undo, activity text or refusal logic. Full suite 116 green after the edit.	holds
+2026-11-29T01:26:04Z	plan-no-loss	run	e662aaf	54f4dded66aa53c9	exit 0, 5.4 s	holds
+2026-11-29T01:26:09Z	plan-closed-days	run	e662aaf	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-29T01:26:15Z	plan-hours	run	e662aaf	54f4dded66aa53c9	exit 0, 5.5 s	holds
+2026-11-29T01:26:20Z	plan-bookings	run	e662aaf	54f4dded66aa53c9	exit 0, 5.3 s	holds
+2026-11-29T01:26:25Z	plan-time-sums	run	e662aaf	54f4dded66aa53c9	exit 0, 5.5 s	holds
+2026-11-29T01:26:31Z	plan-finishes	run	e662aaf	54f4dded66aa53c9	exit 0, 3.9 s	holds
+2026-11-29T01:26:35Z	expenses-balance	run	e662aaf	0f61d013782d697e	exit 0, 3.7 s	holds
+2026-11-29T01:26:39Z	trip-edits	run	e662aaf	17547a2b90099ad0	exit 0, 3.8 s	holds
+2026-11-29T01:26:42Z	email-reader	run	e662aaf	5fd705d4ed0f3367	exit 0, 4 s	holds
+2026-11-29T01:26:46Z	calendar-export	run	e662aaf	282e079471534034	exit 0, 3.9 s	holds
+2026-11-29T01:26:50Z	trip-storage	run	e662aaf	8fe155bb1abcbdf6	exit 0, 3.8 s	holds
+2026-11-29T01:26:54Z	plan-stable	run	e662aaf	54f4dded66aa53c9	exit 0, 7 s	holds
+2026-11-29T01:27:01Z	plan-cheaper	run	e662aaf	14d8af79a1bc4bc0	exit 0, 4.4 s	holds
+2026-11-29T01:27:05Z	server-access	run	e662aaf	a60b76efaf609ab4	exit 0, 4.4 s	holds
+2026-11-29T01:27:10Z	hotel-links	run	e662aaf	2e292a62f81d5625	exit 0, 3.8 s	holds
+2026-11-29T01:27:14Z	group-merge	run	e662aaf	d2135e1728914112	exit 0, 4.1 s	holds
+2026-11-29T01:27:18Z	group-once	run	e662aaf	d2135e1728914112	exit 0, 4.2 s	holds
+2026-11-29T01:27:22Z	group-replay	run	e662aaf	d2135e1728914112	exit 0, 4.2 s	holds
+2026-11-29T01:27:26Z	group-members	run	e662aaf	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:27:30Z	group-moves	run	e662aaf	d2135e1728914112	exit 0, 4.1 s	holds
+2026-11-29T01:27:34Z	group-fields	run	e662aaf	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:27:38Z	group-gate	run	e662aaf	d2135e1728914112	exit 0, 3.9 s	holds
+2026-11-29T01:27:42Z	group-undo	run	e662aaf	7576386db9ef97d2	exit 0, 3.9 s	holds
+2026-11-29T01:27:46Z	server-overlap	run	e662aaf	e43e941904895d81	exit 0, 4.1 s	holds
+2026-11-29T01:27:50Z	server-members	run	e662aaf	e43e941904895d81	exit 0, 3.9 s	holds
+2026-11-29T01:27:54Z	server-file	run	e662aaf	e43e941904895d81	exit 0, 3.9 s	holds
+2026-11-29T01:27:58Z	group-words	run	e662aaf	ba9d70a50623ec0e	exit 0, 4.5 s	holds
+2026-11-29T01:28:02Z	device-link	run	e662aaf	b0c9b289a7ca5c8a	exit 0, 4.4 s	holds
+2026-11-29T01:28:07Z	refused-named	run	e662aaf	b0c9b289a7ca5c8a	exit 0, 4.5 s	holds
+2026-11-29T01:28:11Z	share-reachable	run	e662aaf	b0c9b289a7ca5c8a	exit 0, 4.5 s	holds

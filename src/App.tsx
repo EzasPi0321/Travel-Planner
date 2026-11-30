@@ -98,7 +98,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group]);
 
-  const defaultServer = typeof window !== 'undefined' ? (window.location.port === '5173' || window.location.port === '4173' ? `${window.location.protocol}//${window.location.hostname}:8787` : window.location.origin) : '';
+  const defaultServer = typeof window !== 'undefined' ? (['5173', '4173', '4179'].includes(window.location.port) ? `${window.location.protocol}//${window.location.hostname}:8787` : window.location.origin) : '';
 
   // In a group every member travels: the plan's fees and passes count at least the people in the group.
   const memberCount = group ? group.state.members.filter((m) => m.id !== 'email').length : 0;
