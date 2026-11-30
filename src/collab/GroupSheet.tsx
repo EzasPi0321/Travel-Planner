@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '../ui/Sheet';
 import { ICopy, ICheck, ILink } from '../ui/icons';
-import { activeMembers, adminsOf, MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
+import { activeMembers, adminsOf, COLOR_NAMES, MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
 import { deviceLink, isLoopback, newProfile, pickColor, reachableLink, serverAlive, serverLanUrl, type Group, type Profile } from './useGroup';
 import { copyTextFallback } from '../utils/clipboard';
 import { DatePoll } from '../features';
@@ -22,7 +22,7 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'removePlace': return `${who} removed a place`;
     case 'arrange': return c.bucket === 'wish' ? `${who} moved places to the wishlist` : c.bucket === 'unplaced' ? `${who} updated the did-not-fit list` : `${who} rearranged ${new Date(c.bucket + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}`;
     case 'setDates': return `${who} changed the dates`;
-    case 'meta': return c.patch.planned ? `${who} ran Auto-Plan` : `${who} changed trip settings`;
+    case 'meta': return metaText(who, c.patch);
     case 'addBookings': return `${who} added ${c.bookings.length > 1 ? `${c.bookings.length} bookings` : `a booking: ${c.bookings[0]?.title ?? ''}`}`;
     case 'removeBooking': return `${who} removed a booking`;
     case 'vote': return c.on ? `${who} voted for ${place(c.placeId)}` : `${who} took back a vote`;
@@ -41,6 +41,20 @@ export function describe(e: Envelope, s: SharedState): string {
   }
 }
 
+/** What a settings change did, in words. A change that only keeps the plan's own bookkeeping (a move marks the trip
+ *  as hand-edited) says nothing: '' is left out of the activity list. */
+function metaText(who: string, patch: Record<string, unknown>): string {
+  if (patch.planned) return `${who} ran Auto-Plan`;
+  const said: string[] = [];
+  if ('name' in patch) said.push('renamed the trip');
+  if ('travellers' in patch) said.push('changed the number of travellers');
+  if ('weight' in patch) said.push('changed the trip pace');
+  if ('base' in patch || 'dayBases' in patch) said.push('changed where days start');
+  if ('cities' in patch) said.push('changed the city list');
+  if ('notInterested' in patch) said.push('marked an idea not interested');
+  return said.length ? `${who} ${said.join(' and ')}` : '';
+}
+
 /** "Day 2" for a date of the trip, else the date itself. */
 const dayName = (s: SharedState, d: string) => {
   const n = Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(s.trip.start + 'T00:00:00Z')) / 86_400_000) + 1;
@@ -49,21 +63,23 @@ const dayName = (s: SharedState, d: string) => {
 
 /** Activity lines, newest first. A run of moves by one person (Auto-Plan sends one per place) becomes one line. */
 export function activityLines(s: SharedState, max = 12): { id: string; author: string; text: string; at: string }[] {
-  const out: { id: string; author: string; text: string; at: string; moves?: number }[] = [];
+  const out: { id: string; author: string; text: string; at: string; moves?: Set<string> }[] = [];
   for (const e of [...s.recent].reverse()) {
     if (e.author === 'email' && e.change.kind !== 'addBookings') continue;
     const prev = out[out.length - 1];
     const text = describe(e, s);
+    if (!text) continue;
     if (prev && prev.author === e.author && e.change.kind === 'move' && prev.moves) {
-      prev.moves += 1;
-      prev.text = `${s.members.find((m) => m.id === e.author)?.name ?? 'Someone'} moved ${prev.moves} places`;
+      // count places, not changes: the same place moved twice is one place
+      prev.moves.add(e.change.id);
+      if (prev.moves.size > 1) prev.text = `${s.members.find((m) => m.id === e.author)?.name ?? 'Someone'} moved ${prev.moves.size} places`;
       continue;
     }
     if (prev && prev.author === e.author && prev.text === text) continue;
-    out.push({ id: e.id, author: e.author, text, at: e.at, moves: e.change.kind === 'move' ? 1 : undefined });
+    out.push({ id: e.id, author: e.author, text, at: e.at, moves: e.change.kind === 'move' ? new Set([e.change.id]) : undefined });
     if (out.length > max) break;
   }
-  return out.slice(0, max);
+  return out.slice(0, max).map(({ moves: _m, ...line }) => line);
 }
 
 const memberName = (s: SharedState, id: string) => s.members.find((m) => m.id === id)?.name ?? 'someone';
@@ -85,7 +101,7 @@ export function ProfileFields({ name, color, taken, onName, onColor }: { name: s
       <div className="fr"><span>Colour</span>
         <div className="swatches" role="radiogroup" aria-label="Your colour">
           {MEMBER_COLORS.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={`Colour ${c}${taken.includes(c) ? ', taken by a friend' : ''}`}
+            <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={`${COLOR_NAMES[c] ?? 'Colour'}${taken.includes(c) ? ', taken by a friend' : ''}`}
               className={`swatch ${color === c ? 'on' : ''} ${taken.includes(c) ? 'taken' : ''}`} style={{ background: c }} onClick={() => onColor(c)} />
           ))}
         </div>
@@ -142,13 +158,13 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
           setBusy(true); setErr('');
           try { await onStart(server, me && me.name === name.trim() && me.color === color ? me : { ...(me ?? newProfile(name, color)), name: name.trim(), color }); }
           catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-        }}>{busy ? 'Starting…' : 'Start and get a link'}</button>}>
+        }}>{busy ? 'Startingâ€¦' : 'Start and get a link'}</button>}>
         <div className="pad">
           <p className="note" style={{ marginTop: 0 }}>Friends who open your link see this trip, add places, vote and log costs. Every change shows who made it.</p>
           <ProfileFields name={name} color={color} taken={[]} onName={setName} onColor={setColor} />
           <label className="fr"><span>Server</span><input value={server} spellCheck={false} onChange={(e) => setServer(e.target.value)} /></label>
           <p className={`note ${alive && !/^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) ? 'ok-note' : ''}`} role="status">
-            {alive === null ? 'Checking the server…'
+            {alive === null ? 'Checking the serverâ€¦'
               : !alive ? 'No server answers at this address. Start the trip server on the computer that hosts the trip.'
               : /^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) ? 'Server found, but this address only reaches this computer. Friends need its Wi-Fi address.'
               : 'Server found.'}
@@ -265,7 +281,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
 }
 
 /** Opened from a share link: make a profile and join. A link that cannot open says why, in place of the form.
- *  A device link (#me=…) joins as that person, with no form at all. */
+ *  A device link (#me=â€¦) joins as that person, with no form at all. */
 export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, error, asMember }: {
   open?: boolean; preview: SharedState | null; me: Profile | null; onJoin: (p: Profile) => Promise<void>; onClose: () => void;
   onRetry?: () => void; error: string; asMember?: string;
@@ -301,7 +317,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   if (self) {
     return (
       <Sheet open={open} eyebrow="Your other device" title={`Continue as ${self.name}`} onClose={onClose}
-        foot={<button className="btn" disabled={busy} onClick={() => go({ id: self.id, name: self.name, color: self.color })}>{busy ? 'Opening…' : `Continue as ${self.name}`}</button>}>
+        foot={<button className="btn" disabled={busy} onClick={() => go({ id: self.id, name: self.name, color: self.color })}>{busy ? 'Openingâ€¦' : `Continue as ${self.name}`}</button>}>
         <div className="pad">
           <div className="invite"><Avatar m={self} size={32} /><p style={{ margin: 0 }}>This device joins <b>{preview!.trip.name}</b> as you, {self.name}. Your votes and costs stay as one person.</p></div>
           {(error || err) && <div className="notes"><p>{error || err}</p></div>}
@@ -310,8 +326,8 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
     );
   }
   return (
-    <Sheet open={open} eyebrow="You're invited" title={preview ? `Join ${preview.trip.name}` : 'Opening the trip…'} onClose={onClose}
-      foot={<button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(canReuseMe ? { ...me!, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joining…' : 'Join the trip'}</button>}>
+    <Sheet open={open} eyebrow="You're invited" title={preview ? `Join ${preview.trip.name}` : 'Opening the tripâ€¦'} onClose={onClose}
+      foot={<button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(canReuseMe ? { ...me!, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joiningâ€¦' : 'Join the trip'}</button>}>
       <div className="pad">
         {preview && (
           <div className="invite">

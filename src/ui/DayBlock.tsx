@@ -65,6 +65,7 @@ export const DayBlock = memo(function DayBlock({
   const [over, setOver] = useState(false);
   const events = trip.bookings.flatMap((b) => localEvents(b).filter((e) => e.date === sim.date).map((e) => ({ b, e })));
   type Item = { at: number; node: ReactNode };
+  const meals = mealTags(sim.rows);
   const items: Item[] = sim.rows.map((r, j) => ({
     at: r.start - 0.1,
     node: (
@@ -72,6 +73,7 @@ export const DayBlock = memo(function DayBlock({
         key={r.place.id}
         r={r}
         j={j}
+        meal={meals.get(r.place.id) ?? null}
         date={sim.date}
         windowStart={sim.window.start}
         trip={trip}
@@ -139,7 +141,7 @@ export const DayBlock = memo(function DayBlock({
                 rel="noopener noreferrer"
                 title={routeInfo.truncated ? `Walking order (first 9 stops; ${routeInfo.truncated} omitted by Google Maps). Google Maps cannot draw transit with waypoints.` : 'Walking order in Google Maps (Google Maps cannot draw transit with waypoints; tap a stop for transit)'}
               >
-                {routeInfo.truncated ? 'Route (walk · 9)' : 'Route (walk)'}
+                {routeInfo.truncated ? 'Google Maps (9 stops)' : 'Google Maps'}
               </a>
             </>
           )}
@@ -150,12 +152,31 @@ export const DayBlock = memo(function DayBlock({
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
           {items.map((it) => it.node)}
-          {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.mode} {sim.back.min} min back to {ep.end?.name}, ~{toHM(sim.backAt)}</div>}
+          {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.mode} {sim.back.min} min back to {ep.end?.name}, ~{clock(sim.backAt)}</div>}
         </div>
       ) : <div className="empty">{w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}
     </section>
   );
 });
+
+/** A time of day; past midnight it says so instead of showing 25:16. */
+export function clock(m: number): string {
+  return m >= 24 * 60 ? `${toHM(m - 24 * 60)} (next day)` : toHM(m);
+}
+
+/** Which stop offers "Lunch nearby" and which "Dinner nearby": at most one of each per day, on the first stop that
+ *  ends in that meal's window (lunch 11:30-14:30, dinner 18:00-21:30). A place's own meal kind wins its window. */
+export function mealTags(rows: Pick<Row, 'place' | 'start' | 'end'>[]): Map<string, 'lunch' | 'dinner'> {
+  const out = new Map<string, 'lunch' | 'dinner'>();
+  const window = { lunch: [11 * 60 + 30, 14 * 60 + 30], dinner: [18 * 60, 21 * 60 + 30] } as const;
+  for (const meal of ['lunch', 'dinner'] as const) {
+    const [from, to] = window[meal];
+    const fits = rows.filter((r) => r.end >= from && r.end <= to && !out.has(r.place.id));
+    const pick = fits.find((r) => r.place.meal === meal) ?? fits[0];
+    if (pick) out.set(pick.place.id, meal);
+  }
+  return out;
+}
 
 /** One line for someone who is not part of a day's plan. */
 export function awayNote(a: Away, nameOf: (id: string) => string): string {
@@ -169,6 +190,7 @@ export function awayNote(a: Away, nameOf: (id: string) => string): string {
 const StopRow = memo(function StopRow({
   r,
   j,
+  meal,
   date,
   windowStart,
   trip,
@@ -185,6 +207,8 @@ const StopRow = memo(function StopRow({
 }: {
   r: Row;
   j: number;
+  /** the one stop of the day that offers a lunch or dinner search */
+  meal: 'lunch' | 'dinner' | null;
   date: ISODate;
   windowStart: number;
   trip: Trip;
@@ -197,9 +221,9 @@ const StopRow = memo(function StopRow({
   const tags: ReactNode[] = [];
   if (p.fixed) tags.push(<span key="f" className="meta-inline lock">Ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
   r.problems.forEach((pr) => tags.push(<span key={pr} className="tag warn">{PROBLEM[pr]}</span>));
-  if (!r.problems.includes('closed') && p.closedNote) tags.push(<span key="o" className="meta-inline">Open today</span>);
+  // "Open today" only when nothing is wrong with the visit: next to a closing warning it contradicts it
+  if (!r.problems.length && p.closedNote) tags.push(<span key="o" className="meta-inline">Open today</span>);
   if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
-  const meal = p.meal ?? (r.start <= 13 * 60 && r.end >= 11 * 60 + 30 ? 'lunch' : r.end >= 18 * 60 ? 'dinner' : null);
   if (meal && FEATURES.food) {
     tags.push(
       <button key="m" className="tag meal" onClick={() => onFood(p, meal, meal === 'lunch' ? Math.max(r.end, 11 * 60 + 30) : Math.max(r.end, 18 * 60))}>
@@ -226,7 +250,7 @@ const StopRow = memo(function StopRow({
         onDrop={onDrop(date, j)}
         onDragOver={(e) => e.preventDefault()}
       >
-        <div className="t">{toHM(r.start)}</div>
+        <div className="t">{clock(r.start)}</div>
         <div>
           <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{p.dur} min{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div>
           <PlaceSocial placeId={p.id} />

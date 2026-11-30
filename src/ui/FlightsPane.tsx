@@ -80,7 +80,7 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
   return (
     <div className="pad">
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={() => { setAdding(!adding); setTried(false); }}><IPlus />{adding ? 'Close' : 'Add a flight'}</button>
+        <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={() => { setAdding(!adding); setTried(false); }}>{adding ? 'Cancel' : <><IPlus />Add a flight</>}</button>
         <button className="ghost" onClick={onOpenImport}>Paste a confirmation</button>
       </div>
 

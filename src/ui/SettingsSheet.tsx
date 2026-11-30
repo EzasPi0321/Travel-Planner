@@ -26,9 +26,11 @@ interface Props {
   /** 'empty' starts a blank trip; 'sample' loads the Tokyo sample */
   onReset: (kind: 'empty' | 'sample') => void;
   onClose: () => void;
+  /** in a group trip: the trip server it syncs through. The older single-trip sync is then hidden, so there is one way to share */
+  groupServer?: string;
 }
 
-export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, sync, onSync, onReset, onClose }: Props) {
+export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, sync, onSync, onReset, onClose, groupServer }: Props) {
   const [key, setKey] = useState(loadKey());
   const [gKey, setGKey] = useState(loadGoogleKey());
   const [gSaved, setGSaved] = useState(false);
@@ -113,7 +115,11 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
         )}
         <p className="note">Kept in this browser only. Without a key, OpenStreetMap and Leaflet run free.</p>
 
-        <h2>Sync & email forwarding</h2>
+        {groupServer ? (<>
+        <h2>Sync</h2>
+        <p className="note">This trip is shared with your group through <b>{groupServer}</b>. Every change saves there for everyone. Plan with friends has the link and the people.</p>
+        </>) : (<>
+        <h2>Sync between your devices</h2>
         <label className="fr"><span>Server URL</span><input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder="http://localhost:8787" /></label>
         {sync ? (
           <div className="card-b">
@@ -137,7 +143,8 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
           </>
         )}
         {syncMsg && <p className="note">{syncMsg}</p>}
-        <p className="note">Run <code>npm run server</code> to sync your devices. It also reads forwarded emails.</p>
+        <p className="note">Run <code>npm run server</code> to sync your devices. To plan with friends, use Share instead.</p>
+        </>)}
 
         <h2>Claude AI</h2>
         <label className="fr"><span>API key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value.trim())} /></label>

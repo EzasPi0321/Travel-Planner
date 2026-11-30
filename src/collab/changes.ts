@@ -346,6 +346,8 @@ export const envelope = (author: string, change: Change): Envelope => ({ id: cha
 
 /** Member colours, chosen to read on white and to differ from the day colours. */
 export const MEMBER_COLORS = ['#DB2777', '#EA580C', '#0D9488', '#7C3AED', '#CA8A04', '#0284C7', '#65A30D', '#475569'];
+/** what a screen reader says for each colour */
+export const COLOR_NAMES: Record<string, string> = { '#DB2777': 'Pink', '#EA580C': 'Orange', '#0D9488': 'Teal', '#7C3AED': 'Purple', '#CA8A04': 'Gold', '#0284C7': 'Blue', '#65A30D': 'Green', '#475569': 'Slate' };
 export type { LatLng };
 
 /** Find the best contiguous date window of exact length `targetDays` from a group's availability poll.

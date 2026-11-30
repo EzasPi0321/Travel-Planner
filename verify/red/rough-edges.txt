@@ -1,0 +1,35 @@
+FAIL rough-edges: seeded defect: the activity list before this fix (src/collab/GroupSheet.tsx at HEAD)
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run src/ui/roughEdges.test.ts -t RE2
+
+ RUN  v2.1.8 C:/Users/Danie/Desktop/Travel Planner
+
+ ❯ src/ui/roughEdges.test.ts (3 tests | 1 failed | 2 skipped) 8ms
+   × rough edges > RE2 moving one stop reads as one move, never as "changed trip settings" 7ms
+     → expected true to be false // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/ui/roughEdges.test.ts > rough edges > RE2 moving one stop reads as one move, never as "changed trip settings"
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ src/ui/roughEdges.test.ts:36:55
+     34|     s = applyAll(s, diffTrips(s.trip, movePlace(s.trip, ids[0], 'wish'…
+     35|     const lines = activityLines(s).map((l) => l.text);
+     36|     expect(lines.some((x) => x.includes('settings'))).toBe(false);
+       |                                                       ^
+     37|     expect(lines[0]).toMatch(/^Mia moved .+ to the wishlist$/);
+     38|     // the same place moved twice is one place, not "2 places"
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 skipped (3)
+   Start at  17:48:04
+   Duration  2.97s (transform 175ms, setup 0ms, collect 923ms, tests 8ms, environment 0ms, prepare 55ms)

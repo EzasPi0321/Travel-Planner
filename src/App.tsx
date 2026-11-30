@@ -219,7 +219,8 @@ export function App() {
     if (r.stretched.includes('start')) msgs.push(`Trip now starts ${fmtDay(next.start)}.`);
     const added = bs.length - r.skipped;
     if (added && next.planned) { next = runPlan(next.weight, next); msgs.push('Auto-Plan re-ran around your bookings.'); } else update(() => next);
-    if (added && !msgs.length) msgs.push(`Added ${added} booking${added > 1 ? 's' : ''}.`);
+    const flights = bs.filter((b) => b.kind === 'flight');
+    if (added && !msgs.length) msgs.push(flights.length === added ? `Added ${added > 1 ? `${added} flights` : `flight ${flights[0].title}`}.` : `Added ${added} booking${added > 1 ? 's' : ''}.`);
     const hotel = added > 0 && bs.some((b) => b.kind === 'hotel');
     if (hotel) msgs.push('Daily routes now start and end at your booked hotel.');
     setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? { before, after: next } : undefined });
@@ -321,7 +322,7 @@ export function App() {
                 </div>
               </div>
               {FEATURES.group && (
-                <button className={`group-btn ${group ? 'on' : ''}`} onClick={() => setModal({ kind: 'group' })} aria-label={group ? `Group trip with ${groupMembers.length} ${groupMembers.length === 1 ? 'person' : 'people'}` : 'Plan with friends'}>
+                <button className={`group-btn ${group ? 'on' : ''}`} onClick={() => setModal({ kind: 'group' })} aria-label={group ? `Group trip with ${groupMembers.length} ${groupMembers.length === 1 ? 'person' : 'people'}` : 'Share this trip: plan with friends'}>
                   {group ? (
                     <span className="stack">{groupMembers.slice(0, 4).map((m) => <Avatar key={m.id} m={m} size={24} me={m.id === group.me.id} />)}</span>
                   ) : <><IUsers /><span>Share</span></>}
@@ -358,6 +359,12 @@ export function App() {
                 </div>
               )}
             </Expander>
+            {groupApi.removedFrom && (
+              <div className="banner" role="status">
+                <span>An admin removed you from {groupApi.removedFrom}. Your own trip is back on this device. To rejoin, ask for a new link.</span>
+                <button className="xbtn" onClick={groupApi.clearRemoved} aria-label="Close">×</button>
+              </div>
+            )}
             {!saved && <div className="banner"><span>Browser storage blocked — changes will not survive reload</span></div>}
           </div>
 
@@ -583,6 +590,7 @@ export function App() {
               onKey={setApiKey}
               onGoogleKey={setGoogleKey}
               sync={sync}
+              groupServer={group ? group.session.serverUrl : undefined}
               onSync={setSync}
               onReset={(kind) => { if (group && !group.leave()) return; reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); saveSync(null); setSync(null); setResets((n) => n + 1); setBanner(null); }}
               onClose={() => setModal(null)}

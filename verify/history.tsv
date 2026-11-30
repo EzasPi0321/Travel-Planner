@@ -1136,3 +1136,48 @@ ts	id	event	commit	hash	note	result
 2026-11-30T06:41:42Z	gflights-plan-rules	sync	07a7079	b212f134ce2ef365	read: diffTrips sends moves only for moved places; Auto-Plan fills long waits; server shows forwarding only with EMAIL_DOMAIN; English OSM search; 07a7079 avatar fix	holds
 2026-11-30T06:41:42Z	gflights-sync	run	07a7079	05f99d9fd2b6cc3d	exit 0, 4.2 s	holds
 2026-11-30T06:41:47Z	gflights-sync	sync	07a7079	05f99d9fd2b6cc3d	read: diffTrips sends moves only for moved places; Auto-Plan fills long waits; server shows forwarding only with EMAIL_DOMAIN; English OSM search; 07a7079 avatar fix	holds
+2026-11-30T06:48:13Z	rough-edges	add	7401b34	1e4436fad1f007df	A day offers at most one lunch and one dinner search inside meal times, late times read as next day, one move reads as one move and never as a settings change, and a friend with no Claude key is told to ask the host	unchecked
+2026-11-30T06:48:14Z	group-merge	run	7401b34	f23b8881d8141470	exit 0, 4.1 s	holds
+2026-11-30T06:48:18Z	group-merge	sync	7401b34	f23b8881d8141470	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:48:19Z	group-once	run	7401b34	f23b8881d8141470	exit 0, 4.1 s	holds
+2026-11-30T06:48:23Z	group-once	sync	7401b34	f23b8881d8141470	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:48:23Z	group-replay	run	7401b34	f23b8881d8141470	exit 0, 4.4 s	holds
+2026-11-30T06:48:28Z	group-replay	sync	7401b34	f23b8881d8141470	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:48:28Z	group-members	run	7401b34	f23b8881d8141470	exit 0, 3.7 s	holds
+2026-11-30T06:48:32Z	group-members	sync	7401b34	f23b8881d8141470	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:48:32Z	group-moves	run	7401b34	f23b8881d8141470	exit 0, 4.2 s	holds
+2026-11-30T06:48:37Z	group-moves	sync	7401b34	f23b8881d8141470	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:48:37Z	group-fields	run	7401b34	f23b8881d8141470	exit 0, 3.7 s	holds
+2026-11-30T06:48:41Z	group-fields	sync	7401b34	f23b8881d8141470	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:48:42Z	group-gate	run	7401b34	f23b8881d8141470	exit 0, 3.7 s	holds
+2026-11-30T06:48:46Z	group-gate	sync	7401b34	f23b8881d8141470	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:48:46Z	group-undo	run	7401b34	ba3b8fa991b89c02	exit 0, 3.7 s	holds
+2026-11-30T06:48:50Z	group-undo	sync	7401b34	ba3b8fa991b89c02	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:48:50Z	group-words	run	7401b34	253e5866fe0effd9	exit 0, 4.3 s	holds
+2026-11-30T06:48:55Z	group-words	sync	7401b34	253e5866fe0effd9	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:48:55Z	device-link	run	7401b34	bb5e34d76b959d1b	exit 0, 4.3 s	holds
+2026-11-30T06:49:00Z	device-link	sync	7401b34	bb5e34d76b959d1b	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:00Z	refused-named	run	7401b34	bb5e34d76b959d1b	exit 0, 4.3 s	holds
+2026-11-30T06:49:04Z	refused-named	sync	7401b34	bb5e34d76b959d1b	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:05Z	share-reachable	run	7401b34	bb5e34d76b959d1b	exit 0, 4.3 s	holds
+2026-11-30T06:49:09Z	share-reachable	sync	7401b34	bb5e34d76b959d1b	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:10Z	ideas-group-sync	run	7401b34	83d5426764c930cf	exit 0, 3.7 s	holds
+2026-11-30T06:49:14Z	ideas-group-sync	sync	7401b34	83d5426764c930cf	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:14Z	aud-group	run	7401b34	5d6b44f4781c4319	exit 0, 3.7 s	holds
+2026-11-30T06:49:18Z	aud-group	sync	7401b34	5d6b44f4781c4319	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:18Z	keys-removed	run	7401b34	5ee527667306cb16	exit 0, 3.7 s	holds
+2026-11-30T06:49:22Z	keys-removed	sync	7401b34	5ee527667306cb16	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:22Z	admin-rights	run	7401b34	e1c0cedb2d84b028	exit 0, 3.7 s	holds
+2026-11-30T06:49:26Z	admin-rights	sync	7401b34	e1c0cedb2d84b028	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:27Z	admin-remove	run	7401b34	e1c0cedb2d84b028	exit 0, 3.7 s	holds
+2026-11-30T06:49:31Z	admin-remove	sync	7401b34	e1c0cedb2d84b028	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:31Z	flight-form-rules	run	7401b34	ab498d756eeae57e	exit 0, 4.1 s	holds
+2026-11-30T06:49:35Z	flight-form-rules	sync	7401b34	ab498d756eeae57e	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:36Z	flight-added-like-import	run	7401b34	c556ea28b4f007b1	exit 0, 4.1 s	holds
+2026-11-30T06:49:40Z	flight-added-like-import	sync	7401b34	c556ea28b4f007b1	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:40Z	gflights-sync	run	7401b34	7261f975d7bf1df3	exit 0, 4.2 s	holds
+2026-11-30T06:49:45Z	gflights-sync	sync	7401b34	7261f975d7bf1df3	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:45Z	move-race	run	7401b34	262846796196c7fa	exit 0, 3.7 s	holds
+2026-11-30T06:49:49Z	move-race	sync	7401b34	262846796196c7fa	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T06:49:49Z	rough-edges	run	7401b34	1e4436fad1f007df	exit 0, 4.5 s	holds
+2026-11-30T06:49:54Z	rough-edges	sync	7401b34	1e4436fad1f007df	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds

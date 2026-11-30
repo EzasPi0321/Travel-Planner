@@ -35,8 +35,10 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
     return g.state.members.filter((m) => m.id !== 'email' && (active.has(m.id) || inCost.has(m.id)));
   })() : [];
   const indexOf = (id: string) => { const i = members.findIndex((m) => m.id === id); return i < 0 ? members.length : i; };
+  /** who is still in the group: only they can pay or share a new cost. People who left keep their old costs, marked (left) */
+  const activeIds = g ? new Set(activeMembers(g.state).map((m) => m.id)) : null;
   const w: Wallet = g ? {
-    people: members.map((m) => m.name),
+    people: members.map((m) => (activeIds!.has(m.id) ? m.name : `${m.name} (left)`)),
     rates: g.state.rates,
     expenses: [...g.state.expenses].reverse().map((x) => ({ id: x.id, what: x.what, amount: x.amount, currency: x.currency, date: x.date, paidBy: indexOf(x.paidBy), split: x.split.map(indexOf), fx: x.fx })),
   } : own;
@@ -57,9 +59,9 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const whatRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
 
-  const everyone = w.people.map((_, i) => i);
-  const paidBy = draft.paidBy < w.people.length ? draft.paidBy : 0;
-  const rawSplit = draft.split.filter((i) => i < w.people.length);
+  const everyone = w.people.map((_, i) => i).filter((i) => !activeIds || activeIds.has(members[i].id));
+  const paidBy = everyone.includes(draft.paidBy) ? draft.paidBy : everyone[0] ?? 0;
+  const rawSplit = draft.split.filter((i) => everyone.includes(i));
   const split = rawSplit.length ? rawSplit : everyone;
   const amount = parseFloat(draft.amount);
   const ok = !!draft.what.trim() && Number.isFinite(amount) && amount > 0 && amount < 10_000_000;
@@ -122,8 +124,8 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
           <b style={{ fontSize: 24, fontWeight: 600 }}><RollingNumber value={total} format={fmtAud} /></b>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div className="note">{g ? `${w.people.length} ${w.people.length === 1 ? 'person' : 'people'} in the group` : `${w.people.length} traveller${w.people.length > 1 ? 's' : ''}`}</div>
-          <div className="note"><b>{fmtAud(total / Math.max(1, w.people.length))}</b> each, split in Australian dollars</div>
+          <div className="note">{g ? `${everyone.length} ${everyone.length === 1 ? 'person' : 'people'} in the group` : `${w.people.length} traveller${w.people.length > 1 ? 's' : ''}`}</div>
+          <div className="note">About <b>{fmtAud(total / Math.max(1, everyone.length))}</b> a person</div>
         </div>
       </div>
 
@@ -135,14 +137,14 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
           <select aria-label="Currency" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value as Currency })}><option>JPY</option><option>AUD</option><option>USD</option></select>
         </div></div>
       </div>
-      <label className="fr"><span>Paid by</span><select value={paidBy} onChange={(e) => setDraft({ ...draft, paidBy: +e.target.value })}>{w.people.map((p, i) => <option key={i} value={i}>{p}</option>)}</select></label>
+      <label className="fr"><span>Paid by</span><select value={paidBy} onChange={(e) => setDraft({ ...draft, paidBy: +e.target.value })}>{everyone.map((i) => <option key={i} value={i}>{w.people[i]}</option>)}</select></label>
       <div className="fr"><span>Split with</span><div className="samples" style={{ margin: 0 }}>
-        {w.people.map((p, i) => { const on = split.includes(i); return (
+        {everyone.map((i) => { const p = w.people[i]; const on = split.includes(i); return (
           <button key={i} className="chip" aria-pressed={on} style={on ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
-            onClick={() => { const next = on ? split.filter((x) => x !== i) : [...split, i].sort(); setDraft({ ...draft, split: next.length === w.people.length ? [] : next }); }}>{p}</button>); })}
+            onClick={() => { const next = on ? split.filter((x) => x !== i) : [...split, i].sort(); setDraft({ ...draft, split: next.length === everyone.length ? [] : next }); }}>{p}</button>); })}
       </div></div>
-      <button className="btn wide" data-wide="true" style={{ marginTop: 12 }} disabled={!ok || !split.length || adding} onClick={() => void add()}>{adding ? 'Getting today\'s rate…' : draft.currency === 'AUD' ? 'Add cost' : 'Add cost in AUD'}</button>
-      {draft.currency !== 'AUD' && !rateNote && <p className="note">Converted to Australian dollars at today's rate when you add it, and split in AUD.</p>}
+      <button className="btn wide" data-wide="true" style={{ marginTop: 12 }} disabled={!ok || !split.length || adding} onClick={() => void add()}>{adding ? 'Getting today\'s rate…' : 'Add cost'}</button>
+      {draft.currency !== 'AUD' && !rateNote && <p className="note">{ok ? <>About <b>{fmtAud(Math.round(amount * ((w.rates[draft.currency] ?? 1) / (w.rates.AUD || DEFAULT_RATES.AUD)) * 100))}</b>. </> : ''}Converted to Australian dollars at today's rate when you add it, and split in AUD.</p>}
       {rateNote && <p className="note" role="status">{rateNote}</p>}
 
       <h2>Settle up</h2>
@@ -165,7 +167,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       </Expander>
       {w.expenses.length ? w.expenses.map((e, i) => (
         <div key={e.id} className="stop" style={{ gridTemplateColumns: '1fr auto auto' }}>
-          <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === w.people.length ? 'between everyone' : e.split.map((x) => w.people[x]).join(', ')}</small></div>
+          <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === everyone.length && e.split.every((x) => everyone.includes(x)) ? 'between everyone' : e.split.map((x) => w.people[x]).join(', ')}</small></div>
           <div style={{ textAlign: 'right' }}><b>{fmtAud(toCents(e, w.rates))}</b>{e.currency !== 'AUD' && <div className="note" title={e.fx ? `1 ${e.currency} = A$${e.fx.rate} (${e.fx.live ? 'published rate' : 'rate set in the app'}, ${e.fx.on})` : 'Converted at the rates set below'}>{e.currency === 'JPY' ? fmtYen(e.amount) : `US$${e.amount.toFixed(2)}`}{e.fx ? ` · rate of ${e.fx.on.slice(8, 10)}/${e.fx.on.slice(5, 7)}` : ''}</div>}</div>
           <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => removeExpense(e, i)}>×</button>
         </div>

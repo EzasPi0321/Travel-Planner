@@ -1,8 +1,19 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { Place, Trip } from '../../types';
 import { Spinner } from '../../ui/icons';
 import { useDelayedBusy } from '../../ui/motion';
 import { aiCityIdeas, avoidedKinds, PASS_REASONS, type Idea } from './cityIdeas';
+import { GroupContext } from '../talk/PlaceTalk';
+import { adminsOf, type SharedState } from '../../collab/changes';
+
+/** What to do with no Claude key. A friend in a group uses the host's key through the trip server, so they are told
+ *  to ask the host, not to buy a key of their own. */
+export function noKeyText(group: { state: SharedState; me: { id: string } } | null | undefined): string {
+  if (!group) return 'Add your Claude API key in Settings to get ideas for these cities.';
+  const host = group.state.members.find((m) => adminsOf(group.state).includes(m.id));
+  if (host && host.id === group.me.id) return 'Add ANTHROPIC_API_KEY to the .env file next to the trip server and restart it: everyone in the group gets ideas. Or add your own key in Settings.';
+  return `${host ? `Ask ${host.name}` : 'Ask whoever runs this trip'} to add a Claude key to the trip server, and everyone in the group gets ideas.`;
+}
 
 interface Props {
   trip: Trip;
@@ -15,6 +26,7 @@ interface Props {
 
 /** "Ideas for your cities": list the cities, ask Claude, add or pass on each idea. */
 export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
+  const group = useContext(GroupContext)?.group;
   const cities = trip.cities ?? [];
   const passed = trip.notInterested ?? [];
   const [text, setText] = useState('');
@@ -77,7 +89,7 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
           {busy ? 'Asking Claude…' : ideas ? 'More ideas' : `Ideas for ${trip.start.slice(5) === trip.end.slice(5) ? 'your dates' : 'these dates'}`}
         </button>
       ) : (
-        <p className="note">Add your Claude API key in Settings to get ideas for these cities.</p>
+        <p className="note">{noKeyText(group)}</p>
       )}
       {err && <p className="note" role="status" style={{ color: 'var(--err)' }}>{err}</p>}
 

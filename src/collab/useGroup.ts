@@ -9,6 +9,8 @@ const PROFILE_KEY = 'travel-planner.profile.v1';
 const SESSION_KEY = 'travel-planner.group.v1';
 const PENDING_KEY = 'travel-planner.group-pending.v1';
 const SOLO_BACKUP_KEY = 'travel-planner.trip.solo-backup.v1';
+/** the trip an admin removed this person from: shown until they close the message, so a reload never loses it */
+const REMOVED_KEY = 'travel-planner.group-removed.v1';
 /** member secrets by trip code, kept after leaving so rejoining the same trip is still you */
 const TOKENS_KEY = 'travel-planner.group-tokens.v1';
 const tokenFor = (code: string) => read<Record<string, string>>(TOKENS_KEY)?.[code];
@@ -126,6 +128,8 @@ export function useGroup(local: Local) {
   /** the group trip's own forwarding address: forwarded bookings land in the group */
   const [inboundEmail, setInboundEmail] = useState('');
   const [error, setError] = useState('');
+  const [removedFrom, setRemovedFrom] = useState<string | null>(() => read<string>(REMOVED_KEY));
+  const clearRemoved = () => { write(REMOVED_KEY, null); setRemovedFrom(null); };
   /** the host's keys this trip's server shares with members (see server/app.ts /config) */
   const [hostKeys, setHostKeys] = useState<{ claude: boolean; googleKey: string }>({ claude: false, googleKey: '' });
   /** what the server just refused to save, in words, so the app can say so instead of letting it vanish */
@@ -159,6 +163,8 @@ export function useGroup(local: Local) {
     setState((cur) => (cur && cur.version > s.version ? cur : s));
     setPending((p) => p.filter((e) => !s.applied.includes(e.id)));
     setOnline(true); setError('');
+    // back in a group (a new link): the old "you were removed" message is no longer true
+    if (!s.removed?.includes(meRef.current?.id ?? '')) { write(REMOVED_KEY, null); setRemovedFrom(null); }
   }, []);
 
   const flush = useCallback(async () => {
@@ -301,7 +307,8 @@ export function useGroup(local: Local) {
   useEffect(() => {
     if (!wasRemoved) return;
     mirrored.current = '';
-    setError('An admin removed you from this group trip. Your own trip is back on this device.');
+    const name = state?.trip.name || 'the group trip';
+    write(REMOVED_KEY, name); setRemovedFrom(name);
     write(SESSION_KEY, null); setSession(null); setState(null); setPending([]);
     const backup = read<Trip>(SOLO_BACKUP_KEY);
     if (backup) { local.update(() => backup); write(SOLO_BACKUP_KEY, null); }
@@ -311,5 +318,7 @@ export function useGroup(local: Local) {
   return { trip: view?.trip ?? local.trip, update, group, session, online, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '', refused,
     /** Claude through the trip server with the host's key, when it shares one; empty otherwise */
     groupClaude: session && sessionToken && hostKeys.claude ? groupClaude(session.serverUrl, session.code, sessionToken) : '',
-    hostGoogleKey: session ? hostKeys.googleKey : '' };
+    hostGoogleKey: session ? hostKeys.googleKey : '',
+    /** the name of the trip an admin removed this person from, until they close the message */
+    removedFrom, clearRemoved };
 }
