@@ -1,0 +1,40 @@
+FAIL search-readable: seeded defect: the code before this fix (src/search/placesSearch.ts at HEAD)
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run src/search/searchWords.test.ts
+
+ RUN  v2.1.8 C:/Users/Danie/Desktop/Travel Planner
+
+ ❯ src/search/searchWords.test.ts (2 tests | 1 failed) 13ms
+   × search and suggestions > SW1 "ramen" drops results that are only the word, and shows English names and areas 4ms
+     → expected [ 'Ramen', 'ラーメン', 'ラーメン 江戸見坂', …(1) ] to deeply equal [ 'Ichiran Shibuya' ]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/search/searchWords.test.ts > search and suggestions > SW1 "ramen" drops results that are only the word, and shows English names and areas
+AssertionError: expected [ 'Ramen', 'ラーメン', 'ラーメン 江戸見坂', …(1) ] to deeply equal [ 'Ichiran Shibuya' ]
+
+- Expected
++ Received
+
+  Array [
++   "Ramen",
++   "ラーメン",
++   "ラーメン 江戸見坂",
+    "Ichiran Shibuya",
+  ]
+
+ ❯ src/search/searchWords.test.ts:22:37
+     20|     const hits = await searchOsmPlaces('ramen');
+     21|     vi.unstubAllGlobals();
+     22|     expect(hits.map((h) => h.name)).toEqual(['Ichiran Shibuya']);
+       |                                     ^
+     23|     expect(hits[0].subtitle).toBe('Restaurant · Jinnan, Shibuya · 一蘭…
+     24|     expect(hits[0].area).toBe('Jinnan');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  17:35:25
+   Duration  2.85s (transform 174ms, setup 0ms, collect 800ms, tests 13ms, environment 0ms, prepare 53ms)
+

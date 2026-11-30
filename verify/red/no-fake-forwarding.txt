@@ -1,0 +1,35 @@
+FAIL no-fake-forwarding: seeded defect: the code before this fix (server/app.ts at HEAD)
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run server/forwarding.test.ts
+
+ RUN  v2.1.8 C:/Users/Danie/Desktop/Travel Planner
+
+ ❯ server/forwarding.test.ts (1 test | 1 failed) 30ms
+   × forwarding addresses > FW1 no EMAIL_DOMAIN: group and sync trips get no forwarding address; with one, they do 30ms
+     → expected 'trip-97buklbrjgxehlzjnngo@trips.app' to be '' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  server/forwarding.test.ts > forwarding addresses > FW1 no EMAIL_DOMAIN: group and sync trips get no forwarding address; with one, they do
+AssertionError: expected 'trip-97buklbrjgxehlzjnngo@trips.app' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ trip-97buklbrjgxehlzjnngo@trips.app
+
+ ❯ server/forwarding.test.ts:23:96
+     21|     const none = await start();
+     22|     try {
+     23|       expect((await none.post('/api/shared', { trip: seedTrip(), membe…
+       |                                                                                                ^
+     24|       expect((await none.post('/api/trips', { trip: seedTrip() })).inb…
+     25|       expect((await fetch(`${none.url}/api/health`).then((r) => r.json…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  17:35:20
+   Duration  2.27s (transform 95ms, setup 0ms, collect 172ms, tests 30ms, environment 0ms, prepare 62ms)
+

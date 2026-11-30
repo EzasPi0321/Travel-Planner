@@ -11,7 +11,7 @@ const inJapan = (lat: number, lng: number) => lat >= 24 && lat <= 46 && lng >= 1
  *  matching cities, and proximity to the trip base (hotel). */
 export function suggestFromCatalogue(trip: Trip, have: Set<string>, limit = 6): Place[] {
   const existing = trip.places;
-  const cities = new Set(existing.map((p) => p.city ?? 'Tokyo'));
+  const cities = new Set([...(trip.cities ?? []), ...existing.map((p) => p.city ?? 'Tokyo')]);
   const hasLunch = existing.some((p) => p.meal === 'lunch');
   const hasDinner = existing.some((p) => p.meal === 'dinner');
   const anchor = trip.base ?? (existing.length
@@ -34,7 +34,9 @@ export function suggestFromCatalogue(trip: Trip, have: Set<string>, limit = 6): 
   });
 
   scored.sort((a, b) => b.score - a.score || a.p.name.localeCompare(b.p.name));
-  return scored.slice(0, limit).map((x) => x.p);
+  // only the trip's own cities, while it has any; a Tokyo trip is never offered Sapporo
+  const inTrip = scored.filter((x) => !cities.size || cities.has(x.p.city ?? 'Tokyo'));
+  return inTrip.slice(0, limit).map((x) => x.p);
 }
 
 /** Optional Claude-powered place suggestions using the user's saved Anthropic key.

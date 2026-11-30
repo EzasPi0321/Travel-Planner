@@ -9,7 +9,8 @@ import { aiReader } from '../src/import/claude';
 try { process.loadEnvFile('.env'); } catch { /* no .env file */ }
 
 const port = Number(process.env.PORT ?? 8787);
-const emailDomain = process.env.EMAIL_DOMAIN ?? 'trips.app';
+// a forwarding address is only shown when EMAIL_DOMAIN names a domain whose mail really reaches POST /api/inbound
+const emailDomain = process.env.EMAIL_DOMAIN || undefined;
 const dbPath = resolve(process.env.DATA_FILE ?? './server/data/trips.json');
 const store = createFileStore(dbPath);
 const anthropicKey = process.env.ANTHROPIC_API_KEY;
@@ -40,5 +41,5 @@ server.listen(port, host, () => {
   if (process.env.PUBLIC_URL) console.log(`Friends anywhere open: ${process.env.PUBLIC_URL}  (share links use this address)`);
   console.log(`Shared with group members: Claude key ${anthropicKey ? 'yes' : 'no (set ANTHROPIC_API_KEY in .env)'}, Google Maps key ${process.env.GOOGLE_MAPS_KEY ? 'yes' : 'no (set GOOGLE_MAPS_KEY in .env)'}`);
   if (!inboundSecret) console.log("No INBOUND_SECRET set: anyone who knows a trip's forwarding address can add bookings to it.");
-  console.log(`Forwarding domain: *@${emailDomain} (POST /api/inbound)`);
+  console.log(emailDomain ? `Forwarding domain: *@${emailDomain} (POST /api/inbound)` : 'No EMAIL_DOMAIN set: no forwarding addresses are shown (paste confirmation emails instead).');
 });

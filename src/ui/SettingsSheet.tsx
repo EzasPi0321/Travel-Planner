@@ -61,7 +61,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
     try {
       const r = await createSyncedTrip(serverUrl, trip);
       onSync({ serverUrl: serverUrl.trim().replace(/\/+$/, ''), tripId: r.id, inboundEmail: r.inboundEmail });
-      setSyncMsg(`Connected. Share code: ${r.id} · Email: ${r.inboundEmail}`);
+      setSyncMsg(`Connected. Share code: ${r.id}${r.inboundEmail ? ` · Email: ${r.inboundEmail}` : ''}`);
     } catch (e) { setSyncMsg((e as Error).message); }
     finally { setSyncBusy(false); }
   };
@@ -117,7 +117,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
         <label className="fr"><span>Server URL</span><input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder="http://localhost:8787" /></label>
         {sync ? (
           <div className="card-b">
-            <div className="note">Trip code: <b>{sync.tripId}</b> · Forwarding: <b>{sync.inboundEmail}</b></div>
+            <div className="note">Trip code: <b>{sync.tripId}</b>{sync.inboundEmail && <> · Forwarding: <b>{sync.inboundEmail}</b></>}</div>
             <div className="samples">
               <button type="button" className="ghost" disabled={syncBusy} onClick={pullNow}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Syncing…' : 'Sync now'}</button>
               <button type="button" className="ghost" disabled={syncBusy} onClick={() => { saveSync(null); onSync(null); setSyncMsg('Disconnected'); }}>Disconnect</button>
@@ -126,7 +126,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
         ) : (
           <>
             <div className="samples">
-              <button type="button" className="ghost" disabled={syncBusy} onClick={startSync}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Creating…' : 'Create sync & forwarding address'}</button>
+              <button type="button" className="ghost" disabled={syncBusy} onClick={startSync}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Creating…' : 'Create sync code'}</button>
             </div>
             <div className="fr" style={{ marginTop: 8 }}><span>Join code</span>
               <div style={{ display: 'flex', gap: 8 }}>

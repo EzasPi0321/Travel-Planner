@@ -6,6 +6,8 @@ export interface PlaceHit {
   name: string;
   subtitle: string;
   city?: string;
+  /** the ward or neighbourhood, in English */
+  area?: string;
   lat: number;
   lng: number;
   open?: string;
@@ -79,26 +81,54 @@ interface OsmItem {
   lat: string;
   lon: string;
   name?: string;
-  address?: { city?: string; town?: string; village?: string; state?: string; suburb?: string };
+  type?: string;
+  namedetails?: Record<string, string>;
+  address?: { city?: string; town?: string; village?: string; state?: string; province?: string; suburb?: string; quarter?: string; neighbourhood?: string; city_district?: string };
+}
+
+/** Words that name a kind of place, not a place, with their Japanese spellings: a result named only this tells a friend nothing. */
+const KIND_WORDS: Record<string, string[]> = {
+  ramen: ['ramen', 'ラーメン', 'らーめん', '拉麺'], sushi: ['sushi', '寿司', 'すし', '鮨'], udon: ['udon', 'うどん'], soba: ['soba', 'そば', '蕎麦'],
+  cafe: ['cafe', 'café', 'coffee', 'カフェ', '喫茶'], izakaya: ['izakaya', '居酒屋'], yakitori: ['yakitori', '焼鳥', '焼き鳥'], onsen: ['onsen', '温泉'],
+  temple: ['temple', '寺'], shrine: ['shrine', '神社'], park: ['park', '公園'], bar: ['bar', 'バー'],
+};
+const hasLatin = (s: string) => /[a-z]/i.test(s);
+const KIND_LABEL: Record<string, string> = { restaurant: 'Restaurant', fast_food: 'Quick eats', cafe: 'Café', bar: 'Bar', pub: 'Bar', place_of_worship: 'Temple or shrine', attraction: 'Sight', museum: 'Museum', park: 'Park', viewpoint: 'Viewpoint', hotel: 'Hotel', station: 'Station', shop: 'Shop' };
+
+/** A result is only a kind word (or a kind word and a street name) with no English name: drop it. */
+export function isGenericHit(name: string, query: string, hasEnglishName: boolean): boolean {
+  const q = query.trim().toLowerCase();
+  const words = KIND_WORDS[q] ?? [q];
+  const n = name.trim().toLowerCase();
+  if (words.includes(n)) return true;
+  if (hasEnglishName) return false;
+  // "Ramen 栄通り", "ラーメン 江戸見坂": the kind word, then something that is not a name a visitor could read
+  const rest = words.reduce((s, w) => s.replace(w, ''), n).trim();
+  return words.some((w) => n.startsWith(w)) && !hasLatin(rest);
 }
 
 export async function searchOsmPlaces(query: string): Promise<PlaceHit[]> {
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=jp&limit=8&q=${encodeURIComponent(query)}`;
+  // English names and addresses where OpenStreetMap has them; ask for a few more, since generic ones are dropped
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&namedetails=1&accept-language=en&countrycodes=jp&limit=15&q=${encodeURIComponent(query)}`;
   const res = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`Place search failed (${res.status})`);
   const rows = (await res.json()) as OsmItem[];
-  return rows.map((r) => {
+  const out: PlaceHit[] = [];
+  for (const r of rows) {
     const parts = r.display_name.split(',').map((s) => s.trim());
-    const name = r.name || parts[0] || query;
-    const city = r.address?.city ?? r.address?.town ?? r.address?.village ?? r.address?.state;
-    return {
-      id: `osm-${r.place_id}`,
-      name,
-      subtitle: parts.slice(1, 4).join(', ') || city || 'Japan',
-      city,
-      lat: +parseFloat(r.lat).toFixed(5),
-      lng: +parseFloat(r.lon).toFixed(5),
-      source: 'osm' as const,
-    };
-  });
+    const en = r.namedetails?.['name:en'];
+    const local = r.namedetails?.name ?? r.name ?? parts[0] ?? query;
+    const name = en || r.name || parts[0] || query;
+    if (isGenericHit(name, query, !!en)) continue;
+    const a = r.address ?? {};
+    const city = a.city ?? a.town ?? a.village ?? a.province ?? a.state;
+    const area = [a.suburb ?? a.city_district ?? a.quarter ?? a.neighbourhood, city].filter((x): x is string => !!x && hasLatin(x));
+    const kind = r.type ? KIND_LABEL[r.type] : undefined;
+    // the Japanese name too, when the English one differs, so it matches the sign outside
+    const also = en && local !== en ? local : '';
+    const subtitle = [kind, [...new Set(area)].join(', ') || parts.slice(1, 4).filter(hasLatin).join(', '), also].filter(Boolean).join(' · ');
+    out.push({ id: `osm-${r.place_id}`, name, subtitle: subtitle || city || 'Japan', city, area: area.find((x) => x !== city), lat: +parseFloat(r.lat).toFixed(5), lng: +parseFloat(r.lon).toFixed(5), source: 'osm' as const });
+    if (out.length >= 8) break;
+  }
+  return out;
 }

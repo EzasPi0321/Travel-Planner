@@ -164,7 +164,57 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
     }
     if (!placed) unplaced.push({ id: p.id, why: whyNot(p, usable, windows, endpointsOf, weight) });
   }
+  fillGaps(days, usable, places, windows, endpointsOf, weight);
   return { days, unplaced };
+}
+
+/** A wait this long (for an evening place to open, say) is dead time nobody would stand around for. */
+export const LONG_WAIT = 60;
+
+const waitOf = (d: ISODate, ids: string[], places: Map<string, Place>, w: Window, ep: { start: BasePoint | null; end: BasePoint | null }, weight: 0 | 1 | 2) =>
+  simulateDay(d, ids.map((id) => places.get(id)!), ep.start, w, weight, false, ep.end).rows.reduce((s, r) => s + r.wait, 0);
+
+/** Fill long waits: pull a stop from another day into a day that would otherwise stand around for an hour or more,
+ *  when that cuts the waiting by more than it adds in travel, and both days still keep every rule. */
+function fillGaps(days: Record<ISODate, string[]>, usable: ISODate[], places: Map<string, Place>, windows: Record<ISODate, Window>, endpointsOf: (d: ISODate) => { start: BasePoint | null; end: BasePoint | null }, weight: 0 | 1 | 2) {
+  const sim = (d: ISODate, ids: string[]) => { const ep = endpointsOf(d); return simulateDay(d, ids.map((id) => places.get(id)!), ep.start, windows[d], weight, false, ep.end); };
+  for (let round = 0; round < 12; round++) {
+    let moved = false;
+    for (const gappy of usable.filter((d) => sim(d, days[d]).rows.some((r) => r.wait >= LONG_WAIT))) {
+      if (fillOne(gappy)) { moved = true; break; }
+    }
+    if (!moved) return;
+  }
+  function fillOne(gappy: ISODate): boolean {
+    const ep = endpointsOf(gappy);
+    const before = sim(gappy, days[gappy]);
+    const wait0 = waitOf(gappy, days[gappy], places, windows[gappy], ep, weight);
+    let best: { from: ISODate; id: string; to: string[]; gain: number } | null = null;
+    for (const from of usable) {
+      if (from === gappy || days[from].length < 2) continue;
+      for (const id of days[from]) {
+        const p = places.get(id)!;
+        if (p.fixed) continue;
+        const rest = days[from].filter((x) => x !== id);
+        const donor0 = sim(from, days[from]), donor1 = sim(from, rest);
+        if (!donor1.ok) continue;
+        const r = buildDay(gappy, [...days[gappy].map((x) => places.get(x)!), p], ep.start, windows[gappy], weight, ep.end);
+        if (r.left.length) continue;
+        const to = r.order.map((x) => x.id);
+        const s1 = sim(gappy, to);
+        if (!s1.ok) continue;
+        const waitCut = wait0 - waitOf(gappy, to, places, windows[gappy], ep, weight);
+        const fromWait = waitOf(from, rest, places, windows[from], endpointsOf(from), weight) - waitOf(from, days[from], places, windows[from], endpointsOf(from), weight);
+        const moreTravel = (s1.moveMin - before.moveMin) + (donor1.moveMin - donor0.moveMin);
+        const gain = waitCut - fromWait - moreTravel;
+        if (gain >= 30 && (!best || gain > best.gain)) best = { from, id, to, gain };
+      }
+    }
+    if (!best) return false;
+    days[best.from] = days[best.from].filter((x) => x !== best!.id);
+    days[gappy] = best.to;
+    return true;
+  }
 }
 
 function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>, endpointsOf: (d: ISODate) => { start: BasePoint | null; end: BasePoint | null }, weight: 0 | 1 | 2): string {

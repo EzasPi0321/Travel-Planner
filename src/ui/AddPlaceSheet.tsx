@@ -58,13 +58,19 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
     fixedTime: init?.fixed?.time ?? '',
   }));
 
+  // With nothing typed, the built-in list shows only the trip's own cities, and never a place already suggested
+  // above it; typing searches every city.
+  const tripCities = useMemo(() => tripCitiesOf(trip), [trip]);
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
+    const shown = new Set(curatedSugs.map((p) => p.id));
     return CATALOGUE.filter((p) => {
       const c = p.city ?? 'Tokyo';
-      return !s || p.name.toLowerCase().includes(s) || (p.area ?? '').toLowerCase().includes(s) || c.toLowerCase().includes(s);
+      if (!s) return tripCities.has(c) && !shown.has(p.id);
+      return p.name.toLowerCase().includes(s) || (p.area ?? '').toLowerCase().includes(s) || c.toLowerCase().includes(s);
     });
-  }, [q]);
+  }, [q, tripCities, curatedSugs]);
+  const otherCities = useMemo(() => [...new Set(CATALOGUE.map((p) => p.city ?? 'Tokyo'))].filter((c) => !tripCities.has(c)), [tripCities]);
 
   const lat = parseFloat(own.lat), lng = parseFloat(own.lng);
   const hoursOk = (!own.open && !own.close) || (!!own.open && !!own.close && own.open < own.close);
@@ -90,7 +96,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
       ...own,
       name: h.name,
       city: h.city ?? own.city,
-      area: h.subtitle.split(',')[0]?.trim() || own.area,
+      area: h.area ?? (h.subtitle.split(',')[0]?.trim() || own.area),
       lat: String(h.lat),
       lng: String(h.lng),
       open: h.open ?? own.open,
@@ -159,7 +165,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
                   <div className="acts">
                     <button className="chip" onClick={() => applyHit(h)}>Edit</button>
                     <button className="chip" style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}
-                      onClick={() => onAdd({ id: newId('p'), name: h.name, city: h.city, area: h.subtitle.split(',')[0]?.trim(), lat: h.lat, lng: h.lng, dur: 60, open: h.open, close: h.close, custom: true })}>Add</button>
+                      onClick={() => onAdd({ id: newId('p'), name: h.name, city: h.city, area: h.area ?? h.subtitle.split(',')[0]?.trim(), lat: h.lat, lng: h.lng, dur: 60, open: h.open, close: h.close, custom: true })}>Add</button>
                   </div>
                 </div>
               ))}
@@ -199,7 +205,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               {aiSugErr && <p className="note" style={{ color: 'var(--err)', margin: '4px 0' }}>{aiSugErr}</p>}
               {(aiSugs ?? curatedSugs).map((p) => (
                 <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
-                  <div className="n">{p.name}<small>{aiSugs ? 'Claude pick · check hours · ' : ''}{p.city ? `${p.city}, ` : ''}{p.area}{p.open ? ` · ${p.open}–${p.close}` : ''}</small></div>
+                  <div className="n">{p.name}<small>{aiSugs ? 'Claude pick · check hours · ' : ''}{placeLine(p)}</small></div>
                   {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => onAdd({ ...p })}>Add</button>}
                 </div>
               ))}
@@ -209,11 +215,12 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
           <div style={{ marginTop: 12 }}>
             {hits.map((p) => (
               <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
-                <div className="n">{p.name}<small>{p.city ? `${p.city}, ` : ''}{p.area}{p.open ? ` · ${p.open}–${p.close}` : ''}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.fee ? ` · ¥${p.fee.toLocaleString()}` : ''}</small></div>
+                <div className="n">{p.name}<small>{placeLine(p)}</small></div>
                 {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => onAdd({ ...p })}>Add</button>}
               </div>
             ))}
-            {!hits.length && !liveHits.length && <div className="empty">No built-in match for “{q}”. Use {googleKey ? 'Google Search' : 'Search Japan'} or add it manually.</div>}
+            {!q.trim() && otherCities.length > 0 && <p className="note">Type a city to see places in {otherCities.slice(0, 2).join(', ')}{otherCities.length > 2 ? ` and ${otherCities.length - 2} more cities` : ''}.</p>}
+            {q.trim() && !hits.length && !liveHits.length && <div className="empty">No built-in match for “{q}”. Use {googleKey ? 'Google Search' : 'Search Japan'} or add it manually.</div>}
           </div>
           <button className="ghost" data-wide="true" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Add your own place by name, search or map position</button>
         </div>
@@ -270,4 +277,16 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
       )}
     </Sheet>
   );
+}
+
+
+/** One line under a place's name, the same wherever the place is listed: city and area, hours, closed days, price. */
+export function placeLine(p: Place): string {
+  return `${p.city ? `${p.city}, ` : ''}${p.area ?? ''}${p.open ? ` · ${p.open}–${p.close}` : ''}${p.closedNote ? ` · ${p.closedNote}` : ''}${p.fee ? ` · ¥${p.fee.toLocaleString()}` : ''}`;
+}
+
+/** The cities this trip is about: the ones the user listed, and those of the places already in it. Tokyo when there are none. */
+export function tripCitiesOf(trip: Trip | undefined): Set<string> {
+  const out = new Set<string>([...(trip?.cities ?? []), ...(trip?.places ?? []).map((p) => p.city ?? 'Tokyo')]);
+  return out.size ? out : new Set(['Tokyo']);
 }

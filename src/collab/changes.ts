@@ -261,6 +261,23 @@ function moveTo(t: Trip, id: string, to: Bucket, index: number): Trip {
   return { ...t, days, wishlist, unplaced };
 }
 
+/** The places already in a bucket that can stay put: the longest run of them that is already in the wanted order. */
+function stayers(have: string[], want: string[]): Set<string> {
+  const pos = new Map(have.map((id, i) => [id, i]));
+  const seq = want.filter((id) => pos.has(id));
+  // longest increasing subsequence of their current positions (n is small: one day's stops)
+  const len: number[] = [], prev: number[] = [];
+  seq.forEach((id, i) => {
+    len[i] = 1; prev[i] = -1;
+    for (let j = 0; j < i; j++) if (pos.get(seq[j])! < pos.get(id)! && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; }
+  });
+  let best = -1;
+  len.forEach((l, i) => { if (best < 0 || l > len[best]) best = i; });
+  const keep = new Set<string>();
+  for (let i = best; i >= 0; i = prev[i]) keep.add(seq[i]);
+  return keep;
+}
+
 const META_KEYS = ['name', 'travellers', 'weight', 'planned', 'unplacedWhy', 'before', 'base', 'dayBases', 'cities', 'notInterested'] as const;
 
 /** The changes that turn trip `a` into trip `b`: how every existing edit in the app becomes shareable.
@@ -286,14 +303,19 @@ export function diffTrips(a: Trip, b: Trip): Change[] {
   }
   for (const p of a.places) if (!bIds.has(p.id)) { out.push({ kind: 'removePlace', id: p.id }); cur = { ...cur, places: cur.places.filter((x) => x.id !== p.id) }; }
   cur = normalize(cur);
-  // fix each bucket from the front: a place that is not where it should be gets one move
+  // Send a move only for the places this person actually moved: a place that came from another bucket, or that
+  // changed order within its bucket. Every other place is left alone, so a friend's move made at the same moment
+  // (which this person's view has not seen yet) is never undone by a stale order.
   const want = [...Object.keys(b.days).sort().map((d) => [d, b.days[d]] as const), ['wish', b.wishlist] as const, ['unplaced', b.unplaced] as const];
+  const bucket = (t: Trip, k: Bucket) => (k === 'wish' ? t.wishlist : k === 'unplaced' ? t.unplaced : t.days[k] ?? []);
   for (const [k, ids] of want) {
+    const keep = stayers(bucket(cur, k), ids);
     ids.forEach((id, i) => {
-      const have = k === 'wish' ? cur.wishlist : k === 'unplaced' ? cur.unplaced : cur.days[k] ?? [];
-      if (have[i] === id) return;
-      out.push({ kind: 'move', id, to: k, index: i });
-      cur = moveTo(cur, id, k, i);
+      if (keep.has(id)) return;
+      const have = bucket(cur, k).filter((x) => x !== id);
+      const index = i === 0 ? 0 : have.indexOf(ids[i - 1]) + 1;
+      out.push({ kind: 'move', id, to: k, index });
+      cur = moveTo(cur, id, k, index);
     });
   }
   const patch: Record<string, unknown> = {};

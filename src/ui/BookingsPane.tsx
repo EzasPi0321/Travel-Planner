@@ -148,7 +148,8 @@ export function BookingsPane({
           </div>
         </Expander>
 
-        {groupActive ? (
+        {/* a forwarding address shows only when the trip server has a real mail domain (EMAIL_DOMAIN) */}
+        {groupActive ? (groupInboundEmail ? (
           <div className="card-b" style={{ marginTop: 10 }}>
             <div className="sh-sub">Group forwarding address</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
@@ -170,7 +171,7 @@ export function BookingsPane({
               </button>
             </div>
           </div>
-        ) : sync ? (
+        ) : null) : sync?.inboundEmail ? (
           <div className="card-b" style={{ marginTop: 10 }}>
             <div className="sh-sub">Trip forwarding address</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
@@ -206,9 +207,9 @@ export function BookingsPane({
               </button>
             </div>
           </div>
-        ) : (
+        ) : sync ? null : (
           <p className="note">
-            Want a trip forwarding address (<code>trip-xxxx@...</code>) and multi-device sync? Connect your sync server in{' '}
+            Want multi-device sync? Connect your sync server in{' '}
             <button className="linkbtn" onClick={onOpenSettings}>Settings</button>.
           </p>
         )}

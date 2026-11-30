@@ -118,7 +118,7 @@ const SNAPSHOTS_KEPT = 30;
 /** The only model and the largest answer a member's Claude request may ask for, and how many each member may send. */
 export const CLAUDE_RELAY = { model: AI_MODEL, maxTokens: 16000, perMemberPerHour: 40, perTripPerDay: 300, betas: ['server-side-fallback-2026-07-01'] };
 
-export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey, publicUrl }: ServerOptions) {
+export function createHandler({ store, emailDomain, aiRead, inboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey, publicUrl }: ServerOptions) {
   const relayCounts = new Map<string, { count: number; resetAt: number }>();
   const relayOk = (k: string, max: number, ms: number) => {
     const now = Date.now(); const cur = relayCounts.get(k);
@@ -140,7 +140,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
 
     try {
       if (req.method === 'GET' && path === '/api/health') {
-        return json(res, 200, { ok: true, emailDomain, lanUrls, publicUrl: publicUrl ?? null });
+        return json(res, 200, { ok: true, emailDomain: emailDomain ?? null, lanUrls, publicUrl: publicUrl ?? null });
       }
 
       // ---- shared trips: a change log applied in arrival order ----
@@ -155,7 +155,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
         const token = issueToken();
         let shared = startShared(body.trip);
         shared = applyAll(shared, [envelope(EMAIL_MEMBER.id, { kind: 'join', member: EMAIL_MEMBER }), envelope(member.id, { kind: 'join', member })]);
-        const rec: StoredTrip = { id, inboundEmail: `trip-${id}@${emailDomain}`, trip: shared.trip, forwardedLog: [], updatedAt: new Date().toISOString(), shared, tokens: { [member.id]: hashToken(token) } };
+        const rec: StoredTrip = { id, inboundEmail: emailDomain ? `trip-${id}@${emailDomain}` : '', trip: shared.trip, forwardedLog: [], updatedAt: new Date().toISOString(), shared, tokens: { [member.id]: hashToken(token) } };
         store.set(rec);
         return json(res, 201, { code: id, inboundEmail: rec.inboundEmail, state: shared, token });
       }
@@ -256,7 +256,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
         const existing = store.get(id);
         const rec: StoredTrip = existing ?? {
           id,
-          inboundEmail: `trip-${id}@${emailDomain}`,
+          inboundEmail: emailDomain ? `trip-${id}@${emailDomain}` : '',
           trip: body.trip,
           forwardedLog: [],
           updatedAt: new Date().toISOString(),
