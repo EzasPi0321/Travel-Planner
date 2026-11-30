@@ -133,6 +133,12 @@ export function useGroup(local: Local) {
   const sending = useRef(false);
   const latest = useRef({ state, pending });
   latest.current = { state, pending };
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const meRef = useRef(me);
+  meRef.current = me;
+  const errorRef = useRef(error);
+  errorRef.current = error;
 
   useEffect(() => { write(PENDING_KEY, pending.length ? pending : null); }, [pending]);
 
@@ -148,7 +154,8 @@ export function useGroup(local: Local) {
     local.update(() => view.trip);
   }, [view, local]);
 
-  const accept = useCallback((s: SharedState) => {
+  const accept = useCallback((code: string, s: SharedState) => {
+    if (sessionRef.current?.code !== code) return;
     setState((cur) => (cur && cur.version > s.version ? cur : s));
     setPending((p) => p.filter((e) => !s.applied.includes(e.id)));
     setOnline(true); setError('');
@@ -157,38 +164,46 @@ export function useGroup(local: Local) {
   const flush = useCallback(async () => {
     const { pending: p } = latest.current;
     if (!session || sending.current || !p.length) return;
+    const code = session.code;
     sending.current = true;
     try {
-      const token = session.token ?? tokenFor(session.code);
-      const r = await call<{ state: SharedState; inboundEmail?: string; rejected?: string[]; token?: string }>(`${norm(session.serverUrl)}/api/shared/${session.code}/changes`, { method: 'POST', body: JSON.stringify({ changes: p }), headers: token ? { 'x-member-token': token } : {} });
-      if (r.token) { keepToken(session.code, r.token); const s2 = { ...session, token: r.token }; write(SESSION_KEY, s2); setSession(s2); }
+      const token = session.token ?? tokenFor(code);
+      const r = await call<{ state: SharedState; inboundEmail?: string; rejected?: string[]; token?: string }>(`${norm(session.serverUrl)}/api/shared/${code}/changes`, { method: 'POST', body: JSON.stringify({ changes: p }), headers: token ? { 'x-member-token': token } : {} });
+      if (sessionRef.current?.code !== code) return;
+      if (r.token) { keepToken(code, r.token); const s2 = { ...session, token: r.token }; write(SESSION_KEY, s2); setSession(s2); }
       // a change the server refused will never apply: drop it rather than resend it forever
       if (r.rejected?.length) {
         const lost = p.filter((e) => r.rejected!.includes(e.id));
         setPending((q) => q.filter((e) => !r.rejected!.includes(e.id)));
-        if (lost.length) setRefused((x) => ({ n: (x?.n ?? 0) + 1, text: refusedText(lost) }));
+        if (lost.length && !r.state.removed?.includes(meRef.current?.id ?? '')) {
+          setRefused((x) => ({ n: (x?.n ?? 0) + 1, text: refusedText(lost) }));
+        }
       }
-      accept(r.state);
+      accept(code, r.state);
       if (r.inboundEmail) setInboundEmail(r.inboundEmail);
     } catch (e) {
+      if (sessionRef.current?.code !== code) return;
       setOnline(false);
       if ((e as Error).message.includes('not valid')) setError((e as Error).message);
     } finally { sending.current = false; }
     // a change made while this send was on its way goes right after it, not on the next timer tick
     const sent = new Set(p.map((e) => e.id));
-    if (latest.current.pending.some((e) => !sent.has(e.id))) window.setTimeout(() => { void flushRef.current(); }, 0);
+    if (sessionRef.current?.code === code && latest.current.pending.some((e) => !sent.has(e.id))) window.setTimeout(() => { void flushRef.current(); }, 0);
   }, [session, accept]);
   const flushRef = useRef(flush);
   flushRef.current = flush;
 
   const pull = useCallback(async () => {
     if (!session) return;
+    const code = session.code;
     try {
       const v = latest.current.state?.version ?? -1;
-      const r = await call<{ state?: SharedState; inboundEmail?: string; unchanged?: boolean }>(`${norm(session.serverUrl)}/api/shared/${session.code}?since=${v}`);
-      if (r.state) accept(r.state); else setOnline(true);
+      const r = await call<{ state?: SharedState; inboundEmail?: string; unchanged?: boolean }>(`${norm(session.serverUrl)}/api/shared/${code}?since=${v}`);
+      if (sessionRef.current?.code !== code) return;
+      if (r.state) accept(code, r.state); else setOnline(true);
       if (r.inboundEmail) setInboundEmail(r.inboundEmail);
     } catch (e) {
+      if (sessionRef.current?.code !== code) return;
       setOnline(false);
       if ((e as Error).message.includes('not valid')) setError((e as Error).message);
     }
@@ -233,12 +248,13 @@ export function useGroup(local: Local) {
   const sendBeforeSwitching = async () => {
     if (!session || !unsent()) return;
     await flushRef.current();
-    if (unsent()) throw new Error(`${unsent()} of your changes have not reached your current group yet. Connect to its server first, or leave that group.`);
+    if (unsent() && !errorRef.current.includes('not valid')) throw new Error(`${unsent()} of your changes have not reached your current group yet. Connect to its server first, or leave that group.`);
   };
 
   const begin = (s: Session, p: Profile, st: SharedState) => {
     if (s.token) keepToken(s.code, s.token);
     if (!read(SOLO_BACKUP_KEY)) write(SOLO_BACKUP_KEY, local.trip);
+    mirrored.current = '';
     saveProfile(p); setMe(p);
     write(SESSION_KEY, s); setSession(s);
     setPending([]); setState(st);
@@ -256,17 +272,22 @@ export function useGroup(local: Local) {
     await sendBeforeSwitching();
     const st0 = await peekGroup(s);
     const already = st0.members.some((m) => m.id === p.id);
+    const wasRemovedBefore = !!st0.removed?.includes(p.id);
     const changes = already ? [envelope(p.id, { kind: 'profile', member: { ...p, joinedAt: '' } })] : [envelope(p.id, { kind: 'join', member: { ...p, joinedAt: '' } })];
-    const saved = s.token ?? tokenFor(s.code);
+    const saved = s.token ?? (already ? tokenFor(s.code) : undefined);
     const r = await call<{ state: SharedState; token?: string; rejected?: string[] }>(`${norm(s.serverUrl)}/api/shared/${s.code}/changes`, { method: 'POST', body: JSON.stringify({ changes }), headers: saved ? { 'x-member-token': saved } : {} });
-    if (r.rejected?.length) throw new Error(already ? `This device can't join as ${p.name}: open the trip on a device that already is ${p.name} and use "Open on another device".` : 'The trip could not add you. Check your name, then try again.');
+    if (r.rejected?.length) {
+      if (wasRemovedBefore) throw new Error('An admin removed that profile from this trip. Enter your name to join again as someone new.');
+      throw new Error(already ? `This device can't join as ${p.name}: open the trip on a device that already is ${p.name} and use "Open on another device".` : 'The trip could not add you. Check your name, then try again.');
+    }
     begin({ serverUrl: s.serverUrl, code: s.code, token: r.token ?? saved }, p, r.state);
   };
 
   /** Leave the group; your own trip comes back. Asks first when changes have not reached the group. Returns whether it left. */
   const leave = (): boolean => {
     const n = unsent();
-    if (n && !window.confirm(`${n} of your changes have not reached the group yet and will be lost. Leave anyway?`)) return false;
+    if (n && !errorRef.current.includes('not valid') && !window.confirm(`${n} of your changes have not reached the group yet and will be lost. Leave anyway?`)) return false;
+    mirrored.current = '';
     write(SESSION_KEY, null); setSession(null); setState(null); setPending([]);
     const backup = read<Trip>(SOLO_BACKUP_KEY);
     if (backup) { local.update(() => backup); write(SOLO_BACKUP_KEY, null); }
@@ -279,14 +300,15 @@ export function useGroup(local: Local) {
   const wasRemoved = !!(me && state?.removed?.includes(me.id));
   useEffect(() => {
     if (!wasRemoved) return;
+    mirrored.current = '';
     setError('An admin removed you from this group trip. Your own trip is back on this device.');
     write(SESSION_KEY, null); setSession(null); setState(null); setPending([]);
     const backup = read<Trip>(SOLO_BACKUP_KEY);
     if (backup) { local.update(() => backup); write(SOLO_BACKUP_KEY, null); }
   }, [wasRemoved]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const group: Group | null = session && me && view ? { session, me, state: view, pending: pending.length, online, act: (c) => send([c]), leave } : null;
-  return { trip: view?.trip ?? local.trip, update, group, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '', refused,
+  const group: Group | null = session && me && view && !wasRemoved ? { session, me, state: view, pending: pending.length, online, act: (c) => send([c]), leave } : null;
+  return { trip: view?.trip ?? local.trip, update, group, session, online, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '', refused,
     /** Claude through the trip server with the host's key, when it shares one; empty otherwise */
     groupClaude: session && sessionToken && hostKeys.claude ? groupClaude(session.serverUrl, session.code, sessionToken) : '',
     hostGoogleKey: session ? hostKeys.googleKey : '' };

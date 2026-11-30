@@ -4,7 +4,7 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { applyTripChanges, diffTrips, type SharedState } from './collab/changes';
 import { Avatar } from './collab/GroupSheet';
-import { peekGroup, readJoinLink, useGroup, type Session } from './collab/useGroup';
+import { norm, peekGroup, readJoinLink, useGroup, type Session } from './collab/useGroup';
 import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
 import { fmtDay, tripDays } from './dates';
@@ -91,23 +91,38 @@ export function App() {
 
   useEffect(() => {
     if (joinChecked.current || !FEATURES.group) return;
-    joinChecked.current = true;
     const s = readJoinLink(window.location.href);
-    if (!s) return;
-    if (group && group.session.code === s.code) { window.history.replaceState(null, '', window.location.pathname); return; }
+    if (!s) { joinChecked.current = true; return; }
+    const sameSession = !!(groupApi.session && groupApi.session.code === s.code && norm(groupApi.session.serverUrl) === norm(s.serverUrl) && !s.memberId);
+    if (sameSession) {
+      if (group && !group.state.removed?.includes(group.me.id)) {
+        joinChecked.current = true;
+        window.history.replaceState(null, '', window.location.pathname);
+      } else if (groupApi.error || !groupApi.online) {
+        joinChecked.current = true;
+        setModal({ kind: 'join', session: s });
+        lookAtLink(s);
+      }
+      return;
+    }
+    joinChecked.current = true;
     setModal({ kind: 'join', session: s });
     lookAtLink(s);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group]);
+  }, [group, groupApi.session, groupApi.online, groupApi.error, lookAtLink]);
 
   const defaultServer = typeof window !== 'undefined' ? (['5173', '4173', '4179'].includes(window.location.port) ? `${window.location.protocol}//${window.location.hostname}:8787` : window.location.origin) : '';
 
-  // In a group every member travels: the plan's fees and passes count at least the people in the group.
-  const memberCount = group ? group.state.members.filter((m) => m.id !== 'email').length : 0;
+  const joiningTrip = useMemo(() => ({ ...emptyTrip(), name: 'Opening trip…' }), []);
+  const previewingJoin = modal?.kind === 'join';
+  const displayTrip = previewingJoin ? (joinPreview?.trip ?? joiningTrip) : trip;
+
+  // In a group every active member travels: the plan's fees and passes count at least the active people in the group.
+  const groupMembers = useMemo(() => (group ? activeMembers(group.state) : []), [group]);
+  const memberCount = previewingJoin ? (joinPreview ? activeMembers(joinPreview).length : 0) : groupMembers.length;
   const viewTrip = useMemo(() => {
-    const t = dragTarget ? movePlace(trip, dragTarget.id, dragTarget.to, dragTarget.index) : trip;
+    const t = dragTarget ? movePlace(displayTrip, dragTarget.id, dragTarget.to, dragTarget.index) : displayTrip;
     return memberCount > t.travellers ? { ...t, travellers: Math.min(30, memberCount) } : t;
-  }, [trip, dragTarget, memberCount]);
+  }, [displayTrip, dragTarget, memberCount]);
   const days = useMemo(() => tripDays(viewTrip.start, viewTrip.end), [viewTrip.start, viewTrip.end]);
   const byId = useMemo(() => new Map(viewTrip.places.map((p) => [p.id, p])), [viewTrip.places]);
   const sims = useMemo(() => simulateTrip(viewTrip), [viewTrip]);
@@ -228,12 +243,12 @@ export function App() {
   const onDragFinish = useCallback(() => { dragIdRef.current = null; setDragTarget(null); }, []);
 
   const { hotelBookings, displayPins, lines, allBases } = useTripMapData({
-    viewTrip, sims, byId, focusDay, hotPlace, group,
+    viewTrip, sims, byId, focusDay, hotPlace, group: previewingJoin ? null : group,
   });
 
   const outsideBookings = useMemo(
-    () => trip.bookings.flatMap((b) => localEvents(b).filter((e) => !days.includes(e.date)).map((e) => ({ b, e }))),
-    [trip.bookings, days],
+    () => displayTrip.bookings.flatMap((b) => localEvents(b).filter((e) => !days.includes(e.date)).map((e) => ({ b, e }))),
+    [displayTrip.bookings, days],
   );
 
   const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit') => {
@@ -252,7 +267,7 @@ export function App() {
     update((t) => movePlace(t, id, to));
   }, [byId, trip, update]);
 
-  const flightCount = trip.bookings.filter((b) => b.kind === 'flight').length;
+  const flightCount = displayTrip.bookings.filter((b) => b.kind === 'flight').length;
   /** remove a flight or a hotel, with Undo in the banner */
   const removeBookingWithUndo = (b: Booking) => {
     const before = trip;
@@ -281,7 +296,7 @@ export function App() {
   const onDirWish = useCallback((to: LatLng & { name: string }) => setModal({ kind: 'dir', to }), []);
 
   return (
-    <GroupContext.Provider value={group && FEATURES.group ? { group, openTalk: (placeId) => setModal({ kind: 'talk', placeId }), talk: FEATURES.talk } : null}>
+    <GroupContext.Provider value={!previewingJoin && group && FEATURES.group ? { group, openTalk: (placeId) => setModal({ kind: 'talk', placeId }), talk: FEATURES.talk } : null}>
       <div className="app">
         <aside ref={sideRef} className={`side ${tall ? 'tall' : ''} ${sheetDragging ? 'dragging' : ''}`}>
           <button
@@ -296,19 +311,19 @@ export function App() {
           <div className="head">
             <div className="title-row">
               <div style={{ flex: 1, minWidth: 0 }}>
-                <h1>{trip.name}</h1>
+                <h1>{displayTrip.name}</h1>
                 <div className="title-meta">
                   {viewTrip.travellers} traveller{viewTrip.travellers > 1 ? 's' : ''}, {days.length} day{days.length === 1 ? '' : 's'}
                   {hotelBookings.length === 1 ? `, ${hotelBookings[0].title}` : hotelBookings.length > 1 ? `, ${hotelBookings.length} hotels` : ''}
                   <button type="button" className="mobile-meta-toggle" aria-expanded={datesOpenMobile} onClick={() => setDatesOpenMobile(!datesOpenMobile)}>
-                    {datesOpenMobile ? 'Hide dates' : `${fmtDay(trip.start)} – ${fmtDay(trip.end)} · ${(['Fastest', 'Balanced', 'Cheapest'] as const)[trip.weight]}`}
+                    {datesOpenMobile ? 'Hide dates' : `${fmtDay(displayTrip.start)} – ${fmtDay(displayTrip.end)} · ${(['Fastest', 'Balanced', 'Cheapest'] as const)[displayTrip.weight]}`}
                   </button>
                 </div>
               </div>
               {FEATURES.group && (
-                <button className={`group-btn ${group ? 'on' : ''}`} onClick={() => setModal({ kind: 'group' })} aria-label={group ? `Group trip with ${group.state.members.filter((m) => m.id !== 'email').length} people` : 'Plan with friends'}>
+                <button className={`group-btn ${group ? 'on' : ''}`} onClick={() => setModal({ kind: 'group' })} aria-label={group ? `Group trip with ${groupMembers.length} ${groupMembers.length === 1 ? 'person' : 'people'}` : 'Plan with friends'}>
                   {group ? (
-                    <span className="stack">{group.state.members.filter((m) => m.id !== 'email').slice(0, 4).map((m) => <Avatar key={m.id} m={m} size={24} me={m.id === group.me.id} />)}</span>
+                    <span className="stack">{groupMembers.slice(0, 4).map((m) => <Avatar key={m.id} m={m} size={24} me={m.id === group.me.id} />)}</span>
                   ) : <><IUsers /><span>Share</span></>}
                   {group && !group.online && <span className="offline-dot" aria-hidden />}
                 </button>
@@ -316,14 +331,14 @@ export function App() {
               <button className="icon-btn" onClick={() => setModal({ kind: 'settings' })} aria-label="Settings"><IGear /></button>
             </div>
             <div className={`dates desktop-only-dates ${datesOpenMobile ? 'open' : ''}`}>
-              <label>Start<input type="date" value={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, e.target.value, t.end < e.target.value ? e.target.value : t.end)); }} /></label>
-              <label>End<input type="date" value={trip.end} min={trip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, t.start, e.target.value)); }} /></label>
+              <label>Start<input type="date" value={displayTrip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, e.target.value, t.end < e.target.value ? e.target.value : t.end)); }} /></label>
+              <label>End<input type="date" value={displayTrip.end} min={displayTrip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, t.start, e.target.value)); }} /></label>
               <SegmentedControl
                 className="mobile-pace-dup"
                 style={{ gridColumn: '1 / -1', marginTop: 2 }}
                 label="Trip pace on mobile"
                 layout="fill"
-                value={String(trip.weight)}
+                value={String(displayTrip.weight)}
                 onChange={(v) => onWeight(Number(v) as Trip['weight'])}
               >
                 <SegmentedControlItem value="0" label="Fastest" />
@@ -349,23 +364,23 @@ export function App() {
           <TabList role="tablist" aria-label="Trip sections" className="trip-tabs" hasDivider value={tab} onChange={(v) => setTab(v as typeof tab)}>
             <Tab value="plan" label="Plan" />
             <Tab value="flights" label="Flights" endContent={flightCount ? <span className="cnt">{flightCount}</span> : undefined} />
-            <Tab value="bookings" label="Bookings" endContent={trip.bookings.length - flightCount ? <span className="cnt">{trip.bookings.length - flightCount}</span> : undefined} />
+            <Tab value="bookings" label="Bookings" endContent={displayTrip.bookings.length - flightCount ? <span className="cnt">{displayTrip.bookings.length - flightCount}</span> : undefined} />
             {ExpensesPane && <Tab value="money" label="Money" />}
           </TabList>
 
           {tab === 'flights' ? (
-            <div className="pane"><FlightsPane trip={trip}
-              members={group ? activeMembers(group.state) : undefined} meId={group?.me.id}
+            <div className="pane"><FlightsPane trip={displayTrip}
+              members={group ? groupMembers : undefined} meId={group?.me.id}
               onSetWho={group ? (id, who) => update((t) => ({ ...t, bookings: t.bookings.map((b) => { if (b.id !== id) return b; const { who: _w, ...rest } = b; void _w; return who ? { ...rest, who } : rest; }) })) : undefined}
               onAddBookings={(bs) => { onAddBookings(bs); setTab('flights'); }} onRemoveBooking={removeBookingWithUndo} onOpenImport={() => setModal({ kind: 'import' })} /></div>
           ) : tab === 'money' && ExpensesPane ? (
-            <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? trip.start} /></div>
+            <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? displayTrip.start} /></div>
           ) : tab === 'plan' ? (
             <div className="pane" key="plan">
               <PlanControls
-                trip={trip}
+                trip={displayTrip}
                 summary={summary}
-                onPlan={() => runPlan(trip.weight)}
+                onPlan={() => runPlan(displayTrip.weight)}
                 onUndo={undoPlan}
                 onWeight={onWeight}
                 onAdd={onAddPlaceOpen}
@@ -373,7 +388,7 @@ export function App() {
               />
               {hotelBookings.length === 0 && (
                 <HotelFinderDrawer
-                  trip={trip}
+                  trip={displayTrip}
                   apiKey={claude}
                   open={hotelFinderOpen}
                   onToggle={() => setHotelFinderOpen(!hotelFinderOpen)}
@@ -417,18 +432,18 @@ export function App() {
                         <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}</small></div>
                         <div className="tags"><span className="tag warn">{fmtDay(e.date)}</span><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
                       </div>
-                      <div className="acts"><button className="dir" onClick={() => setModal({ kind: 'dir', to: e.pos ? { ...e.pos, name: e.where } : trip.base ? { ...trip.base, name: b.title } : { lat: 35.6812, lng: 139.7671, name: e.where } })} aria-label={`Directions to ${e.where}`}><INav /><span>Directions</span></button></div>
+                      <div className="acts"><button className="dir" onClick={() => setModal({ kind: 'dir', to: e.pos ? { ...e.pos, name: e.where } : displayTrip.base ? { ...displayTrip.base, name: b.title } : { lat: 35.6812, lng: 139.7671, name: e.where } })} aria-label={`Directions to ${e.where}`}><INav /><span>Directions</span></button></div>
                     </div>
                   ))}
                 </section>
               )}
-              <Bucket title="Did not fit" note="Left out so every rule holds" ids={trip.unplaced} trip={trip} why={trip.unplacedWhy} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} tone="warn" />
-              <Bucket title="Wishlist" note={trip.wishlist.length ? 'Not assigned to a day yet' : 'Empty'} ids={trip.wishlist} trip={trip} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} />
+              <Bucket title="Did not fit" note="Left out so every rule holds" ids={displayTrip.unplaced} trip={displayTrip} why={displayTrip.unplacedWhy} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} tone="warn" />
+              <Bucket title="Wishlist" note={displayTrip.wishlist.length ? 'Not assigned to a day yet' : 'Empty'} ids={displayTrip.wishlist} trip={displayTrip} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} />
               <p className="note" style={{ padding: '8px 20px 32px' }}>Times and fares are estimates from distance. Opening hours are typical values.</p>
             </div>
           ) : (
             <BookingsPane
-              trip={trip}
+              trip={displayTrip}
               googleKey={mapsKey}
               sync={sync}
               groupActive={!!group}

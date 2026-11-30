@@ -3,6 +3,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { balances, convert, dayRate, DEFAULT_RATES, fmtAud, fmtYen, settle, toCents, type Currency, type Expense, type Wallet } from './money';
 import { Expander, RollingNumber, useShake } from '../../ui/motion';
+import { activeMembers } from '../../collab/changes';
 import { GroupContext } from '../talk/PlaceTalk';
 
 const KEY = 'travel-planner.wallet.v1';
@@ -26,8 +27,13 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   useEffect(() => { setOwn((x) => fit(x, travellers)); }, [travellers]);
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(own)); } catch { /* storage blocked */ } }, [own]);
   // In a group trip the costs are the group's: shared through the change log and credited to members by id.
+  // Removed members only stay in the list when an existing cost names them, so past costs still settle.
   const g = useContext(GroupContext)?.group ?? null;
-  const members = g ? g.state.members.filter((m) => m.id !== 'email') : [];
+  const members = g ? (() => {
+    const active = new Set(activeMembers(g.state).map((m) => m.id));
+    const inCost = new Set(g.state.expenses.flatMap((x) => [x.paidBy, ...x.split]));
+    return g.state.members.filter((m) => m.id !== 'email' && (active.has(m.id) || inCost.has(m.id)));
+  })() : [];
   const indexOf = (id: string) => { const i = members.findIndex((m) => m.id === id); return i < 0 ? members.length : i; };
   const w: Wallet = g ? {
     people: members.map((m) => m.name),

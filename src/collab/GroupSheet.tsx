@@ -270,15 +270,21 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   open?: boolean; preview: SharedState | null; me: Profile | null; onJoin: (p: Profile) => Promise<void>; onClose: () => void;
   onRetry?: () => void; error: string; asMember?: string;
 }) {
-  const taken = (preview?.members ?? []).filter((m) => m.id !== 'email').map((m) => m.color);
+  const people = preview ? activeMembers(preview) : [];
+  const taken = people.map((m) => m.color);
+  const removedSelf = !!(asMember && preview?.removed?.includes(asMember));
+  const canReuseMe = !!(me && !preview?.removed?.includes(me.id));
   const [name, setName] = useState(me?.name ?? '');
   const [color, setColor] = useState(me?.color && !taken.includes(me.color) ? me.color : pickColor(taken));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { if (!me && preview) setColor(pickColor(preview.members.filter((m) => m.id !== 'email').map((m) => m.color))); }, [preview, me]);
-  const people = (preview?.members ?? []).filter((m) => m.id !== 'email');
+  useEffect(() => {
+    if (!preview) return;
+    const activeColors = activeMembers(preview).map((m) => m.color);
+    if (!me || preview.removed?.includes(me.id)) setColor((cur) => (activeColors.includes(cur) ? pickColor(activeColors) : cur));
+  }, [preview, me]);
   const self = asMember ? people.find((m) => m.id === asMember) : undefined;
-  const twin = !self && name.trim() ? people.find((m) => m.id !== me?.id && m.name.trim().toLowerCase() === name.trim().toLowerCase()) : undefined;
+  const twin = !self && name.trim() ? people.find((m) => (!canReuseMe || m.id !== me?.id) && m.name.trim().toLowerCase() === name.trim().toLowerCase()) : undefined;
 
   if (!preview && error) {
     return (
@@ -305,7 +311,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   }
   return (
     <Sheet open={open} eyebrow="You're invited" title={preview ? `Join ${preview.trip.name}` : 'Opening the trip…'} onClose={onClose}
-      foot={<button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(me ? { ...me, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joining…' : 'Join the trip'}</button>}>
+      foot={<button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(canReuseMe ? { ...me!, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joining…' : 'Join the trip'}</button>}>
       <div className="pad">
         {preview && (
           <div className="invite">
@@ -313,6 +319,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
             <p style={{ margin: 0 }}>{people.map((m) => m.name).join(', ')} {people.length === 1 ? 'is' : 'are'} planning <b>{preview.trip.name}</b>, {preview.trip.places.length} places.</p>
           </div>
         )}
+        {removedSelf && <div className="notes"><p>This personal link belonged to a member who was removed from this trip. You can still join below as someone new.</p></div>}
         {(error || err) && <div className="notes"><p>{error || err}</p></div>}
         <ProfileFields name={name} color={color} taken={taken} onName={setName} onColor={setColor} />
         {twin && <p className="note" role="status">{twin.name} is already in this trip. Is that you on another device? Then open Plan with friends on that device and copy your link for another device, so you stay one person. Otherwise pick a name friends can tell apart.</p>}
