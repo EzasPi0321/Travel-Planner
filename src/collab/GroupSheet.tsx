@@ -121,7 +121,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   const [lanUrl, setLanUrl] = useState('');
   const groupServer = group?.session.serverUrl ?? '';
   useEffect(() => {
-    if (!groupServer || !isLoopback(appUrl)) return;
+    if (!groupServer) return;
     let live = true;
     serverLanUrl(groupServer).then((u) => { if (live) setLanUrl(u); });
     return () => { live = false; };

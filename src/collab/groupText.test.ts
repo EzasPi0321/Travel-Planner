@@ -47,6 +47,14 @@ describe('group words and links', () => {
     expect(reachableLink('http://127.0.0.1:4179/', s, '')).toContain('127.0.0.1:4179');
   });
 
+  it('G6 with a public https address, every link uses it, wherever the app was opened', () => {
+    const pub = 'https://quiet-river-trip.trycloudflare.com';
+    const s = { code: 'abcd1234', serverUrl: 'http://192.168.0.213:8787' };
+    expect(reachableLink('http://127.0.0.1:4179/', s, pub)).toBe(`${pub}/?join=abcd1234`);
+    expect(reachableLink('http://192.168.0.213:8787/', s, pub)).toBe(`${pub}/?join=abcd1234`);
+    expect(new URL(deviceLink('http://localhost:5173/', s, 'member-01', 'k', pub)).origin).toBe(pub);
+  });
+
   it('G3 a refused change is named in the message, so it never vanishes without a word', () => {
     const p = { ...CATALOGUE[0], name: 'Tiny ramen place '.repeat(9) };
     const msg = refusedText([envelope('ben', { kind: 'addPlace', place: p })]);

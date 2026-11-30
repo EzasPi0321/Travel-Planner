@@ -78,16 +78,21 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 /** True for an address only this computer can open. */
 export const isLoopback = (url: string) => { try { return /^(localhost|127\.|\[::1\]$)/i.test(new URL(url).hostname); } catch { return false; } };
 /** The trip server's Wi-Fi address, when it has one (started with `npm run friends`). */
+/** The best address for share links: the server's public https address when it has one (npm run anywhere), else its
+ *  Wi-Fi address (npm run friends), else ''. */
 export async function serverLanUrl(serverUrl: string): Promise<string> {
   try {
     const r = await fetch(`${norm(serverUrl)}/api/health`, { signal: AbortSignal.timeout(2500) });
-    const b = (await r.json()) as { lanUrls?: string[] };
+    const b = (await r.json()) as { lanUrls?: string[]; publicUrl?: string | null };
+    if (b.publicUrl) return norm(b.publicUrl);
     return b.lanUrls?.[0] ? norm(b.lanUrls[0]) : '';
   } catch { return ''; }
 }
 /** The link to hand out. Made on this computer's own address (the desktop window, a dev server), it would point a
  *  phone at itself, so it points at the trip server's Wi-Fi address instead: that server serves the app too. */
 export function reachableLink(appUrl: string, s: Session, lanUrl: string): string {
+  // a public https address reaches friends anywhere, so links always use it, wherever the app was opened
+  if (/^https:\/\//i.test(lanUrl)) return shareLink(`${lanUrl}/`, { ...s, serverUrl: lanUrl });
   if (!lanUrl || !isLoopback(appUrl)) return shareLink(appUrl, s);
   return shareLink(`${lanUrl}/`, { ...s, serverUrl: isLoopback(s.serverUrl) ? lanUrl : s.serverUrl });
 }

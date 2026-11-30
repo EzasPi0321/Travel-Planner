@@ -28,6 +28,7 @@ const server = createServer(createHandler({
   inboundSecret,
   staticDir: resolve(process.env.WEB_DIR ?? './dist'),
   lanUrls,
+  publicUrl: process.env.PUBLIC_URL || undefined,
   // shared with members of a group trip, so friends do not need their own
   claudeKey: anthropicKey,
   googleMapsKey: process.env.GOOGLE_MAPS_KEY || undefined,
@@ -36,6 +37,7 @@ const server = createServer(createHandler({
 server.listen(port, host, () => {
   console.log(`Travel Planner sync & email webhook listening on http://${host}:${port}`);
   for (const u of lanUrls) console.log(`Friends on the same Wi-Fi open: ${u}`);
+  if (process.env.PUBLIC_URL) console.log(`Friends anywhere open: ${process.env.PUBLIC_URL}  (share links use this address)`);
   console.log(`Shared with group members: Claude key ${anthropicKey ? 'yes' : 'no (set ANTHROPIC_API_KEY in .env)'}, Google Maps key ${process.env.GOOGLE_MAPS_KEY ? 'yes' : 'no (set GOOGLE_MAPS_KEY in .env)'}`);
   if (!inboundSecret) console.log("No INBOUND_SECRET set: anyone who knows a trip's forwarding address can add bookings to it.");
   console.log(`Forwarding domain: *@${emailDomain} (POST /api/inbound)`);

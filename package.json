@@ -10,6 +10,7 @@
     "start": "tsx server/index.ts",
     "server": "tsx server/index.ts",
     "friends": "vite build && tsx server/index.ts --lan",
+    "anywhere": "vite build && node scripts/anywhere.mjs",
     "desktop": "npm run build && node desktop/launcher.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b"

@@ -25,6 +25,8 @@ export interface ServerOptions {
   lanUrls?: string[];
   /** the host's Claude key: group members' Claude requests are sent with it (members only, capped per person) */
   claudeKey?: string;
+  /** the server's public https address when it runs behind a tunnel or a host (npm run anywhere): share links use it */
+  publicUrl?: string;
   /** the host's Google Maps browser key, handed to group members; restrict it to the app's address in Google Cloud */
   googleMapsKey?: string;
 }
@@ -116,7 +118,7 @@ const SNAPSHOTS_KEPT = 30;
 /** The only model and the largest answer a member's Claude request may ask for, and how many each member may send. */
 export const CLAUDE_RELAY = { model: AI_MODEL, maxTokens: 16000, perMemberPerHour: 40, perTripPerDay: 300, betas: ['server-side-fallback-2026-07-01'] };
 
-export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey }: ServerOptions) {
+export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey, publicUrl }: ServerOptions) {
   const relayCounts = new Map<string, { count: number; resetAt: number }>();
   const relayOk = (k: string, max: number, ms: number) => {
     const now = Date.now(); const cur = relayCounts.get(k);
@@ -138,7 +140,7 @@ export function createHandler({ store, emailDomain = 'trips.app', aiRead, inboun
 
     try {
       if (req.method === 'GET' && path === '/api/health') {
-        return json(res, 200, { ok: true, emailDomain, lanUrls });
+        return json(res, 200, { ok: true, emailDomain, lanUrls, publicUrl: publicUrl ?? null });
       }
 
       // ---- shared trips: a change log applied in arrival order ----
