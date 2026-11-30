@@ -1,0 +1,36 @@
+FAIL shared-copy-empty: seeded defect: an https address with no port is not treated as a shared copy
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run src/hosted.test.ts
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/Users/Danie/Desktop/Travel Planner[39m
+
+ [31m❯[39m src/hosted.test.ts [2m([22m[2m1 test[22m[2m | [22m[31m1 failed[39m[2m)[22m[90m 3[2mms[22m[39m
+[31m   [31m×[31m shared copy[2m > [22mH1 the trip server (any port, and https with no port) is a shared copy; the dev and preview servers are not[90m 3[2mms[22m[31m[39m
+[31m     → expected false to be true // Object.is equality[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/hosted.test.ts[2m > [22mshared copy[2m > [22mH1 the trip server (any port, and https with no port) is a shared copy; the dev and preview servers are not
+[31m[1mAssertionError[22m: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m src/hosted.test.ts:[2m8:46[22m[39m
+    [90m  6| [39m  [34mit[39m([32m'H1 the trip server (any port, and https with no port) is a share[39m…
+    [90m  7| [39m    [34mexpect[39m([34mservedByTripServer[39m({ port[33m:[39m [32m'8787'[39m }))[33m.[39m[34mtoBe[39m([35mtrue[39m)[33m;[39m
+    [90m  8| [39m    [34mexpect[39m([34mservedByTripServer[39m({ port[33m:[39m [32m''[39m }))[33m.[39m[34mtoBe[39m([35mtrue[39m)[33m;[39m [90m// https://<n[39m…
+    [90m   | [39m                                             [31m^[39m
+    [90m  9| [39m    [34mexpect[39m([34mservedByTripServer[39m({ port[33m:[39m [32m'5173'[39m }))[33m.[39m[34mtoBe[39m([35mfalse[39m)[33m;[39m
+    [90m 10| [39m    [34mexpect[39m([34mservedByTripServer[39m({ port[33m:[39m [32m'4179'[39m }))[33m.[39m[34mtoBe[39m([35mfalse[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m   Start at [22m 23:47:42
+[2m   Duration [22m 2.01s[2m (transform 16ms, setup 0ms, collect 16ms, tests 3ms, environment 0ms, prepare 48ms)[22m
+

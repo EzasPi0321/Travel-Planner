@@ -83,7 +83,9 @@ Worked examples:
 
 - **Fly.io.** A `Dockerfile` and `fly.toml` are included. Set a unique `app` name in `fly.toml`, run `fly volumes create trips_data --size 1`, set `INBOUND_SECRET` if you use email forwarding (`fly secrets set INBOUND_SECRET=...`), then `fly deploy`. Fly gives you `https://<app>.fly.dev`.
 - **Railway.** Attach a volume at `/data` and set `DATA_FILE=/data/trips.json`, `HOST=0.0.0.0` and `TRUST_PROXY=1`.
-- **Quick test from your own computer.** Run `npm run friends`, then `cloudflared tunnel --url http://localhost:8787`. It prints a temporary `https://….trycloudflare.com` address. Open the app there and share from it. The trip still lives on your computer, so keep it on.
+- **From your own computer, with a fixed address (recommended).** Make a free account at ngrok.com. On its dashboard, copy *Your Authtoken*, and under *Domains* claim your one free fixed domain (like `quiet-river-trip.ngrok-free.app`). Install ngrok (`winget install --id ngrok.ngrok`), put both in `.env` as `NGROK_AUTHTOKEN` and `NGROK_DOMAIN`, then run `npm run anywhere`. The trip is always at that address, so share links keep working after a restart and every browser remembers who it is. The first time someone opens it, ngrok shows a one-time "You are about to visit" page: tap **Visit Site**. Keep the computer on.
+- **From your own computer, no account.** With no `NGROK_DOMAIN` in `.env`, `npm run anywhere` uses a Cloudflare quick tunnel (`winget install --id Cloudflare.cloudflared`). It gets a **new address every time it starts**. A browser keeps its trip, name and group for each address separately, so after a restart everyone needs the new link and joins again as a new person. Fine for a quick test, not for a real trip.
+- **Updating the app while it runs.** Leave `npm run anywhere` running and run `npx vite build` in another terminal. The server reads the app's files fresh, so the address stays the same. Restart only after changing `server/`.
 
 `docs/MARKET.md` compares the app with Wanderlog, TripIt, Splitwise and NAVITIME, and says which missing features were built and why.
 

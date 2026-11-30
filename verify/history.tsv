@@ -1181,3 +1181,8 @@ ts	id	event	commit	hash	note	result
 2026-11-30T06:49:49Z	move-race	sync	7401b34	262846796196c7fa	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
 2026-11-30T06:49:49Z	rough-edges	run	7401b34	1e4436fad1f007df	exit 0, 4.5 s	holds
 2026-11-30T06:49:54Z	rough-edges	sync	7401b34	1e4436fad1f007df	read: round 6 minor fixes (tags, activity text, removed banner, group settings, money labels, no-key text, labels)	holds
+2026-11-30T12:47:45Z	shared-copy-empty	add	d7df17c	c09597563e70cf80	A copy served by a trip server, on any port or plain https, counts as shared and starts a new browser with an empty trip; the dev and preview servers do not	unchecked
+2026-11-30T12:47:45Z	shared-copy-empty	run	d7df17c	c09597563e70cf80	exit 0, 3.5 s	holds
+2026-11-30T12:47:49Z	waived-scripts-anywhere-mjs	waive	d7df17c		starts external tunnel programs (ngrok, cloudflared) and the server; checked by running it: a missing ngrok prints the install command and exits 1	waived
+2026-11-30T12:47:50Z	group-undo	run	d7df17c	b680d0bc2917c182	exit 0, 3.7 s	holds
+2026-11-30T12:47:54Z	group-undo	sync	d7df17c	b680d0bc2917c182	read: App starts shared copies with an empty trip	holds

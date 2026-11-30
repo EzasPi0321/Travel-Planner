@@ -7,6 +7,7 @@ import { Avatar } from './collab/GroupSheet';
 import { norm, peekGroup, readJoinLink, useGroup, type Session } from './collab/useGroup';
 import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
+import { servedByTripServer } from './hosted';
 import { fmtDay, tripDays } from './dates';
 import { ExpensesPane, FEATURES, formatTripItinerary, resetFeatures } from './features';
 import { GroupContext } from './features/talk/PlaceTalk';
@@ -47,7 +48,7 @@ type Modal =
   | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | null;
 
 export function App() {
-  const local = useTrip(seedTrip);
+  const local = useTrip(servedByTripServer() ? emptyTrip : seedTrip);
   const { saved, reset } = local;
   const groupApi = useGroup(local);
   const { trip, update, group } = groupApi;
@@ -110,7 +111,7 @@ export function App() {
     lookAtLink(s);
   }, [group, groupApi.session, groupApi.online, groupApi.error, lookAtLink]);
 
-  const defaultServer = typeof window !== 'undefined' ? (['5173', '4173', '4179'].includes(window.location.port) ? `${window.location.protocol}//${window.location.hostname}:8787` : window.location.origin) : '';
+  const defaultServer = typeof window !== 'undefined' ? (!servedByTripServer() ? `${window.location.protocol}//${window.location.hostname}:8787` : window.location.origin) : '';
 
   const joiningTrip = useMemo(() => ({ ...emptyTrip(), name: 'Opening trip…' }), []);
   const previewingJoin = modal?.kind === 'join';
@@ -363,6 +364,11 @@ export function App() {
               <div className="banner" role="status">
                 <span>An admin removed you from {groupApi.removedFrom}. Your own trip is back on this device. To rejoin, ask for a new link.</span>
                 <button className="xbtn" onClick={groupApi.clearRemoved} aria-label="Close">×</button>
+              </div>
+            )}
+            {servedByTripServer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
+              <div className="banner" role="note">
+                <span>Joining a friend's trip? Open the share link they sent you. If it's your trip, open your device link from Plan with friends on the device you started it on.</span>
               </div>
             )}
             {!saved && <div className="banner"><span>Browser storage blocked — changes will not survive reload</span></div>}
