@@ -1,7 +1,7 @@
 // Turning an ordered list of places into a timed day, and the rules a day must keep.
 import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { toHM, toMin, weekday } from '../dates';
-import { leg, NO_LEG, type Leg } from './geo';
+import { crowKm, leg, NO_LEG, type Leg } from './geo';
 import { localEvents, resolveHotelPos } from '../import/toBookings';
 
 export const DAY_START = 9 * 60;
@@ -132,17 +132,29 @@ function hotelStays(bookings: Booking[]): HotelStay[] {
  * - Hotel B (Dec 9–11): Dec 9 starts at Hotel A (checkout) and ends at Hotel B (checkin).
  * Falls back to `dayBases` / `trip.base` when no hotel booking covers that day.
  */
-export function dayEndpoints(t: Pick<Trip, 'base' | 'dayBases' | 'bookings'>, date: ISODate): { start: BasePoint | null; end: BasePoint | null } {
-  const fallback = baseForDay(t, date);
+/** A day whose stops are mostly this far from its start point is in another city: with no hotel booked there it is
+ *  never routed back (a Kyoto day is not a six-hour return trip from Tokyo); it starts at its first stop instead. */
+export const FAR_KM = 100;
+
+type EndpointTrip = Pick<Trip, 'base' | 'dayBases' | 'bookings'> & Partial<Pick<Trip, 'days' | 'places'>>;
+export interface Endpoints { start: BasePoint | null; end: BasePoint | null; /** set when the day is far from its start point and has no hotel there */ far?: true }
+
+export function dayEndpoints(t: EndpointTrip, date: ISODate, places?: LatLng[]): Endpoints {
+  const here = places ?? (t.days?.[date] ?? []).map((id) => t.places?.find((p) => p.id === id)).filter((p): p is Place => !!p);
+  const base = baseForDay(t, date);
+  const far = !!base && here.length > 0 && here.filter((p) => crowKm(p, base) > FAR_KM).length * 2 > here.length;
+  const fallback = far ? null : base;
   const stays = hotelStays(t.bookings);
-  if (!stays.length) return { start: fallback, end: fallback };
+  if (!stays.length) return { start: fallback, end: fallback, ...(far ? { far: true as const } : {}) };
   const overnightPrev = stays.find((s) => s.checkin < date && date <= s.checkout);
   const checkingIn = stays.find((s) => s.checkin === date);
   const stayingTonight = stays.find((s) => s.checkin <= date && date < s.checkout);
 
   const startStay = overnightPrev ?? checkingIn;
   const start: BasePoint | null = startStay ? { name: startStay.name, ...startStay.pos } : fallback;
-  const endStay = stayingTonight ?? overnightPrev;
-  const end: BasePoint | null = endStay ? { name: endStay.name, ...endStay.pos } : startStay ? start : fallback;
-  return { start, end };
+  // after the last check-out there is no hotel to go back to: the day ends at its last stop
+  const lastCheckout = !!overnightPrev && overnightPrev.checkout === date && !stayingTonight;
+  const endStay = stayingTonight ?? (lastCheckout ? undefined : overnightPrev);
+  const end: BasePoint | null = endStay ? { name: endStay.name, ...endStay.pos } : lastCheckout ? null : startStay ? start : fallback;
+  return { start, end, ...(far && !startStay ? { far: true as const } : {}) };
 }

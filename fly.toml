@@ -1,5 +1,7 @@
+# Fly.io: the trip server in Tokyo, always on, with the trip kept on a 1 GB disk. Steps: docs/HOSTING.md
+# Change "app" to a name of your own: it becomes the address, https://<app>.fly.dev
 app = "travel-planner"
-primary_region = "syd"
+primary_region = "nrt"
 
 [build]
 
@@ -9,9 +11,11 @@ primary_region = "syd"
   DATA_FILE = "/data/trips.json"
   WEB_DIR = "/app/dist"
 
+# the trip lives on this disk; there must only ever be one machine, or two copies of the trip would drift apart
 [[mounts]]
   source = "trips_data"
   destination = "/data"
+  initial_size = "1gb"
 
 [http_service]
   internal_port = 8787
@@ -25,3 +29,8 @@ primary_region = "syd"
     timeout = "5s"
     method = "GET"
     path = "/api/health"
+
+# the smallest machine: about US$2.20 a month
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

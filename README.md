@@ -81,7 +81,7 @@ Group trips are mostly planned over days, from different homes, so the server ne
 
 Worked examples:
 
-- **Fly.io.** A `Dockerfile` and `fly.toml` are included. Set a unique `app` name in `fly.toml`, run `fly volumes create trips_data --size 1`, set `INBOUND_SECRET` if you use email forwarding (`fly secrets set INBOUND_SECRET=...`), then `fly deploy`. Fly gives you `https://<app>.fly.dev`.
+- **Fly.io, in Tokyo (recommended for a real trip).** About US$2.40 a month, always on, so your PC can be off. Step by step, including adding it to your phone's home screen: [docs/HOSTING.md](docs/HOSTING.md).
 - **Railway.** Attach a volume at `/data` and set `DATA_FILE=/data/trips.json`, `HOST=0.0.0.0` and `TRUST_PROXY=1`.
 - **Quick test from your own computer.** Run `npm run friends`, then `cloudflared tunnel --url http://localhost:8787`. It prints a temporary `https://….trycloudflare.com` address. Open the app there and share from it. The trip still lives on your computer, so keep it on.
 

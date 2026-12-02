@@ -44,6 +44,14 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
     () => (trip && suggestFromCatalogue ? suggestFromCatalogue(trip, have, 4) : []),
     [trip, have],
   );
+  // adding from a list keeps the sheet open, so a wishlist can be built in one go; Done closes it
+  const [added, setAdded] = useState<string[]>([]);
+  const [addedHits, setAddedHits] = useState<Set<string>>(() => new Set());
+  const quickAdd = (p: Place, hitId?: string) => {
+    (onAddIdea ?? onAdd)(p);
+    setAdded((a) => [...a, p.name]);
+    if (hitId) setAddedHits((x) => new Set(x).add(hitId));
+  };
   const [own, setOwn] = useState(() => ({
     name: init?.name ?? '',
     city: init?.city ?? '',
@@ -142,6 +150,9 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
       foot={mode === 'own' ? <>
         <button className="btn" disabled={!ownOk} onClick={() => onAdd(buildPlace())}>{editing ? 'Save changes' : 'Add to wishlist'}</button>
         {!editing && <button className="ghost" onClick={() => setMode('search')}>Back to search</button>}
+      </> : added.length ? <>
+        <button className="btn" onClick={onClose}>Done</button>
+        <span className="note" role="status" style={{ margin: 0 }}>{added.length} added to the wishlist{added.length <= 2 ? `: ${added.join(', ')}` : ''}</span>
       </> : undefined}>
       {mode === 'search' ? (
         <div className="pad">
@@ -162,11 +173,12 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               {liveHits.map((h) => (
                 <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
                   <div className="n">{h.name}<small>{h.subtitle}{h.open ? ` · ${h.open}–${h.close}` : ''}</small></div>
+                  {addedHits.has(h.id) ? <span className="note" style={{ paddingTop: 6 }}>Added</span> : (
                   <div className="acts">
                     <button className="chip" onClick={() => applyHit(h)}>Edit</button>
                     <button className="chip" style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}
-                      onClick={() => onAdd({ id: newId('p'), name: h.name, city: h.city, area: h.area ?? h.subtitle.split(',')[0]?.trim(), lat: h.lat, lng: h.lng, dur: 60, open: h.open, close: h.close, custom: true })}>Add</button>
-                  </div>
+                      onClick={() => quickAdd({ id: newId('p'), name: h.name, city: h.city, area: h.area ?? h.subtitle.split(',')[0]?.trim(), lat: h.lat, lng: h.lng, dur: 60, open: h.open, close: h.close, custom: true }, h.id)}>Add</button>
+                  </div>)}
                 </div>
               ))}
             </div>
@@ -206,7 +218,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               {(aiSugs ?? curatedSugs).map((p) => (
                 <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
                   <div className="n">{p.name}<small>{aiSugs ? 'Claude pick · check hours · ' : ''}{placeLine(p)}</small></div>
-                  {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => onAdd({ ...p })}>Add</button>}
+                  {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => quickAdd({ ...p })}>Add</button>}
                 </div>
               ))}
             </div>
@@ -216,7 +228,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
             {hits.map((p) => (
               <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
                 <div className="n">{p.name}<small>{placeLine(p)}</small></div>
-                {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => onAdd({ ...p })}>Add</button>}
+                {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => quickAdd({ ...p })}>Add</button>}
               </div>
             ))}
             {!q.trim() && otherCities.length > 0 && <p className="note">Type a city to see places in {otherCities.slice(0, 2).join(', ')}{otherCities.length > 2 ? ` and ${otherCities.length - 2} more cities` : ''}.</p>}

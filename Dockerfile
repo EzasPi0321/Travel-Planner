@@ -19,4 +19,5 @@ COPY --from=builder /app/server ./server
 COPY --from=builder /app/src ./src
 RUN mkdir -p /data
 EXPOSE 8787
-CMD ["npx", "tsx", "server/index.ts"]
+# one process, no npx: keeps the smallest (256 MB) machine comfortable
+CMD ["node", "--import", "tsx", "server/index.ts"]

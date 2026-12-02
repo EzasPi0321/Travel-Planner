@@ -6,7 +6,7 @@ import { FEATURES, googleMapsDayUrl } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
 import { dayEndpoints, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
-import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
+import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { IMove, INav } from './icons';
 
@@ -90,13 +90,19 @@ export const DayBlock = memo(function DayBlock({
       />
     ),
   }));
-  events.forEach(({ b, e }, k) => items.push({
-    at: toMin(e.time),
-    node: (
+  // Hotel times are limits, not appointments: on a day with stops you check out before the first one (by 11:00) and
+  // check in after the last one (from 15:00), so they go first and last, never between stops at their clock time.
+  const placed = (b: Booking, e: BookingEvent) => (b.kind === 'hotel' && sim.rows.length > 0 && (e.type === 'checkout' || e.type === 'checkin') ? e.type : null);
+  const afterBack: ReactNode[] = [];
+  events.forEach(({ b, e }, k) => {
+    const where = placed(b, e);
+    const note = where === 'checkout' ? ` · by ${e.time}` : where === 'checkin'
+      ? ` · from ${e.time}${sim.back && sim.backAt < toMin(e.time) ? `. You arrive ~${clock(sim.backAt)}: most hotels keep your bags` : ''}` : '';
+    const node = (
       <div key={`e${k}`} className="stop bkg">
-        <div className="t">{e.time}</div>
+        <div className="t">{where === 'checkin' && sim.back ? clock(Math.max(sim.backAt, toMin(e.time))) : e.time}</div>
         <div>
-          <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}</small></div>
+          <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}{note}</small></div>
           <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
         </div>
         <div className="acts">
@@ -105,8 +111,10 @@ export const DayBlock = memo(function DayBlock({
           </button>
         </div>
       </div>
-    ),
-  }));
+    );
+    if (where === 'checkin') afterBack.push(node);
+    else items.push({ at: where === 'checkout' ? -1 : toMin(e.time), node });
+  });
   items.sort((a, b) => a.at - b.at);
   const w = sim.window;
   const group = useContext(GroupContext)?.group;
@@ -116,6 +124,7 @@ export const DayBlock = memo(function DayBlock({
   const routeInfo = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start ?? undefined, ep.end ?? undefined) : null;
   return (
     <section
+      id={`day-${sim.date}`}
       className={`day ${over ? 'drop' : ''} ${focused ? '' : 'dim'}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragEnter={() => onDragPreview(sim.date)}
@@ -148,11 +157,13 @@ export const DayBlock = memo(function DayBlock({
         </span>
       </h3>
       {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
+      {ep.far && sim.rows.length > 0 && <div className="zone">No hotel booked near here yet, so this day starts at its first stop. Book one in Bookings to plan the trains there and back.</div>}
       {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
           {items.map((it) => it.node)}
           {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.mode} {sim.back.min} min back to {ep.end?.name}, ~{clock(sim.backAt)}</div>}
+          {afterBack}
         </div>
       ) : <div className="empty">{w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}
     </section>

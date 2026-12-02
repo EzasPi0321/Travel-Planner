@@ -1,0 +1,45 @@
+FAIL offline-group: seeded defect: the code before this fix (src/collab/useGroup.ts src/App.tsx src/hosted.ts at HEAD)
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run src/collab/groupUi.test.ts -t OF1 --testTimeout=20000
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/Users/Danie/Desktop/Travel Planner[39m
+
+[90mstderr[2m | src/collab/groupUi.test.ts[2m > [22m[2mgroup member removal and share link preview/join UI[2m > [22m[2mOF1 opening with no signal stays in the group from the saved copy, says so, and queues what you do
+[22m[39mError: Could not parse CSS stylesheet
+
+[90mstderr[2m | src/collab/groupUi.test.ts[2m > [22m[2mgroup member removal and share link preview/join UI[2m > [22m[2mOF1 opening with no signal stays in the group from the saved copy, says so, and queues what you do
+[22m[39mError: Could not parse CSS stylesheet
+
+ [31m❯[39m src/collab/groupUi.test.ts [2m([22m[2m8 tests[22m[2m | [22m[31m1 failed[39m[2m | [22m[33m7 skipped[39m[2m)[22m[90m 149[2mms[22m[39m
+[31m   [31m×[31m group member removal and share link preview/join UI[2m > [22mOF1 opening with no signal stays in the group from the saved copy, says so, and queues what you do[90m 148[2mms[22m[31m[39m
+[31m     → expected [] to deeply equal [ 'DX', 'G' ][39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/collab/groupUi.test.ts[2m > [22mgroup member removal and share link preview/join UI[2m > [22mOF1 opening with no signal stays in the group from the saved copy, says so, and queues what you do
+[31m[1mAssertionError[22m: expected [] to deeply equal [ 'DX', 'G' ][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Array [[39m
+[32m-   "DX",[39m
+[32m-   "G",[39m
+[32m- ][39m
+[31m+ Array [][39m
+
+[36m [2m❯[22m src/collab/groupUi.test.ts:[2m398:109[22m[39m
+    [90m396| [39m    root [33m=[39m [34mcreateRoot[39m(container)[33m;[39m
+    [90m397| [39m    [35mawait[39m [34mact[39m([35masync[39m () [33m=>[39m { root[33m![39m[33m.[39m[34mrender[39m([34mwithTheme[39m([34mcreateElement[39m([33mApp[39m))…
+    [90m398| [39m    [34mexpect[39m([33mArray[39m[33m.[39m[35mfrom[39m(container[33m.[39m[34mquerySelectorAll[39m([32m'.group-btn .stack .a[39m…
+    [90m   | [39m                                                                                                            [31m^[39m
+    [90m399| [39m    [34mexpect[39m(container[33m.[39m[34mquerySelector[39m([32m'h1'[39m)[33m?.[39mtextContent)[33m.[39m[34mtoBe[39m([32m'Japan Tri[39m…
+    [90m400| [39m    [34mexpect[39m(container[33m.[39mtextContent)[33m.[39m[34mtoContain[39m([32m"Can't reach the trip serv[39m…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[33m7 skipped[39m[90m (8)[39m
+[2m   Start at [22m 20:45:13
+[2m   Duration [22m 4.08s[2m (transform 254ms, setup 0ms, collect 1.66s, tests 149ms, environment 390ms, prepare 49ms)[22m
+

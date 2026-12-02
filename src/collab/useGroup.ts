@@ -9,6 +9,12 @@ const PROFILE_KEY = 'travel-planner.profile.v1';
 const SESSION_KEY = 'travel-planner.group.v1';
 const PENDING_KEY = 'travel-planner.group-pending.v1';
 const SOLO_BACKUP_KEY = 'travel-planner.trip.solo-backup.v1';
+/** the last group state this device saw, so the app opens in the group with no signal and queues what you do */
+const STATE_KEY = 'travel-planner.group-state.v1';
+/** The cached group for this session, or null when it belongs to another trip. */
+export function cachedState(session: Session | null, cache: { code: string; state: SharedState } | null): SharedState | null {
+  return session && cache && cache.code === session.code ? cache.state : null;
+}
 /** the trip an admin removed this person from: shown until they close the message, so a reload never loses it */
 const REMOVED_KEY = 'travel-planner.group-removed.v1';
 /** member secrets by trip code, kept after leaving so rejoining the same trip is still you */
@@ -122,9 +128,11 @@ interface Local { trip: Trip; update: (f: (t: Trip) => Trip) => void }
 export function useGroup(local: Local) {
   const [session, setSession] = useState<Session | null>(() => read<Session>(SESSION_KEY));
   const [me, setMe] = useState<Profile | null>(loadProfile);
-  const [state, setState] = useState<SharedState | null>(null);
+  const [state, setState] = useState<SharedState | null>(() => cachedState(read<Session>(SESSION_KEY), read<{ code: string; state: SharedState }>(STATE_KEY)));
   const [pending, setPending] = useState<Envelope[]>(() => read<Envelope[]>(PENDING_KEY) ?? []);
   const [online, setOnline] = useState(true);
+  /** the server has answered since this page opened: until then the group shown may be the saved copy */
+  const [confirmed, setConfirmed] = useState(false);
   /** the group trip's own forwarding address: forwarded bookings land in the group */
   const [inboundEmail, setInboundEmail] = useState('');
   const [error, setError] = useState('');
@@ -145,6 +153,8 @@ export function useGroup(local: Local) {
   errorRef.current = error;
 
   useEffect(() => { write(PENDING_KEY, pending.length ? pending : null); }, [pending]);
+  // keep the last state the server sent, for opening with no signal
+  useEffect(() => { if (state && session) write(STATE_KEY, { code: session.code, state }); }, [state, session]);
 
   const view = useMemo(() => (state ? applyAll(state, pending.filter((e) => !state.applied.includes(e.id))) : null), [state, pending]);
 
@@ -162,7 +172,7 @@ export function useGroup(local: Local) {
     if (sessionRef.current?.code !== code) return;
     setState((cur) => (cur && cur.version > s.version ? cur : s));
     setPending((p) => p.filter((e) => !s.applied.includes(e.id)));
-    setOnline(true); setError('');
+    setOnline(true); setError(''); setConfirmed(true);
     // back in a group (a new link): the old "you were removed" message is no longer true
     if (!s.removed?.includes(meRef.current?.id ?? '')) { write(REMOVED_KEY, null); setRemovedFrom(null); }
   }, []);
@@ -227,11 +237,13 @@ export function useGroup(local: Local) {
     return () => { live = false; };
   }, [session?.serverUrl, session?.code, sessionToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // first load, then every few seconds; also right away when the tab comes back
+  // first load, then every few seconds; also right away when the tab comes back. While the app is hidden (phone
+  // locked, another app open) it only sends what is waiting and stops asking for news: that saves battery and data,
+  // and the app catches up the moment it is visible again.
   useEffect(() => {
     if (!session) return;
     pull();
-    const t = window.setInterval(() => { flush().then(pull); }, POLL_MS);
+    const t = window.setInterval(() => { if (document.visibilityState === 'hidden') void flush(); else flush().then(pull); }, POLL_MS);
     const vis = () => { if (document.visibilityState === 'visible') flush().then(pull); };
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('online', vis);
@@ -294,7 +306,7 @@ export function useGroup(local: Local) {
     const n = unsent();
     if (n && !errorRef.current.includes('not valid') && !window.confirm(`${n} of your changes have not reached the group yet and will be lost. Leave anyway?`)) return false;
     mirrored.current = '';
-    write(SESSION_KEY, null); setSession(null); setState(null); setPending([]);
+    write(SESSION_KEY, null); write(STATE_KEY, null); setSession(null); setState(null); setPending([]);
     const backup = read<Trip>(SOLO_BACKUP_KEY);
     if (backup) { local.update(() => backup); write(SOLO_BACKUP_KEY, null); }
     return true;
@@ -309,7 +321,7 @@ export function useGroup(local: Local) {
     mirrored.current = '';
     const name = state?.trip.name || 'the group trip';
     write(REMOVED_KEY, name); setRemovedFrom(name);
-    write(SESSION_KEY, null); setSession(null); setState(null); setPending([]);
+    write(SESSION_KEY, null); write(STATE_KEY, null); setSession(null); setState(null); setPending([]);
     const backup = read<Trip>(SOLO_BACKUP_KEY);
     if (backup) { local.update(() => backup); write(SOLO_BACKUP_KEY, null); }
   }, [wasRemoved]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -320,5 +332,5 @@ export function useGroup(local: Local) {
     groupClaude: session && sessionToken && hostKeys.claude ? groupClaude(session.serverUrl, session.code, sessionToken) : '',
     hostGoogleKey: session ? hostKeys.googleKey : '',
     /** the name of the trip an admin removed this person from, until they close the message */
-    removedFrom, clearRemoved };
+    removedFrom, clearRemoved, confirmed };
 }

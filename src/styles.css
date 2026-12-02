@@ -438,6 +438,13 @@ h2:first-child { margin-top: 0; }
 .hotel-drawer { padding: 12px 20px 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
 
 /* itinerary timetable */
+/* during the trip: what's on now or next, one tap to directions */
+.next-up { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.next-up-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: none; padding: 2px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.next-up-label { font-size: 11.5px; font-weight: 600; color: var(--accent, var(--ink)); }
+.next-up-main b { font-size: 15px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-up-main small { font-size: 12.5px; color: var(--mute); }
+.day { scroll-margin-top: 64px; }
 .day { padding: 16px 20px 8px; transition: background var(--dur-hover) ease, opacity var(--dur-hover) ease; }
 .day.dim { opacity: 0.48; }
 .day + .day { border-top: 1px solid var(--line); }

@@ -1,0 +1,46 @@
+FAIL next-up: seeded defect: the stop happening now is never found
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run src/ui/nextUp.test.ts
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/Users/Danie/Desktop/Travel Planner[39m
+
+ [31m❯[39m src/ui/nextUp.test.ts [2m([22m[2m1 test[22m[2m | [22m[31m1 failed[39m[2m)[22m[90m 5[2mms[22m[39m
+[31m   [31m×[31m what is next[2m > [22mNU1 before, during and after a stop, and outside the trip[90m 4[2mms[22m[31m[39m
+[31m     → expected { kind: 'next', row: { …(7) }, …(2) } to match object { kind: 'now', …(1) }
+(25 matching properties omitted from actual)[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/ui/nextUp.test.ts[2m > [22mwhat is next[2m > [22mNU1 before, during and after a stop, and outside the trip
+[31m[1mAssertionError[22m: expected { kind: 'next', row: { …(7) }, …(2) } to match object { kind: 'now', …(1) }
+(25 matching properties omitted from actual)[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  Object {[22m
+[32m-   "kind": "now",[39m
+[31m+   "kind": "next",[39m
+[2m    "row": Object {[22m
+[2m      "place": Object {[22m
+[32m-       "id": "teamlab",[39m
+[31m+       "id": "tsukiji",[39m
+[2m      },[22m
+[2m    },[22m
+[2m  }[22m
+
+[36m [2m❯[22m src/ui/nextUp.test.ts:[2m17:49[22m[39m
+    [90m 15| [39m    [34mexpect[39m([34mnextUp[39m(sims[33m,[39m [32m'2001-01-01'[39m[33m,[39m [34m600[39m))[33m.[39m[34mtoBeNull[39m()[33m;[39m
+    [90m 16| [39m    [34mexpect[39m([34mnextUp[39m(sims[33m,[39m day[33m.[39mdate[33m,[39m a[33m.[39mstart [33m-[39m [34m30[39m))[33m.[39m[34mtoMatchObject[39m({ kind[33m:[39m…
+    [90m 17| [39m    [34mexpect[39m([34mnextUp[39m(sims[33m,[39m day[33m.[39mdate[33m,[39m a[33m.[39mstart [33m+[39m [34m1[39m))[33m.[39m[34mtoMatchObject[39m({ kind[33m:[39m …
+    [90m   | [39m                                                [31m^[39m
+    [90m 18| [39m    [34mexpect[39m([34mnextUp[39m(sims[33m,[39m day[33m.[39mdate[33m,[39m a[33m.[39mend))[33m.[39m[34mtoMatchObject[39m({ kind[33m:[39m [32m'next'[39m…
+    [90m 19| [39m    [35mconst[39m done [33m=[39m [34mnextUp[39m(sims[33m,[39m day[33m.[39mdate[33m,[39m [34m23[39m [33m*[39m [34m60[39m [33m+[39m [34m59[39m)[33m![39m[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m   Start at [22m 20:45:40
+[2m   Duration [22m 3.29s[2m (transform 171ms, setup 0ms, collect 1.43s, tests 5ms, environment 0ms, prepare 46ms)[22m
+

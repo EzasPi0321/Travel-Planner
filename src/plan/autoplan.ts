@@ -3,7 +3,7 @@
 import type { ISODate, LatLng, Place, Trip } from '../types';
 import { toMin, tripDays } from '../dates';
 import { crowKm, leg } from './geo';
-import { closeMin, closedOn, dayEndpoints, dayWindow, openMin, simulateDay, type BasePoint, type Window } from './schedule';
+import { closeMin, closedOn, dayEndpoints, dayWindow, FAR_KM, openMin, simulateDay, type BasePoint, type Window } from './schedule';
 
 export interface Unplaced { id: string; why: string }
 export interface PlanResult { days: Record<ISODate, string[]>; unplaced: Unplaced[] }
@@ -39,6 +39,36 @@ function kmeans(pts: Place[], k: number, base?: LatLng): Place[][] {
     });
   }
   return cs.map((_, i) => sorted.filter((_, j) => asg[j] === i)).filter((g) => g.length);
+}
+
+/** Places in separate areas (more than 100 km from every place of the other area): Tokyo, Kyoto, Sapporo. */
+export function areasOf(ps: Place[]): Place[][] {
+  const out: Place[][] = [];
+  for (const p of ps) {
+    const near = out.filter((a) => a.some((x) => crowKm(x, p) <= FAR_KM));
+    const merged = [p, ...near.flat()];
+    for (const a of near) out.splice(out.indexOf(a), 1);
+    out.push(merged);
+  }
+  return out;
+}
+
+/** Split the days between the areas by how many places each has (at least one day each), then cluster each area
+ *  into its days. One far-away area no longer takes most of the days just because it is far. */
+function areaGroups(ps: Place[], nDays: number, base?: LatLng): Place[][] {
+  const areas = areasOf(ps);
+  if (areas.length < 2 || nDays < areas.length) return kmeans(ps, Math.min(nDays, ps.length), base);
+  const share = areas.map((a) => (a.length / ps.length) * nDays);
+  const k = share.map((x, i) => Math.min(areas[i].length, Math.max(1, Math.floor(x))));
+  // at least one day each can overshoot: take days back from the biggest areas
+  while (k.reduce((x, y) => x + y, 0) > nDays) { const i = k.indexOf(Math.max(...k)); if (k[i] <= 1) break; k[i]--; }
+  let left = nDays - k.reduce((x, y) => x + y, 0);
+  const order = share.map((_, i) => i).sort((a, b) => (share[b] - Math.floor(share[b])) - (share[a] - Math.floor(share[a])) || areas[b].length - areas[a].length);
+  for (let guard = 0; left > 0 && guard < nDays * 2; guard++) {
+    const i = order[guard % order.length];
+    if (k[i] < areas[i].length) { k[i]++; left--; }
+  }
+  return areas.flatMap((a, i) => kmeans(a, k[i], centroid(a)));
 }
 
 const centroid = (ps: LatLng[]): LatLng => ({ lat: ps.reduce((s, p) => s + p.lat, 0) / ps.length, lng: ps.reduce((s, p) => s + p.lng, 0) / ps.length });
@@ -140,15 +170,34 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
   }
 
   const endpointsOf = (d: ISODate) => dayEndpoints(t, d);
-  const groups = free.length ? kmeans(free, Math.min(usable.length, free.length), t.base) : [];
-  const dayOf = free.length ? assign(groups, usable, windows, fixedOn, endpointsOf) : [];
+  // a day's start and end depend on its stops: a day of Kyoto stops with no Kyoto hotel is not routed back to Tokyo
+  const epFor = (d: ISODate, ps: Place[]) => dayEndpoints(t, d, ps);
+  /** Build a day with the start and end its own final stops give it: dropping a stop can make a "far" day a home day
+   *  (or back), so build again until the endpoints match the stops that stayed. */
+  const build = (d: ISODate, ps: Place[]) => {
+    let cur = ps, left: Place[] = [];
+    for (let i = 0; i < 4; i++) {
+      const ep = epFor(d, cur);
+      // a check-out day has no hotel to return to, but it is still no day for a one-way trip to another city
+      if (ep.start && !ep.end) { const tooFar = cur.filter((p) => crowKm(p, ep.start!) > FAR_KM); left = [...left, ...tooFar]; cur = cur.filter((p) => !tooFar.includes(p)); }
+      const r = buildDay(d, cur, ep.start, windows[d], weight, ep.end);
+      left = [...left, ...r.left];
+      const after = epFor(d, r.order);
+      if (!!after.far === !!ep.far || !r.order.length) return { order: r.order, left };
+      cur = r.order;
+    }
+    return { order: [] as Place[], left: [...left, ...cur] };
+  };
+  const groups = free.length ? areaGroups(free, usable.length, t.base ?? undefined) : [];
+  let dayOf = free.length ? assign(groups, usable, windows, fixedOn, endpointsOf) : [];
+  // with no hotels booked yet, keep each city's days together: Tokyo days, then Kyoto days, not back and forth
+  if (!t.bookings.some((b) => b.kind === 'hotel')) dayOf = cityRuns(groups, dayOf, t.base ?? null);
   const cands: Record<ISODate, Place[]> = Object.fromEntries(usable.map((d) => [d, [...(fixedOn[d] ?? [])]]));
   groups.forEach((g, i) => cands[dayOf[i]].push(...g));
 
   let left: Place[] = [];
   for (const d of usable) {
-    const ep = endpointsOf(d);
-    const r = buildDay(d, cands[d], ep.start, windows[d], weight, ep.end);
+    const r = build(d, cands[d]);
     days[d] = r.order.map((p) => p.id); left.push(...r.left);
   }
   // second chance: try each leftover on the emptiest day where it still fits without pushing anything out
@@ -158,15 +207,83 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
     let placed = false;
     for (const d of tryDays) {
       const now = days[d].map((id) => places.get(id)!);
-      const ep = endpointsOf(d);
-      const r = buildDay(d, [...now, p], ep.start, windows[d], weight, ep.end);
+      if (!sameArea(now, p)) continue;
+      const r = build(d, [...now, p]);
       if (r.left.length === 0) { days[d] = r.order.map((x) => x.id); placed = true; break; }
     }
     if (!placed) unplaced.push({ id: p.id, why: whyNot(p, usable, windows, endpointsOf, weight) });
   }
-  fillGaps(days, usable, places, windows, endpointsOf, weight);
+  balance(days, usable, places, (d, ps) => build(d, ps), (d, ids) => { const ps = ids.map((id) => places.get(id)!); const ep = epFor(d, ps); return simulateDay(d, ps, ep.start, windows[d], weight, false, ep.end); }, windows);
+  fillGaps(days, usable, places, windows, (d, ids) => epFor(d, ids.map((id) => places.get(id)!)), weight);
   return { days, unplaced };
 }
+
+/** Days this many stops apart are lopsided: one packed day and one nearly empty. */
+export const UNEVEN = 3;
+
+/** Even out the days: move a stop from the fullest day to the emptiest one in the same area while they are UNEVEN
+ *  or more stops apart, picking the move that adds the least travel, and only when both days still keep every rule.
+ *  Short days (a landing or a flight out) are left alone. */
+function balance(days: Record<ISODate, string[]>, usable: ISODate[], places: Map<string, Place>,
+  build: (d: ISODate, ps: Place[]) => { order: Place[]; left: Place[] },
+  sim: (d: ISODate, ids: string[]) => ReturnType<typeof simulateDay>, windows: Record<ISODate, Window>) {
+  const full = usable.filter((d) => windows[d].end - windows[d].start >= 6 * 60);
+  for (let round = 0; round < 24; round++) {
+    const withStops = full.filter((d) => days[d].length);
+    if (withStops.length < 2) return;
+    const most = [...withStops].sort((a, b) => days[b].length - days[a].length || a.localeCompare(b));
+    let moved = false;
+    for (const from of most) {
+      const targets = [...withStops].filter((d) => d !== from && days[from].length - days[d].length >= UNEVEN)
+        .sort((a, b) => days[a].length - days[b].length || a.localeCompare(b));
+      let best: { to: ISODate; id: string; order: string[]; cost: number } | null = null;
+      for (const to of targets) {
+        const here = days[to].map((id) => places.get(id)!);
+        for (const id of days[from]) {
+          const p = places.get(id)!;
+          if (p.fixed || !sameArea(here, p)) continue;
+          const rest = days[from].filter((x) => x !== id);
+          const s0 = sim(from, rest);
+          if (!s0.ok) continue;
+          const r = build(to, [...here, p]);
+          if (r.left.length) continue;
+          const order = r.order.map((x) => x.id);
+          const s1 = sim(to, order);
+          if (!s1.ok) continue;
+          const cost = s0.moveMin + s1.moveMin - sim(from, days[from]).moveMin - sim(to, days[to]).moveMin;
+          if (!best || cost < best.cost) best = { to, id, order, cost };
+        }
+        if (best) break; // the emptiest day that can take a stop
+      }
+      if (best) { days[from] = days[from].filter((x) => x !== best!.id); days[best.to] = best.order; moved = true; break; }
+    }
+    if (!moved) return;
+  }
+}
+
+/** Put the groups of each city on consecutive days, the start city first, keeping the same set of days. */
+export function cityRuns(groups: Place[][], dayOf: ISODate[], base: LatLng | null): ISODate[] {
+  const cityOf = (g: Place[]) => {
+    const n = new Map<string, number>();
+    for (const p of g) n.set(p.city ?? 'Tokyo', (n.get(p.city ?? 'Tokyo') ?? 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+  };
+  const cities = groups.map(cityOf);
+  if (new Set(cities).size < 2) return dayOf;
+  const order = groups.map((_, i) => i).sort((a, b) => dayOf[a].localeCompare(dayOf[b]));
+  const first = new Map<string, number>();
+  order.forEach((i, k) => { if (!first.has(cities[i])) first.set(cities[i], k); });
+  const away = (i: number) => (base && crowKm(centroid(groups[i]), base) > 100 ? 1 : 0);
+  const byCity = [...order].sort((a, b) => away(a) - away(b) || first.get(cities[a])! - first.get(cities[b])! || dayOf[a].localeCompare(dayOf[b]));
+  const sortedDays = order.map((i) => dayOf[i]);
+  const out = [...dayOf];
+  byCity.forEach((gi, k) => { out[gi] = sortedDays[k]; });
+  return out;
+}
+
+/** A stop joins a day only when it is in the same area as the day's other stops (within 100 km of each), so a Tokyo
+ *  day never gets a Kyoto stop as a six-hour Shinkansen round trip. A far place alone on a day is a day trip. */
+export const sameArea = (day: LatLng[], p: LatLng) => day.every((x) => crowKm(x, p) <= FAR_KM);
 
 /** A wait this long (for an evening place to open, say) is dead time nobody would stand around for. */
 export const LONG_WAIT = 60;
@@ -176,8 +293,8 @@ const waitOf = (d: ISODate, ids: string[], places: Map<string, Place>, w: Window
 
 /** Fill long waits: pull a stop from another day into a day that would otherwise stand around for an hour or more,
  *  when that cuts the waiting by more than it adds in travel, and both days still keep every rule. */
-function fillGaps(days: Record<ISODate, string[]>, usable: ISODate[], places: Map<string, Place>, windows: Record<ISODate, Window>, endpointsOf: (d: ISODate) => { start: BasePoint | null; end: BasePoint | null }, weight: 0 | 1 | 2) {
-  const sim = (d: ISODate, ids: string[]) => { const ep = endpointsOf(d); return simulateDay(d, ids.map((id) => places.get(id)!), ep.start, windows[d], weight, false, ep.end); };
+function fillGaps(days: Record<ISODate, string[]>, usable: ISODate[], places: Map<string, Place>, windows: Record<ISODate, Window>, endpointsOf: (d: ISODate, ids: string[]) => { start: BasePoint | null; end: BasePoint | null }, weight: 0 | 1 | 2) {
+  const sim = (d: ISODate, ids: string[]) => { const ep = endpointsOf(d, ids); return simulateDay(d, ids.map((id) => places.get(id)!), ep.start, windows[d], weight, false, ep.end); };
   for (let round = 0; round < 12; round++) {
     let moved = false;
     for (const gappy of usable.filter((d) => sim(d, days[d]).rows.some((r) => r.wait >= LONG_WAIT))) {
@@ -186,7 +303,7 @@ function fillGaps(days: Record<ISODate, string[]>, usable: ISODate[], places: Ma
     if (!moved) return;
   }
   function fillOne(gappy: ISODate): boolean {
-    const ep = endpointsOf(gappy);
+    const ep = endpointsOf(gappy, days[gappy]);
     const before = sim(gappy, days[gappy]);
     const wait0 = waitOf(gappy, days[gappy], places, windows[gappy], ep, weight);
     let best: { from: ISODate; id: string; to: string[]; gain: number } | null = null;
@@ -194,7 +311,7 @@ function fillGaps(days: Record<ISODate, string[]>, usable: ISODate[], places: Ma
       if (from === gappy || days[from].length < 2) continue;
       for (const id of days[from]) {
         const p = places.get(id)!;
-        if (p.fixed) continue;
+        if (p.fixed || !sameArea(days[gappy].map((x) => places.get(x)!), p)) continue;
         const rest = days[from].filter((x) => x !== id);
         const donor0 = sim(from, days[from]), donor1 = sim(from, rest);
         if (!donor1.ok) continue;
@@ -203,8 +320,8 @@ function fillGaps(days: Record<ISODate, string[]>, usable: ISODate[], places: Ma
         const to = r.order.map((x) => x.id);
         const s1 = sim(gappy, to);
         if (!s1.ok) continue;
-        const waitCut = wait0 - waitOf(gappy, to, places, windows[gappy], ep, weight);
-        const fromWait = waitOf(from, rest, places, windows[from], endpointsOf(from), weight) - waitOf(from, days[from], places, windows[from], endpointsOf(from), weight);
+        const waitCut = wait0 - waitOf(gappy, to, places, windows[gappy], endpointsOf(gappy, to), weight);
+        const fromWait = waitOf(from, rest, places, windows[from], endpointsOf(from, rest), weight) - waitOf(from, days[from], places, windows[from], endpointsOf(from, days[from]), weight);
         const moreTravel = (s1.moveMin - before.moveMin) + (donor1.moveMin - donor0.moveMin);
         const gain = waitCut - fromWait - moreTravel;
         if (gain >= 30 && (!best || gain > best.gain)) best = { from, id, to, gain };
@@ -230,7 +347,8 @@ function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>, e
     if (ft + p.dur + (ep.end ? leg(p, ep.end, weight).min : 0) > windows[d].end) return 'Your ticket finishes too late for that day.';
     return 'Cannot reach the ticket time from the rest of that day.';
   }
-  if (usable.every((d) => { const ep = endpointsOf(d); return (ep.start ? leg(ep.start, p, weight).min : 0) + p.dur + (ep.end ? leg(p, ep.end, weight).min : 0) > windows[d].end - windows[d].start; })) {
+  // too far means out and back: on a check-out day there is no hotel to return to, but you still come back from it
+  if (usable.every((d) => { const ep = endpointsOf(d); const home = ep.end ?? ep.start; return (ep.start ? leg(ep.start, p, weight).min : 0) + p.dur + (home ? leg(p, home, weight).min : 0) > windows[d].end - windows[d].start; })) {
     return 'Too far from your hotel for those days.';
   }
   if (usable.every((d) => closedOn(p, d))) return 'Closed on every free day of the trip.';
@@ -249,7 +367,7 @@ export function checkPlan(t: Trip, r: PlanResult, weight: 0 | 1 | 2 = t.weight):
   for (const [d, ids] of Object.entries(r.days)) {
     if (!dates.has(d) && ids.length) out.push({ date: d, rule: 'day outside the trip' });
     for (const id of ids) seen.set(id, (seen.get(id) ?? 0) + 1);
-    const ep = dayEndpoints(t, d);
+    const ep = dayEndpoints(t, d, ids.map((id) => places.get(id)!).filter(Boolean));
     const sim = simulateDay(d, ids.map((id) => places.get(id)!).filter(Boolean), ep.start, dayWindow(d, t.bookings), weight, false, ep.end);
     for (const row of sim.rows) for (const pr of row.problems) out.push({ id: row.place.id, date: d, rule: pr });
     let last = -1;

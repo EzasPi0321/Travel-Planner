@@ -31,13 +31,15 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group
     const outPins: Pin[] = [];
     const outLines: Line[] = [];
     const dayBasesSeen = new Map<string, BasePoint>();
+    /** the hotels or start points the focused day uses: the others are dimmed, so the map fits that day only */
+    const focusedBases = new Set<string>();
 
     sims.forEach((s, i) => {
       const c = dayColor(i);
       const lane = (i % 3) - 1;
       const dim = !!focusDay && s.date !== focusDay;
       const ep = dayEndpoints(viewTrip, s.date);
-      for (const x of [ep.start, ep.end]) if (x) dayBasesSeen.set(`${x.name}|${x.lat}|${x.lng}`, x);
+      for (const x of [ep.start, ep.end]) if (x) { dayBasesSeen.set(`${x.name}|${x.lat}|${x.lng}`, x); if (s.date === focusDay) focusedBases.add(`${x.name}|${x.lat}|${x.lng}`); }
       // no start location: the day's line starts at its first stop
       let prev: LatLng | null = ep.start;
       s.rows.forEach((r, j) => {
@@ -82,6 +84,7 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group
       text: hotelBookings.length ? 'H' : 'S',
       label: hotelBookings.length ? `Hotel: ${b.name}` : `Start area: ${b.name}`,
       kind: 'base',
+      dimmed: !!focusDay && !focusedBases.has(`${b.name}|${b.lat}|${b.lng}`),
     }));
 
     return { basePins: outPins, lines: outLines, allBases: bases };

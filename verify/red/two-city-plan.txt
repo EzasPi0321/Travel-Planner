@@ -1,0 +1,103 @@
+FAIL two-city-plan: seeded defect: the code before this fix (src/plan/geo.ts src/plan/schedule.ts src/plan/autoplan.ts src/plan/trip.ts at HEAD)
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run src/plan/twocity.test.ts
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/Users/Danie/Desktop/Travel Planner[39m
+
+ [31m❯[39m src/plan/twocity.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m5 failed[39m[2m)[22m[90m 64[2mms[22m[39m
+[31m   [31m×[31m two cities, no hotel yet[2m > [22mTC1 a Tokyo to Kyoto ride costs about ¥14,000, not ¥480[90m 3[2mms[22m[31m[39m
+[31m     → expected 480 to be greater than 12000[39m
+[31m   [31m×[31m two cities, no hotel yet[2m > [22mTC2 each city gets consecutive days, no day is a Shinkansen return trip, and every rule is kept[90m 28[2mms[22m[31m[39m
+[31m     → weight 0: expected 'Kyoto,Tokyo,Kyoto,Kyoto,Tokyo,Kyoto,K…' to match /^(Tokyo,)*Tokyo(,Kyoto)+$|^(Kyoto,)*K…/[39m
+[31m   [31m×[31m two cities, no hotel yet[2m > [22mTC3 Shinkansen fares stay out of the IC-card and subway-pass sums[90m 21[2mms[22m[31m[39m
+[31m     → expected 6540 to be less than 5000[39m
+[31m   [31m×[31m two cities, no hotel yet[2m > [22mTC4 after the last check-out the day does not go back to that hotel (round 7: F3)[90m 1[2mms[22m[31m[39m
+[31m     → expected { …(3) } to be null[39m
+[31m   [31m×[31m two cities, no hotel yet[2m > [22mTC5 days are even: no packed day next to a nearly empty one, with hotels booked or not (round 7: F9)[90m 11[2mms[22m[31m[39m
+[31m     → expected value must be number or bigint, received "undefined"[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 5 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/plan/twocity.test.ts[2m > [22mtwo cities, no hotel yet[2m > [22mTC1 a Tokyo to Kyoto ride costs about ¥14,000, not ¥480
+[31m[1mAssertionError[22m: expected 480 to be greater than 12000[39m
+[36m [2m❯[22m src/plan/twocity.test.ts:[2m22:38[22m[39m
+    [90m 20| [39m  [34mit[39m([32m'TC1 a Tokyo to Kyoto ride costs about ¥14,000, not ¥480'[39m[33m,[39m () [33m=>[39m {
+    [90m 21| [39m    [35mconst[39m tokyoStn [33m=[39m { lat[33m:[39m [34m35.6812[39m[33m,[39m lng[33m:[39m [34m139.7671[39m }[33m,[39m kyotoStn [33m=[39m { lat…
+    [90m 22| [39m    [34mexpect[39m([34mfare[39m(tokyoStn[33m,[39m kyotoStn))[33m.[39m[34mtoBeGreaterThan[39m([34m12_000[39m)[33m;[39m
+    [90m   | [39m                                     [31m^[39m
+    [90m 23| [39m    [34mexpect[39m([34mfare[39m(tokyoStn[33m,[39m kyotoStn))[33m.[39m[34mtoBeLessThan[39m([34m16_000[39m)[33m;[39m
+    [90m 24| [39m    [34mexpect[39m([34mleg[39m(tokyoStn[33m,[39m kyotoStn[33m,[39m [34m1[39m)[33m.[39mmode)[33m.[39m[34mtoBe[39m([32m'shinkansen'[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/plan/twocity.test.ts[2m > [22mtwo cities, no hotel yet[2m > [22mTC2 each city gets consecutive days, no day is a Shinkansen return trip, and every rule is kept
+[31m[1mAssertionError[22m: weight 0: expected 'Kyoto,Tokyo,Kyoto,Kyoto,Tokyo,Kyoto,K…' to match /^(Tokyo,)*Tokyo(,Kyoto)+$|^(Kyoto,)*K…/[39m
+
+[32m- Expected:[39m 
+/^(Tokyo,)*Tokyo(,Kyoto)+$|^(Kyoto,)*Kyoto(,Tokyo)+$/
+
+[31m+ Received:[39m 
+"Kyoto,Tokyo,Kyoto,Kyoto,Tokyo,Kyoto,Kyoto"
+
+[36m [2m❯[22m src/plan/twocity.test.ts:[2m39:50[22m[39m
+    [90m 37| [39m        [33m.[39m[34mmap[39m((d) [33m=>[39m (planned[33m.[39mdays[d][33m.[39m[34mmap[39m((id) [33m=>[39m byId[33m.[39m[35mget[39m(id)[33m![39m[33m.[39mcity [33m??[39m…
+    [90m 38| [39m      [90m// Tokyo days then Kyoto days, never back and forth[39m
+    [90m 39| [39m      [34mexpect[39m(cityOfDay[33m.[39m[34mjoin[39m([32m','[39m)[33m,[39m [32m`weight [39m[36m${[39mw[36m}[39m[32m`[39m)[33m.[39m[34mtoMatch[39m([36m/^(Tokyo,)*To[39m…
+    [90m   | [39m                                                 [31m^[39m
+    [90m 40| [39m      [35mconst[39m longLegs [33m=[39m [34msimulateTrip[39m(planned[33m,[39m w)[33m.[39m[34mflatMap[39m((d) [33m=>[39m [[33m...[39md[33m.[39mr…
+    [90m 41| [39m      [34mexpect[39m(longLegs[33m,[39m [32m`weight [39m[36m${[39mw[36m}[39m[32m`[39m)[33m.[39m[34mtoEqual[39m([])[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/plan/twocity.test.ts[2m > [22mtwo cities, no hotel yet[2m > [22mTC3 Shinkansen fares stay out of the IC-card and subway-pass sums
+[31m[1mAssertionError[22m: expected 6540 to be less than 5000[39m
+[36m [2m❯[22m src/plan/twocity.test.ts:[2m49:25[22m[39m
+    [90m 47| [39m    [35mconst[39m planned [33m=[39m [34mapplyPlan[39m(t[33m,[39m [34mautoPlan[39m(t[33m,[39m [34m1[39m)[33m,[39m [34m1[39m)[33m;[39m
+    [90m 48| [39m    [35mconst[39m s [33m=[39m [34msummarize[39m(planned)[33m;[39m
+    [90m 49| [39m    [34mexpect[39m(s[33m.[39mpass[33m.[39mpayg)[33m.[39m[34mtoBeLessThan[39m([34m5_000[39m)[33m;[39m
+    [90m   | [39m                        [31m^[39m
+    [90m 50| [39m  })[33m;[39m
+    [90m 51| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/plan/twocity.test.ts[2m > [22mtwo cities, no hotel yet[2m > [22mTC4 after the last check-out the day does not go back to that hotel (round 7: F3)
+[31m[1mAssertionError[22m: expected { …(3) } to be null[39m
+
+[32m- Expected:[39m 
+null
+
+[31m+ Received:[39m 
+Object {
+  "lat": 35.0094,
+  "lng": 135.7681,
+  "name": "Hotel Gracery Kyoto Sanjo",
+}
+
+[36m [2m❯[22m src/plan/twocity.test.ts:[2m60:20[22m[39m
+    [90m 58| [39m    [35mconst[39m ep [33m=[39m [34mdayEndpoints[39m({ [33m...[39mt[33m,[39m bookings[33m:[39m [hotel] }[33m,[39m [32m'2027-03-28'[39m)[33m;[39m
+    [90m 59| [39m    [34mexpect[39m(ep[33m.[39mstart[33m?.[39mname)[33m.[39m[34mtoBe[39m([32m'Hotel Gracery Kyoto Sanjo'[39m)[33m;[39m
+    [90m 60| [39m    [34mexpect[39m(ep[33m.[39mend)[33m.[39m[34mtoBeNull[39m()[33m;[39m
+    [90m   | [39m                   [31m^[39m
+    [90m 61| [39m    [34mexpect[39m([34mdayEndpoints[39m({ [33m...[39mt[33m,[39m bookings[33m:[39m [hotel] }[33m,[39m [32m'2027-03-26'[39m)[33m.[39mend…
+    [90m 62| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/plan/twocity.test.ts[2m > [22mtwo cities, no hotel yet[2m > [22mTC5 days are even: no packed day next to a nearly empty one, with hotels booked or not (round 7: F9)
+[31m[1mTypeError[22m: expected value must be number or bigint, received "undefined"[39m
+[36m [2m❯[22m src/plan/twocity.test.ts:[2m79:109[22m[39m
+    [90m 77| [39m      [34mexpect[39m([34mcheckPlan[39m(t[33m,[39m r[33m,[39m w)[33m,[39m [32m`hotels [39m[36m${[39mbookings[33m.[39mlength[36m}[39m[32m weight [39m[36m${[39mw…
+    [90m 78| [39m      [35mconst[39m counts [33m=[39m [33mObject[39m[33m.[39m[34mvalues[39m(r[33m.[39mdays)[33m.[39m[34mfilter[39m((d) [33m=>[39m d[33m.[39mlength)[33m.[39m[34mmap[39m…
+    [90m 79| [39m      [34mexpect[39m([33mMath[39m[33m.[39m[34mmax[39m([33m...[39mcounts) [33m-[39m [33mMath[39m[33m.[39m[34mmin[39m([33m...[39mcounts)[33m,[39m [32m`hotels [39m[36m${[39mbook…
+    [90m   | [39m                                                                                                            [31m^[39m
+    [90m 80| [39m    }
+    [90m 81| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m5 failed[39m[22m[90m (5)[39m
+[2m   Start at [22m 20:45:19
+[2m   Duration [22m 2.04s[2m (transform 66ms, setup 0ms, collect 85ms, tests 64ms, environment 0ms, prepare 51ms)[22m
+

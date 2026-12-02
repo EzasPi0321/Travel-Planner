@@ -9,6 +9,7 @@ import { JoinSheet } from './GroupSheet';
 import { useGroup } from './useGroup';
 import { emptyTrip, seedTrip } from '../data/seed';
 import { useTrip } from '../store';
+import { autoPlan, applyPlan } from '../plan/autoplan';
 
 let lastPins: { id: string; label: string }[] = [];
 vi.mock('../ui/MapView', () => ({
@@ -379,4 +380,52 @@ describe('group member removal and share link preview/join UI', () => {
     expect(api.trip.name).toBe('Japan Trip');
     expect(api.trip.wishlist).toEqual([]);
   });
+
+  it('OF1 opening with no signal stays in the group from the saved copy, says so, and queues what you do', async () => {
+    const st = makeState({ empty: true });
+    localStorage.setItem('travel-planner.profile.v1', JSON.stringify({ id: dx.id, name: dx.name, color: dx.color }));
+    localStorage.setItem('travel-planner.group.v1', JSON.stringify({ serverUrl: 'http://localhost:8787', code: 'trip1234', token: 'tok-dx' }));
+    // first open, online: the device keeps a copy of the group
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ code: 'trip1234', state: st }), { status: 200 }));
+    await act(async () => { root!.render(withTheme(createElement(App))); await flushMicrotasks(); });
+    expect(container.querySelector('.group-btn .stack')).not.toBeNull();
+    await act(async () => { root!.unmount(); });
+    // reopen with no signal: every request fails
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => { throw new TypeError('Failed to fetch'); });
+    root = createRoot(container);
+    await act(async () => { root!.render(withTheme(createElement(App))); await flushMicrotasks(); });
+    expect(Array.from(container.querySelectorAll('.group-btn .stack .avatar')).map((el) => el.textContent)).toEqual(['DX', 'G']);
+    expect(container.querySelector('h1')?.textContent).toBe('Japan Trip');
+    expect(container.textContent).toContain("Can't reach the trip server");
+  });
+
+  it('RP1 in a group, Plan again asks before re-planning everyone, and changes nothing until Re-plan', async () => {
+    const planned = (() => { const t = seedTrip(); return { ...applyPlan(t, autoPlan(t, 1), 1), name: 'Japan Trip' }; })();
+    let st = applyAll(startShared(planned), [envelope(email.id, { kind: 'join', member: email }), envelope(dx.id, { kind: 'join', member: dx }), envelope(ghey.id, { kind: 'join', member: ghey })]);
+    const moved = Object.keys(st.trip.days).sort().find((d) => st.trip.days[d].length)!;
+    const hand = st.trip.days[moved][0];
+    st = applyAll(st, [envelope(ghey.id, { kind: 'move', id: hand, to: 'wish', index: 0 })]);
+    localStorage.setItem('travel-planner.profile.v1', JSON.stringify({ id: dx.id, name: dx.name, color: dx.color }));
+    localStorage.setItem('travel-planner.group.v1', JSON.stringify({ serverUrl: 'http://localhost:8787', code: 'trip1234', token: 'tok-dx' }));
+    const posts: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).includes('/changes') && init?.method === 'POST') {
+        posts.push(String(init.body));
+        st = applyAll(st, (JSON.parse(String(init.body)) as { changes: ReturnType<typeof envelope>[] }).changes);
+      }
+      return new Response(JSON.stringify({ code: 'trip1234', state: st, rejected: [] }), { status: 200 });
+    });
+    await act(async () => { root!.render(withTheme(createElement(App))); await flushMicrotasks(); });
+    const again = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Plan again')!;
+    await act(async () => { again.click(); await flushMicrotasks(); });
+    expect(container.textContent).toContain("Re-plan everyone's days?");
+    expect(posts).toEqual([]);
+    expect(st.trip.wishlist).toContain(hand);
+    const replan = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Re-plan')!;
+    await act(async () => { replan.click(); await flushMicrotasks(); });
+    expect(posts.length).toBeGreaterThan(0);
+    expect(st.trip.wishlist).not.toContain(hand);
+  });
 });
+

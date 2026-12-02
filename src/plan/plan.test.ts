@@ -121,7 +121,13 @@ describe('random trips never break a rule (properties, sampled)', () => {
 
 describe('honest reasons (build challenge S3)', () => {
   it('a place in Sapporo is too far for a day from a Tokyo hotel', () => {
-    const t = addPlace(seedTrip(), { id: 'sapporo', name: 'Odori Park', lat: 43.0604, lng: 141.3536, dur: 90, open: '09:00', close: '22:00' });
+    const s0 = seedTrip();
+    // a Tokyo hotel for the whole trip: with no hotel at all, a far day starts at its own first stop instead (round 7 F2)
+    const pos = { lat: 35.6948, lng: 139.7016 };
+    const hotel = { id: 'h-tokyo', kind: 'hotel' as const, title: 'Hotel Gracery Shinjuku', events: [
+      { type: 'checkin' as const, date: s0.start, time: '15:00', where: 'Shinjuku', pos },
+      { type: 'checkout' as const, date: s0.end, time: '11:00', where: 'Shinjuku', pos }] };
+    const t = addPlace({ ...s0, bookings: [hotel] }, { id: 'sapporo', name: 'Odori Park', lat: 43.0604, lng: 141.3536, dur: 90, open: '09:00', close: '22:00' });
     const r = autoPlan(t);
     expect(r.unplaced.find((u) => u.id === 'sapporo')?.why).toBe('Too far from your hotel for those days.');
     expect(checkPlan(t, r)).toEqual([]);

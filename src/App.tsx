@@ -7,7 +7,8 @@ import { Avatar } from './collab/GroupSheet';
 import { norm, peekGroup, readJoinLink, useGroup, type Session } from './collab/useGroup';
 import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
-import { servedByTripServer } from './hosted';
+import { offlineText, servedByTripServer } from './hosted';
+import { NextUp, nextUp, useNow } from './ui/NextUp';
 import { fmtDay, tripDays } from './dates';
 import { ExpensesPane, FEATURES, formatTripItinerary, resetFeatures } from './features';
 import { GroupContext } from './features/talk/PlaceTalk';
@@ -66,7 +67,7 @@ export function App() {
   const [tab, setTab] = useState<'plan' | 'flights' | 'bookings' | 'money'>('plan');
   const [modal, setModal] = useState<Modal>(null);
   const [shownModal, setShownModal] = useState<Modal>(null);
-  const [banner, setBanner] = useState<{ text: string; undo?: { before: Trip; after: Trip }; settings?: boolean } | null>(null);
+  const [banner, setBanner] = useState<{ text: string; undo?: { before: Trip; after: Trip }; settings?: boolean; /** offer to re-plan at this pace */ replan?: 0 | 1 | 2 } | null>(null);
   const [toastText, setToastText] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
   const toastTimerRef = useRef<number | undefined>(undefined);
@@ -96,7 +97,7 @@ export function App() {
     if (!s) { joinChecked.current = true; return; }
     const sameSession = !!(groupApi.session && groupApi.session.code === s.code && norm(groupApi.session.serverUrl) === norm(s.serverUrl) && !s.memberId);
     if (sameSession) {
-      if (group && !group.state.removed?.includes(group.me.id)) {
+      if (group && groupApi.confirmed && !group.state.removed?.includes(group.me.id)) {
         joinChecked.current = true;
         window.history.replaceState(null, '', window.location.pathname);
       } else if (groupApi.error || !groupApi.online) {
@@ -109,7 +110,7 @@ export function App() {
     joinChecked.current = true;
     setModal({ kind: 'join', session: s });
     lookAtLink(s);
-  }, [group, groupApi.session, groupApi.online, groupApi.error, lookAtLink]);
+  }, [group, groupApi.session, groupApi.online, groupApi.error, groupApi.confirmed, lookAtLink]);
 
   const defaultServer = typeof window !== 'undefined' ? (!servedByTripServer() ? `${window.location.protocol}//${window.location.hostname}:8787` : window.location.origin) : '';
 
@@ -205,6 +206,13 @@ export function App() {
     return next;
   }, [trip, update, flash]);
 
+  // In a group a re-plan rearranges everyone's days, including stops friends placed by hand: ask first.
+  const sharedPlan = groupMembers.length > 1;
+  const askReplan = useCallback((w: 0 | 1 | 2, why = '') => {
+    if (!sharedPlan || !trip.planned) { runPlan(w); return; }
+    setBanner({ text: `${why}Re-plan everyone's days? Stops people moved by hand go back to where Auto-Plan puts them.`, replan: w });
+  }, [sharedPlan, trip.planned, runPlan]);
+
   const undoPlan = useCallback(() => {
     update((t) => (t.before ? { ...t, ...t.before, planned: false, before: undefined, unplacedWhy: undefined } : t));
   }, [update]);
@@ -219,14 +227,17 @@ export function App() {
     if (r.stretched.includes('end')) msgs.push(`Trip now ends ${fmtDay(next.end)} to fit your booking.`);
     if (r.stretched.includes('start')) msgs.push(`Trip now starts ${fmtDay(next.start)}.`);
     const added = bs.length - r.skipped;
-    if (added && next.planned) { next = runPlan(next.weight, next); msgs.push('Auto-Plan re-ran around your bookings.'); } else update(() => next);
+    // alone, the plan follows the new booking at once; in a group, re-planning everyone's days is offered, not done
+    const offerReplan = added > 0 && next.planned && sharedPlan;
+    if (added && next.planned && !sharedPlan) { next = runPlan(next.weight, next); msgs.push('Auto-Plan re-ran around your bookings.'); } else update(() => next);
     const flights = bs.filter((b) => b.kind === 'flight');
     if (added && !msgs.length) msgs.push(flights.length === added ? `Added ${added > 1 ? `${added} flights` : `flight ${flights[0].title}`}.` : `Added ${added} booking${added > 1 ? 's' : ''}.`);
     const hotel = added > 0 && bs.some((b) => b.kind === 'hotel');
     if (hotel) msgs.push('Daily routes now start and end at your booked hotel.');
-    setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? { before, after: next } : undefined });
+    if (offerReplan) msgs.push('Re-plan the days around it?');
+    setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? { before, after: next } : undefined, ...(offerReplan ? { replan: next.weight } : {}) });
     setTab('plan');
-  }, [trip, runPlan, update]);
+  }, [trip, runPlan, update, sharedPlan]);
 
   const onDrop = useCallback((to: ISODate | 'wish', index?: number) => (e: DragEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -280,6 +291,20 @@ export function App() {
   const onToggleDay = useCallback((d: ISODate) => {
     setFocusDay((cur) => (cur === d ? null : d));
   }, []);
+  /** bring a day into view in the list: from a map chip, the "what's next" row, or opening the app during the trip */
+  const showDay = useCallback((d: ISODate) => {
+    setTab('plan');
+    window.requestAnimationFrame(() => document.getElementById(`day-${d}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
+  }, []);
+  const { today, nowMin } = useNow();
+  const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
+  // during the trip, open on today's day
+  const openedOnToday = useRef(false);
+  useEffect(() => {
+    if (openedOnToday.current || !up) return;
+    openedOnToday.current = true;
+    showDay(up.date);
+  }, [up, showDay]);
 
   const onCopyItinerary = useMemo(() => (formatTripItinerary ? async () => {
     const text = formatTripItinerary!(trip);
@@ -289,9 +314,9 @@ export function App() {
   } : undefined), [trip, flash]);
 
   const onWeight = useCallback((w: 0 | 1 | 2) => {
-    if (trip.planned) runPlan(w);
+    if (trip.planned) askReplan(w, `${(['Fastest', 'Balanced', 'Cheapest'] as const)[w]} changes the plan. `);
     else update((t) => ({ ...t, weight: w }));
-  }, [trip.planned, runPlan, update]);
+  }, [trip.planned, askReplan, update]);
 
   const onAddPlaceOpen = useCallback(() => setModal({ kind: 'add', picked: null }), []);
   const onFood = useCallback((place: Place, meal: 'lunch' | 'dinner', at: number) => setModal({ kind: 'food', place, meal, at }), []);
@@ -354,12 +379,18 @@ export function App() {
                   <span>
                     {banner.text}
                     {banner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}
+                    {banner.replan !== undefined && <> <button className="linkbtn" onClick={() => { const w = banner.replan!; setBanner(null); runPlan(w); }}>Re-plan</button></>}
                     {banner.undo && <> <button className="linkbtn" onClick={() => { const u = banner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
                   </span>
                   <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss">×</button>
                 </div>
               )}
             </Expander>
+            {group && !group.online && !previewingJoin && (
+              <div className="banner" role="status">
+                <span>{offlineText(group.pending, typeof navigator !== 'undefined' && !navigator.onLine)}</span>
+              </div>
+            )}
             {groupApi.removedFrom && (
               <div className="banner" role="status">
                 <span>An admin removed you from {groupApi.removedFrom}. Your own trip is back on this device. To rejoin, ask for a new link.</span>
@@ -393,7 +424,7 @@ export function App() {
               <PlanControls
                 trip={displayTrip}
                 summary={summary}
-                onPlan={() => runPlan(displayTrip.weight)}
+                onPlan={() => askReplan(displayTrip.weight)}
                 onUndo={undoPlan}
                 onWeight={onWeight}
                 onAdd={onAddPlaceOpen}
@@ -413,6 +444,7 @@ export function App() {
                   }}
                 />
               )}
+              {up && <NextUp up={up} onDir={(to) => setModal({ kind: 'dir', to, base: undefined })} onShowDay={showDay} />}
               {sims.map((s, i) => (
                 <DayBlock
                   key={s.date}
@@ -502,7 +534,7 @@ export function App() {
               <div className="hud-pills">
                 <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => setFocusDay(null)}>All days</button>
                 {sims.map((s, i) => (s.rows.length ? (
-                  <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date} onClick={() => onToggleDay(s.date)}>
+                  <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date} onClick={() => { if (focusDay !== s.date) showDay(s.date); onToggleDay(s.date); }}>
                     <i style={{ background: dayColor(i) }} />Day {i + 1}
                   </button>
                 ) : null))}

@@ -187,6 +187,7 @@ export function summarize(t: Trip, weight: 0 | 1 | 2 = t.weight): Summary {
     yen: yen * t.travellers, baseMove, baseYen: baseYen * t.travellers,
     savedMin: baseMove - moveMin, savedYen: (baseYen - yen) * t.travellers,
     walks: legsAll.filter((l) => l.walk).length, legs: legsAll.length,
-    pass: passAdvice(sims.map((d) => d.yen)), tokyoOnly, travellers: t.travellers,
+    // IC card and subway passes cover city rides only: Shinkansen and limited express tickets are bought separately
+    pass: passAdvice(sims.map((d) => [...d.rows.map((r) => r.leg), ...(d.back ? [d.back] : [])].filter((l) => l.mode === 'train').reduce((s, l) => s + l.yen, 0))), tokyoOnly, travellers: t.travellers,
   };
 }

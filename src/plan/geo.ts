@@ -21,11 +21,18 @@ export function trainMin(a: LatLng, b: LatLng): number {
   return Math.round(73.5 + (k - 40) * 0.25);
 }
 
-/** IC-card fare estimate in yen per adult, by distance band (Tokyo Metro is ¥180 to ¥330). */
+/** Fare estimate in yen per adult. City rides by distance band (Tokyo Metro is ¥180 to ¥330); longer rides by the
+ *  kilometre: about ¥16/km on JR lines, about ¥30/km by Shinkansen (Tokyo to Kyoto, about ¥14,000). */
 export function fare(a: LatLng, b: LatLng): number {
   const k = streetKm(a, b);
-  return k <= 3 ? 180 : k <= 7 ? 210 : k <= 12 ? 260 : k <= 20 ? 330 : 480;
+  const ten = (y: number) => Math.round(y / 10) * 10;
+  if (k <= 20) return k <= 3 ? 180 : k <= 7 ? 210 : k <= 12 ? 260 : 330;
+  if (k <= 40) return ten(480 + (k - 20) * 15);
+  if (k <= LONG_KM) return ten(200 + k * 16);
+  return ten(k * 30);
 }
+/** Over this, a ride is a Shinkansen (or a long limited express): not an IC-card or subway-pass fare. */
+export const LONG_KM = 120;
 
 /** Walk when it is at least as fast as the train, or when it is short enough for the chosen weight. Never walk over 40 min. */
 export const WALK_UP_TO = [0, 15, 28] as const; // fastest, balanced, cheapest
@@ -35,7 +42,7 @@ export const NO_LEG: Leg = { walk: true, mode: 'walk', min: 0, yen: 0, km: 0, no
 export function leg(a: LatLng, b: LatLng, weight: 0 | 1 | 2, allTrain = false): Leg {
   const w = walkMin(a, b), t = trainMin(a, b), km = +streetKm(a, b).toFixed(2);
   if (!allTrain && w <= 40 && (w <= t || w <= WALK_UP_TO[weight])) return { walk: true, mode: 'walk', min: w, yen: 0, km };
-  const mode = km > 120 ? 'shinkansen' : km > 40 ? 'express' : 'train';
+  const mode = km > LONG_KM ? 'shinkansen' : km > 40 ? 'express' : 'train';
   return { walk: false, mode, min: t, yen: fare(a, b), km };
 }
 

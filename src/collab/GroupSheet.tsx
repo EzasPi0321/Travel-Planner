@@ -158,13 +158,13 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
           setBusy(true); setErr('');
           try { await onStart(server, me && me.name === name.trim() && me.color === color ? me : { ...(me ?? newProfile(name, color)), name: name.trim(), color }); }
           catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-        }}>{busy ? 'Startingâ€¦' : 'Start and get a link'}</button>}>
+        }}>{busy ? 'Starting…' : 'Start and get a link'}</button>}>
         <div className="pad">
           <p className="note" style={{ marginTop: 0 }}>Friends who open your link see this trip, add places, vote and log costs. Every change shows who made it.</p>
           <ProfileFields name={name} color={color} taken={[]} onName={setName} onColor={setColor} />
           <label className="fr"><span>Server</span><input value={server} spellCheck={false} onChange={(e) => setServer(e.target.value)} /></label>
           <p className={`note ${alive && !/^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) ? 'ok-note' : ''}`} role="status">
-            {alive === null ? 'Checking the serverâ€¦'
+            {alive === null ? 'Checking the server…'
               : !alive ? 'No server answers at this address. Start the trip server on the computer that hosts the trip.'
               : /^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) ? 'Server found, but this address only reaches this computer. Friends need its Wi-Fi address.'
               : 'Server found.'}
@@ -281,7 +281,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
 }
 
 /** Opened from a share link: make a profile and join. A link that cannot open says why, in place of the form.
- *  A device link (#me=â€¦) joins as that person, with no form at all. */
+ *  A device link (#me=…) joins as that person, with no form at all. */
 export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, error, asMember }: {
   open?: boolean; preview: SharedState | null; me: Profile | null; onJoin: (p: Profile) => Promise<void>; onClose: () => void;
   onRetry?: () => void; error: string; asMember?: string;
@@ -317,7 +317,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   if (self) {
     return (
       <Sheet open={open} eyebrow="Your other device" title={`Continue as ${self.name}`} onClose={onClose}
-        foot={<button className="btn" disabled={busy} onClick={() => go({ id: self.id, name: self.name, color: self.color })}>{busy ? 'Openingâ€¦' : `Continue as ${self.name}`}</button>}>
+        foot={<button className="btn" disabled={busy} onClick={() => go({ id: self.id, name: self.name, color: self.color })}>{busy ? 'Opening…' : `Continue as ${self.name}`}</button>}>
         <div className="pad">
           <div className="invite"><Avatar m={self} size={32} /><p style={{ margin: 0 }}>This device joins <b>{preview!.trip.name}</b> as you, {self.name}. Your votes and costs stay as one person.</p></div>
           {(error || err) && <div className="notes"><p>{error || err}</p></div>}
@@ -326,8 +326,8 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
     );
   }
   return (
-    <Sheet open={open} eyebrow="You're invited" title={preview ? `Join ${preview.trip.name}` : 'Opening the tripâ€¦'} onClose={onClose}
-      foot={<button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(canReuseMe ? { ...me!, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joiningâ€¦' : 'Join the trip'}</button>}>
+    <Sheet open={open} eyebrow="You're invited" title={preview ? `Join ${preview.trip.name}` : 'Opening the trip…'} onClose={onClose}
+      foot={<button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(canReuseMe ? { ...me!, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joining…' : twin ? `Join as a second ${name.trim()}` : 'Join the trip'}</button>}>
       <div className="pad">
         {preview && (
           <div className="invite">
@@ -338,7 +338,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
         {removedSelf && <div className="notes"><p>This personal link belonged to a member who was removed from this trip. You can still join below as someone new.</p></div>}
         {(error || err) && <div className="notes"><p>{error || err}</p></div>}
         <ProfileFields name={name} color={color} taken={taken} onName={setName} onColor={setColor} />
-        {twin && <p className="note" role="status">{twin.name} is already in this trip. Is that you on another device? Then open Plan with friends on that device and copy your link for another device, so you stay one person. Otherwise pick a name friends can tell apart.</p>}
+        {twin && <div className="notes" role="status"><p><b>{twin.name} is already in this trip.</b> If that's you, don't join again: you'd become two people, and costs and votes would split between you. On the phone or computer you joined from, open Plan with friends and copy your link for another device, then open it here. If you're someone else, use a name friends can tell apart.</p></div>}
         <p className="note">Your name and colour show next to the places you add, your votes and your costs. The app keeps nothing else about you. Your own trip on this device is kept and comes back if you leave.</p>
       </div>
     </Sheet>
