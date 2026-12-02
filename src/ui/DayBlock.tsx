@@ -6,7 +6,7 @@ import { FEATURES, googleMapsDayUrl } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
 import { dayEndpoints, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
-import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
+import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { IMove, INav } from './icons';
 
@@ -90,17 +90,26 @@ export const DayBlock = memo(function DayBlock({
       />
     ),
   }));
-  // Hotel times are limits, not appointments: on a day with stops you check out before the first one (by 11:00) and
-  // check in after the last one (from 15:00), so they go first and last, never between stops at their clock time.
-  const placed = (b: Booking, e: BookingEvent) => (b.kind === 'hotel' && sim.rows.length > 0 && (e.type === 'checkout' || e.type === 'checkin') ? e.type : null);
+  // Hotel times are limits, not appointments, and each row's clock is when it really happens:
+  // - check-out is when you leave for the first stop (never later than the hotel's 11:00), and comes first;
+  // - check-in is when you get there (never before the hotel's 15:00): after the last stop and the ride back, or,
+  //   on a landing day with no stops, once you are in from the airport.
   const afterBack: ReactNode[] = [];
+  const first = sim.rows[0];
+  const leaveAt = first ? first.arrive - first.leg.min : null;
   events.forEach(({ b, e }, k) => {
-    const where = placed(b, e);
-    const note = where === 'checkout' ? ` · by ${e.time}` : where === 'checkin'
-      ? ` · from ${e.time}${sim.back && sim.backAt < toMin(e.time) ? `. You arrive ~${clock(sim.backAt)}: most hotels keep your bags` : ''}` : '';
+    const hotel = b.kind === 'hotel';
+    const isOut = hotel && e.type === 'checkout' && leaveAt !== null;
+    const isIn = hotel && e.type === 'checkin';
+    const limit = toMin(e.time);
+    const at = isOut ? Math.min(limit, leaveAt!)
+      : isIn ? Math.max(limit, sim.back ? sim.backAt : sim.rows.length ? sim.rows[sim.rows.length - 1].end : sim.window.start)
+      : limit;
+    const arriveEarly = isIn && sim.back && sim.backAt < limit;
+    const note = isOut ? ` · by ${e.time}` : isIn ? ` · from ${e.time}${arriveEarly ? `. You arrive ~${clock(sim.backAt)}: most hotels keep your bags` : ''}` : '';
     const node = (
       <div key={`e${k}`} className="stop bkg">
-        <div className="t">{where === 'checkin' && sim.back ? clock(Math.max(sim.backAt, toMin(e.time))) : e.time}</div>
+        <div className="t">{clock(at)}</div>
         <div>
           <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}{note}</small></div>
           <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
@@ -112,8 +121,8 @@ export const DayBlock = memo(function DayBlock({
         </div>
       </div>
     );
-    if (where === 'checkin') afterBack.push(node);
-    else items.push({ at: where === 'checkout' ? -1 : toMin(e.time), node });
+    if (isIn && sim.rows.length) afterBack.push(node);
+    else items.push({ at: isOut ? -1 : at, node });
   });
   items.sort((a, b) => a.at - b.at);
   const w = sim.window;
@@ -157,7 +166,7 @@ export const DayBlock = memo(function DayBlock({
         </span>
       </h3>
       {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
-      {ep.far && sim.rows.length > 0 && <div className="zone">No hotel booked near here yet, so this day starts at its first stop. Book one in Bookings to plan the trains there and back.</div>}
+      {ep.far && sim.rows.length > 0 && <div className="zone">{ep.move ? `Travel day: the train from ${ep.start?.name ?? 'your start point'} comes first. ` : ''}No hotel booked here yet, so {ep.move ? 'the day ends' : 'this day starts and ends'} at its {ep.move ? 'last stop' : 'own stops'}. Book one in Bookings to plan the rides to and from it.</div>}
       {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>

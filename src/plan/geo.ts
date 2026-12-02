@@ -14,9 +14,13 @@ export const streetKm = (a: LatLng, b: LatLng) => crowKm(a, b) * DETOUR;
 
 /** Estimates, not timetables. Walking 4.8 km/h. Train: urban subway up to 25 km, suburban 25-40 km, express/Shinkansen over 40 km. */
 export const walkMin = (a: LatLng, b: LatLng) => Math.max(1, Math.round(streetKm(a, b) * 12.5));
+/** Walking to the station, down to the platform and out the other end: a short hop by train is rarely quicker than
+ *  walking it. Counted on city rides, where it decides walk or ride. */
+export const STATION_MIN = 6;
+
 export function trainMin(a: LatLng, b: LatLng): number {
   const k = streetKm(a, b);
-  if (k <= 25) return Math.round(8 + k * 2.2);
+  if (k <= 25) return Math.round(8 + STATION_MIN + k * 2.2);
   if (k <= 40) return Math.round(63 + (k - 25) * 0.7);
   return Math.round(73.5 + (k - 40) * 0.25);
 }

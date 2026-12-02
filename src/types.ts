@@ -77,6 +77,8 @@ export interface Trip {
   cities?: string[];
   /** ideas the traveller passed on for this trip */
   notInterested?: NotInterested[];
+  /** stops someone put on a day by hand: Auto-Plan keeps them on that day when it plans again */
+  pinned?: Record<string, ISODate>;
   /** the arrangement before Auto-Plan last ran: the baseline for savings, and what Undo restores */
   before?: { days: Record<ISODate, string[]>; wishlist: string[]; unplaced: string[] };
 }

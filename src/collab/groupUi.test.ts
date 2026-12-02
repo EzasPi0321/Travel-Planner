@@ -4,12 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@astryxdesign/core/theme';
 import { themes, defaultThemeSlug } from '../astryx-themes';
-import { applyAll, envelope, startShared, type Member, type SharedState } from './changes';
+import { applyAll, diffTrips, envelope, startShared, type Member, type SharedState } from './changes';
 import { JoinSheet } from './GroupSheet';
 import { useGroup } from './useGroup';
 import { emptyTrip, seedTrip } from '../data/seed';
 import { useTrip } from '../store';
 import { autoPlan, applyPlan } from '../plan/autoplan';
+import { movePlace } from '../plan/trip';
 
 let lastPins: { id: string; label: string }[] = [];
 vi.mock('../ui/MapView', () => ({
@@ -426,6 +427,32 @@ describe('group member removal and share link preview/join UI', () => {
     await act(async () => { replan.click(); await flushMicrotasks(); });
     expect(posts.length).toBeGreaterThan(0);
     expect(st.trip.wishlist).not.toContain(hand);
+  });
+
+  it('RP2 after a friend moves a stop by hand, Smart Auto-Plan still asks, and the moved stop stays on its day', async () => {
+    const planned = (() => { const t = seedTrip(); return { ...applyPlan(t, autoPlan(t, 1), 1), name: 'Japan Trip' }; })();
+    let st = applyAll(startShared(planned), [envelope(email.id, { kind: 'join', member: email }), envelope(dx.id, { kind: 'join', member: dx }), envelope(ghey.id, { kind: 'join', member: ghey })]);
+    const days = Object.keys(st.trip.days).sort();
+    const hand = Object.values(st.trip.days).flat().find((x) => !st.trip.places.find((p) => p.id === x)!.fixed)!;
+    const from = days.find((d) => st.trip.days[d].includes(hand))!;
+    const target = days.find((d) => d !== from)!;
+    // Ghey's hand move, sent the way the app sends it
+    st = applyAll(st, diffTrips(st.trip, movePlace(st.trip, hand, target)).map((c) => envelope(ghey.id, c)));
+    expect(st.trip.planned).toBe(false);
+    localStorage.setItem('travel-planner.profile.v1', JSON.stringify({ id: dx.id, name: dx.name, color: dx.color }));
+    localStorage.setItem('travel-planner.group.v1', JSON.stringify({ serverUrl: 'http://localhost:8787', code: 'trip1234', token: 'tok-dx' }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).includes('/changes') && init?.method === 'POST') st = applyAll(st, (JSON.parse(String(init.body)) as { changes: ReturnType<typeof envelope>[] }).changes);
+      return new Response(JSON.stringify({ code: 'trip1234', state: st, rejected: [] }), { status: 200 });
+    });
+    await act(async () => { root!.render(withTheme(createElement(App))); await flushMicrotasks(); });
+    const btn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Smart Auto-Plan')!;
+    await act(async () => { btn.click(); await flushMicrotasks(); });
+    expect(container.textContent).toContain("Re-plan everyone's days?");
+    expect(container.textContent).toContain('moved by hand stays on its day');
+    const replan = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Re-plan')!;
+    await act(async () => { replan.click(); await flushMicrotasks(); });
+    expect(st.trip.days[target]).toContain(hand);
   });
 });
 

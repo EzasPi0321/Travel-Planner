@@ -1,0 +1,66 @@
+FAIL city-move-walks: seeded defect: the code before this fix (src/plan/geo.ts src/plan/schedule.ts src/plan/autoplan.ts at HEAD)
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run src/plan/twocity.test.ts
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/Users/Danie/Desktop/Travel Planner[39m
+
+ [31m❯[39m src/plan/twocity.test.ts [2m([22m[2m6 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[90m 64[2mms[22m[39m
+[31m   [31m×[31m two cities, no hotel yet[2m > [22mTC2 each city gets consecutive days, the move day starts with the Shinkansen, no return day trips, every rule kept[90m 30[2mms[22m[31m[39m
+[31m     → weight 0: expected +0 to be 1 // Object.is equality[39m
+[31m   [31m×[31m two cities, no hotel yet[2m > [22mTC5 days are even in time: no long day next to a short one, with hotels booked or not (rounds 7 and 8: F9, F5)[90m 13[2mms[22m[31m[39m
+[31m     → hotels 0 weight 0: 221,213,269,96,204,218,60: expected 209 to be less than 150[39m
+[31m   [31m×[31m two cities, no hotel yet[2m > [22mTC6 a short hop is walked, not a 11-minute train, and a week has some walking (round 8: F7)[90m 0[2mms[22m[31m[39m
+[31m     → expected false to be true // Object.is equality[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 3 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/plan/twocity.test.ts[2m > [22mtwo cities, no hotel yet[2m > [22mTC2 each city gets consecutive days, the move day starts with the Shinkansen, no return day trips, every rule kept
+[31m[1mAssertionError[22m: weight 0: expected +0 to be 1 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1[39m
+[31m+ 0[39m
+
+[36m [2m❯[22m src/plan/twocity.test.ts:[2m43:46[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/plan/twocity.test.ts[2m > [22mtwo cities, no hotel yet[2m > [22mTC5 days are even in time: no long day next to a short one, with hotels booked or not (rounds 7 and 8: F9, F5)
+[31m[1mAssertionError[22m: hotels 0 weight 0: 221,213,269,96,204,218,60: expected 209 to be less than 150[39m
+[36m [2m❯[22m src/plan/twocity.test.ts:[2m85:106[22m[39m
+    [90m 83| [39m      [35mconst[39m spans [33m=[39m [34msimulateTrip[39m([34mapplyPlan[39m(t[33m,[39m r[33m,[39m w)[33m,[39m w)[33m.[39m[34mfilter[39m((d) [33m=>[39m …
+    [90m 84| [39m        [33m.[39m[34mmap[39m((d) [33m=>[39m (d[33m.[39mback [33m?[39m d[33m.[39mbackAt [33m:[39m d[33m.[39mrows[d[33m.[39mrows[33m.[39mlength [33m-[39m [34m1[39m][33m.[39mend…
+    [90m 85| [39m      [34mexpect[39m([33mMath[39m[33m.[39m[34mmax[39m([33m...[39mspans) [33m-[39m [33mMath[39m[33m.[39m[34mmin[39m([33m...[39mspans)[33m,[39m [32m`hotels [39m[36m${[39mbookin…
+    [90m   | [39m                                                                                                         [31m^[39m
+    [90m 86| [39m    }
+    [90m 87| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/plan/twocity.test.ts[2m > [22mtwo cities, no hotel yet[2m > [22mTC6 a short hop is walked, not a 11-minute train, and a week has some walking (round 8: F7)
+[31m[1mAssertionError[22m: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m src/plan/twocity.test.ts:[2m91:40[22m[39m
+    [90m 89| [39m  [34mit[39m([32m'TC6 a short hop is walked, not a 11-minute train, and a week has[39m…
+    [90m 90| [39m    [35mconst[39m gion [33m=[39m [33mCATALOGUE[39m[33m.[39m[34mfind[39m((p) [33m=>[39m p[33m.[39mname[33m.[39m[34mstartsWith[39m([32m'Gion'[39m))[33m![39m[33m,[39m ni…
+    [90m 91| [39m    [34mexpect[39m([34mleg[39m(gion[33m,[39m nishiki[33m,[39m [34m1[39m)[33m.[39mwalk)[33m.[39m[34mtoBe[39m([35mtrue[39m)[33m;[39m
+    [90m   | [39m                                       [31m^[39m
+    [90m 92| [39m    [35mconst[39m t [33m=[39m [34mtokyoKyoto[39m()[33m;[39m
+    [90m 93| [39m    [35mconst[39m s [33m=[39m [34msummarize[39m([34mapplyPlan[39m(t[33m,[39m [34mautoPlan[39m(t[33m,[39m [34m1[39m)[33m,[39m [34m1[39m))[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m3 failed[39m[22m[2m | [22m[1m[32m3 passed[39m[22m[90m (6)[39m
+[2m   Start at [22m 22:02:29
+[2m   Duration [22m 2.20s[2m (transform 79ms, setup 0ms, collect 98ms, tests 64ms, environment 0ms, prepare 58ms)[22m
+

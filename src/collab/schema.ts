@@ -64,6 +64,7 @@ const metaPatch = z.object({
   base: named.nullable(),
   dayBases: z.record(isoDate, named).nullable(),
   cities: z.array(z.string().trim().min(1).max(60)).max(20).nullable(),
+  pinned: z.record(id, isoDate).nullable(),
   notInterested: z.array(z.object({ name: z.string().trim().min(1).max(120), city: text(80).optional(), kind: text(40).optional(), reason: text(60).optional() }).strict()).max(300).nullable(),
 }).partial().strict();
 

@@ -1,6 +1,6 @@
 // Turning an ordered list of places into a timed day, and the rules a day must keep.
 import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
-import { toHM, toMin, weekday } from '../dates';
+import { addDays, toHM, toMin, weekday } from '../dates';
 import { crowKm, leg, NO_LEG, type Leg } from './geo';
 import { localEvents, resolveHotelPos } from '../import/toBookings';
 
@@ -137,24 +137,37 @@ function hotelStays(bookings: Booking[]): HotelStay[] {
 export const FAR_KM = 100;
 
 type EndpointTrip = Pick<Trip, 'base' | 'dayBases' | 'bookings'> & Partial<Pick<Trip, 'days' | 'places'>>;
-export interface Endpoints { start: BasePoint | null; end: BasePoint | null; /** set when the day is far from its start point and has no hotel there */ far?: true }
+export interface Endpoints {
+  start: BasePoint | null; end: BasePoint | null;
+  /** set when the day is far from its start point and has no hotel there */ far?: true;
+  /** the first day in another city: it starts with the train there from the start point */ move?: true;
+}
 
-export function dayEndpoints(t: EndpointTrip, date: ISODate, places?: LatLng[]): Endpoints {
-  const here = places ?? (t.days?.[date] ?? []).map((id) => t.places?.find((p) => p.id === id)).filter((p): p is Place => !!p);
+const placesOn = (t: EndpointTrip, date: ISODate) => (t.days?.[date] ?? []).map((id) => t.places?.find((p) => p.id === id)).filter((p): p is Place => !!p);
+const mostlyFar = (ps: LatLng[], from: LatLng) => ps.length > 0 && ps.filter((p) => crowKm(p, from) > FAR_KM).length * 2 > ps.length;
+
+/** `prevPlaces`: the stops of the day before (Auto-Plan passes the plan it is building; otherwise the trip's own). */
+export function dayEndpoints(t: EndpointTrip, date: ISODate, places?: LatLng[], prevPlaces?: LatLng[]): Endpoints {
+  const here = places ?? placesOn(t, date);
   const base = baseForDay(t, date);
-  const far = !!base && here.length > 0 && here.filter((p) => crowKm(p, base) > FAR_KM).length * 2 > here.length;
+  const far = !!base && mostlyFar(here, base);
+  // the first far day after days at home is the travel day: it starts with the Shinkansen from the start point
+  const prev = prevPlaces ?? placesOn(t, addDays(date, -1));
+  const move = far && !mostlyFar(prev, base!);
   const fallback = far ? null : base;
   const stays = hotelStays(t.bookings);
-  if (!stays.length) return { start: fallback, end: fallback, ...(far ? { far: true as const } : {}) };
+  if (!stays.length) return { start: move ? base : fallback, end: fallback, ...(far ? { far: true as const } : {}), ...(move ? { move: true as const } : {}) };
   const overnightPrev = stays.find((s) => s.checkin < date && date <= s.checkout);
   const checkingIn = stays.find((s) => s.checkin === date);
   const stayingTonight = stays.find((s) => s.checkin <= date && date < s.checkout);
 
   const startStay = overnightPrev ?? checkingIn;
-  const start: BasePoint | null = startStay ? { name: startStay.name, ...startStay.pos } : fallback;
+  // checking in to the first hotel in another city: the night before was at the start point, so the day starts there
+  const arriving = !overnightPrev && !!checkingIn && !!base && crowKm(checkingIn.pos, base) > FAR_KM;
+  const start: BasePoint | null = arriving ? base : startStay ? { name: startStay.name, ...startStay.pos } : move ? base : fallback;
   // after the last check-out there is no hotel to go back to: the day ends at its last stop
   const lastCheckout = !!overnightPrev && overnightPrev.checkout === date && !stayingTonight;
   const endStay = stayingTonight ?? (lastCheckout ? undefined : overnightPrev);
   const end: BasePoint | null = endStay ? { name: endStay.name, ...endStay.pos } : lastCheckout ? null : startStay ? start : fallback;
-  return { start, end, ...(far && !startStay ? { far: true as const } : {}) };
+  return { start, end, ...(far && !startStay ? { far: true as const } : {}), ...((move && !startStay) || arriving ? { move: true as const } : {}) };
 }

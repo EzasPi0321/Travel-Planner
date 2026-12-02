@@ -14,18 +14,18 @@ const place = (id: string, dLat: number, over: Partial<Place> = {}): Place => ({
 
 describe('hand count (ask 15)', () => {
   // Points on one meridian, so the distance is R * dLat in radians: 6371 * 0.01 * pi / 180 = 1.11195 km per 0.01 degrees.
-  // Street km = crow km * 1.3. Walk = km * 12.5 min. Train = 8 + km * 2.2 min. Fare 180 up to 3 km.
-  // Leg 1 base -> A, 0.010 deg: 1.4455 km, walk 18 min, train 11 min.  Leg 2 A -> B, 0.002 deg: 0.2891 km, walk 4 min.
-  // Leg 3 B -> base, 0.012 deg: 1.7346 km, walk 22 min, train 12 min.
+  // Street km = crow km * 1.3. Walk = km * 12.5 min. Train = 8 + 6 (to and from the station) + km * 2.2 min. Fare 180 up to 3 km.
+  // Leg 1 base -> A, 0.010 deg: 1.4455 km, walk 18 min, train 17 min.  Leg 2 A -> B, 0.002 deg: 0.2891 km, walk 4 min.
+  // Leg 3 B -> base, 0.012 deg: 1.7346 km, walk 22 min, train 18 min.
   const A = place('A', 0.01), B = place('B', 0.012);
   const w = { start: 9 * 60, end: 21 * 60 };
-  it('balanced: train 11 + walk 4 + train 12 = 27 min, 360 yen', () => {
+  it('balanced: train 17 + walk 4 + train 18 = 39 min, 360 yen', () => {
     const s = simulateDay('2026-12-07', [A, B], base, w, 1);
-    expect(s.rows.map((r) => [r.leg.walk, r.leg.min])).toEqual([[false, 11], [true, 4]]);
-    expect(s.back).toMatchObject({ walk: false, min: 12 });
-    expect(s.moveMin).toBe(27);
+    expect(s.rows.map((r) => [r.leg.walk, r.leg.min])).toEqual([[false, 17], [true, 4]]);
+    expect(s.back).toMatchObject({ walk: false, min: 18 });
+    expect(s.moveMin).toBe(39);
     expect(s.yen).toBe(360);
-    expect(s.rows[1].start).toBe(9 * 60 + 11 + 60 + 4);
+    expect(s.rows[1].start).toBe(9 * 60 + 17 + 60 + 4);
   });
   it('cheapest walks up to 28 min: 18 + 4 + 22 = 44 min, 0 yen', () => {
     const s = simulateDay('2026-12-07', [A, B], base, w, 2);
@@ -33,7 +33,7 @@ describe('hand count (ask 15)', () => {
     expect(s.yen).toBe(0);
   });
   it('fastest never walks a leg the train does faster', () => {
-    expect(leg(base, A, 0)).toMatchObject({ walk: false, min: 11 });
+    expect(leg(base, A, 0)).toMatchObject({ walk: false, min: 17 });
     expect(leg(A, B, 0)).toMatchObject({ walk: true, min: 4 });
   });
 });

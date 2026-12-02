@@ -26,7 +26,7 @@ export type Change =
   | { kind: 'arrange'; bucket: Bucket; ids: string[] }
   | { kind: 'setDates'; start: ISODate; end: ISODate }
   /** trip settings; null clears an optional one */
-  | { kind: 'meta'; patch: { [K in 'name' | 'travellers' | 'weight' | 'planned' | 'unplacedWhy' | 'before' | 'base' | 'dayBases' | 'cities' | 'notInterested']?: Trip[K] | null } }
+  | { kind: 'meta'; patch: { [K in 'name' | 'travellers' | 'weight' | 'planned' | 'unplacedWhy' | 'before' | 'base' | 'dayBases' | 'cities' | 'notInterested' | 'pinned']?: Trip[K] | null } }
   | { kind: 'addBookings'; bookings: Booking[] }
   | { kind: 'removeBooking'; id: string }
   | { kind: 'vote'; placeId: string; on: boolean }
@@ -278,7 +278,7 @@ function stayers(have: string[], want: string[]): Set<string> {
   return keep;
 }
 
-const META_KEYS = ['name', 'travellers', 'weight', 'planned', 'unplacedWhy', 'before', 'base', 'dayBases', 'cities', 'notInterested'] as const;
+const META_KEYS = ['name', 'travellers', 'weight', 'planned', 'unplacedWhy', 'before', 'base', 'dayBases', 'cities', 'notInterested', 'pinned'] as const;
 
 /** The changes that turn trip `a` into trip `b`: how every existing edit in the app becomes shareable.
  *  Places move one at a time and edits send only the fields that changed, so a friend's edit made at the

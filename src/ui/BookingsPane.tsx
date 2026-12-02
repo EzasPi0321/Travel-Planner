@@ -21,7 +21,7 @@ interface Props {
   setAddingHotel: (v: boolean) => void;
   /** hint: the suggested area, when the form came from "Add booked" on a suggestion: the hotel's own name is asked for */
   hotelForm: { name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string };
-  setHotelForm: (f: { name: string; lat: string; lng: string; checkIn: string; checkOut: string }) => void;
+  setHotelForm: (f: Props["hotelForm"]) => void;
   onOpenImport: () => void;
   onOpenSettings: () => void;
   onAddBookings: (bs: Booking[]) => void;
@@ -49,6 +49,8 @@ export function BookingsPane({
 }: Props) {
   const [hotelHits, setHotelHits] = useState<PlaceHit[]>([]);
   const [hotelBusy, setHotelBusy] = useState(false);
+  /** what the last hotel search found, in words, so an empty search never looks like nothing happened */
+  const [hotelFindMsg, setHotelFindMsg] = useState('');
   const [copiedAddr, setCopiedAddr] = useState(false);
   const copyTimerRef = useRef<number | undefined>(undefined);
 
@@ -83,9 +85,12 @@ export function BookingsPane({
                   style={{ whiteSpace: 'nowrap' }}
                   disabled={!hotelForm.name.trim() || hotelBusy}
                   onClick={async () => {
-                    setHotelBusy(true);
-                    try { setHotelHits(await searchJapanPlaces(hotelForm.name, googleKey || undefined)); }
-                    catch { setHotelHits([]); }
+                    setHotelBusy(true); setHotelFindMsg('');
+                    try {
+                      const hits = await searchJapanPlaces(hotelForm.name, googleKey || undefined);
+                      setHotelHits(hits);
+                      if (!hits.length) setHotelFindMsg(`No match for "${hotelForm.name.trim()}". Try its area or street, for example "Sanjo, Kyoto", then pick the closest result.`);
+                    } catch { setHotelHits([]); setHotelFindMsg('Search is not reachable right now. Try again in a moment.'); }
                     finally { setHotelBusy(false); }
                   }}
                 >
@@ -102,8 +107,8 @@ export function BookingsPane({
                       type="button"
                       className="chip"
                       onClick={() => {
-                        setHotelForm({ ...hotelForm, name: h.name, lat: String(h.lat), lng: String(h.lng) });
-                        setHotelHits([]);
+                        setHotelForm({ ...hotelForm, name: h.name, lat: String(h.lat), lng: String(h.lng), hint: undefined });
+                        setHotelHits([]); setHotelFindMsg('');
                       }}
                     >
                       Pick
@@ -111,6 +116,17 @@ export function BookingsPane({
                   </div>
                 ))}
               </div>
+            )}
+            {hotelFindMsg && <p className="note" role="status">{hotelFindMsg}</p>}
+            {hotelForm.name.trim() && !hotelHits.length && !(Number.isFinite(parseFloat(hotelForm.lat)) && Number.isFinite(parseFloat(hotelForm.lng))) && (
+              <p className="note" role="status">
+                {resolveHotelPos(hotelForm.name)
+                  ? 'Not placed on the map yet: it will go at the city centre, so rides to and from it are rough. Use Find to place it.'
+                  : 'Not placed on the map yet, so days will start at their first stop. Use Find to place it.'}
+              </p>
+            )}
+            {hotelForm.hint && Number.isFinite(parseFloat(hotelForm.lat)) && !hotelHits.length && (
+              <p className="note">Placed at {hotelForm.hint} for now. Use Find with your hotel's name to place it exactly.</p>
             )}
             <div className="fr"><span>Dates</span>
               <div className="two dates-two">

@@ -1,0 +1,36 @@
+FAIL hand-pins: seeded defect: the code before this fix (src/plan/autoplan.ts src/plan/trip.ts src/types.ts at HEAD)
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run src/plan/pins.test.ts
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/Users/Danie/Desktop/Travel Planner[39m
+
+ [31m❯[39m src/plan/pins.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[90m 27[2mms[22m[39m
+[31m   [31m×[31m hand-placed stops[2m > [22mPN1 a stop moved to a day by hand is still on that day after Plan again, and every rule is kept[90m 14[2mms[22m[31m[39m
+[31m     → expected undefined to be '2026-12-08' // Object.is equality[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/plan/pins.test.ts[2m > [22mhand-placed stops[2m > [22mPN1 a stop moved to a day by hand is still on that day after Plan again, and every rule is kept
+[31m[1mAssertionError[22m: expected undefined to be '2026-12-08' // Object.is equality[39m
+
+[32m- Expected:[39m 
+"2026-12-08"
+
+[31m+ Received:[39m 
+undefined
+
+[36m [2m❯[22m src/plan/pins.test.ts:[2m18:34[22m[39m
+    [90m 16| [39m      [35mconst[39m to [33m=[39m days[33m.[39m[34mfind[39m((d) [33m=>[39m d [33m!==[39m [35mfrom[39m)[33m![39m[33m;[39m
+    [90m 17| [39m      [35mconst[39m moved [33m=[39m [34mmovePlace[39m(t0[33m,[39m id[33m,[39m to)[33m;[39m
+    [90m 18| [39m      [34mexpect[39m(moved[33m.[39mpinned[33m?.[39m[id])[33m.[39m[34mtoBe[39m(to)[33m;[39m
+    [90m   | [39m                                 [31m^[39m
+    [90m 19| [39m      [35mconst[39m r [33m=[39m [34mautoPlan[39m(moved[33m,[39m w)[33m;[39m
+    [90m 20| [39m      [34mexpect[39m(r[33m.[39mdays[to])[33m.[39m[34mtoContain[39m(id)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 22:02:18
+[2m   Duration [22m 2.17s[2m (transform 77ms, setup 0ms, collect 97ms, tests 27ms, environment 0ms, prepare 61ms)[22m
+

@@ -18,8 +18,15 @@ const stripBucket = (b: NonNullable<Trip['before']>, id: string): NonNullable<Tr
   days: Object.fromEntries(Object.entries(b.days).map(([d, ids]) => [d, ids.filter((x) => x !== id)])),
 });
 
+const unpin = (p: Trip['pinned'], id: string) => {
+  if (!p || !(id in p)) return p;
+  const { [id]: _gone, ...rest } = p; void _gone;
+  return Object.keys(rest).length ? rest : undefined;
+};
+
 const strip = (t: Trip, id: string): Trip => ({
   ...t,
+  pinned: unpin(t.pinned, id),
   wishlist: t.wishlist.filter((x) => x !== id),
   unplaced: t.unplaced.filter((x) => x !== id),
   days: Object.fromEntries(Object.entries(t.days).map(([d, ids]) => [d, ids.filter((x) => x !== id)])),
@@ -49,7 +56,8 @@ export function movePlace(t: Trip, id: string, to: ISODate | 'wish', index?: num
   if (to === 'wish') return { ...s, wishlist: [...s.wishlist, id], planned: false };
   const list = [...(s.days[to] ?? [])];
   list.splice(index === undefined ? list.length : Math.max(0, Math.min(index, list.length)), 0, id);
-  return { ...s, days: { ...s.days, [to]: list }, planned: false };
+  // put on a day by hand: the next Auto-Plan keeps it on this day
+  return { ...s, days: { ...s.days, [to]: list }, planned: false, pinned: { ...(s.pinned ?? {}), [id]: to } };
 }
 
 /** Change dates. Places on days that no longer exist go back to the wishlist, never lost. */

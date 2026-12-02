@@ -1,0 +1,36 @@
+FAIL replan-after-hand: seeded defect: the code before this fix (src/App.tsx at HEAD)
+npm notice run travel-planner@0.1.0 npx
+npm notice run ^"vitest^" run src/collab/groupUi.test.ts -t RP2 --testTimeout=20000
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/Users/Danie/Desktop/Travel Planner[39m
+
+[90mstderr[2m | src/collab/groupUi.test.ts[2m > [22m[2mgroup member removal and share link preview/join UI[2m > [22m[2mRP2 after a friend moves a stop by hand, Smart Auto-Plan still asks, and the moved stop stays on its day
+[22m[39mError: Could not parse CSS stylesheet
+
+ [31m❯[39m src/collab/groupUi.test.ts [2m([22m[2m9 tests[22m[2m | [22m[31m1 failed[39m[2m | [22m[33m8 skipped[39m[2m)[22m[33m 386[2mms[22m[39m
+[31m   [31m×[31m group member removal and share link preview/join UI[2m > [22mRP2 after a friend moves a stop by hand, Smart Auto-Plan still asks, and the moved stop stays on its day[33m 386[2mms[22m[31m[39m
+[31m     → expected 'Japan Trip2 travellers, 3 daysMon, 7 …' to contain 'Re-plan everyone\'s days?'[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/collab/groupUi.test.ts[2m > [22mgroup member removal and share link preview/join UI[2m > [22mRP2 after a friend moves a stop by hand, Smart Auto-Plan still asks, and the moved stop stays on its day
+[31m[1mAssertionError[22m: expected 'Japan Trip2 travellers, 3 daysMon, 7 …' to contain 'Re-plan everyone\'s days?'[39m
+
+Expected: [32m"Re-plan everyone's days?"[39m
+Received: [31m"Japan Trip2 travellers, 3 daysMon, 7 Dec – Wed, 9 Dec · BalancedDXGStartEndFastestBalancedCheapest←→to navigatePlanPlanFlightsFlightsBookingsBookingsMoneyMoney←→to navigatePlan againAdd placeFastestBalancedCheapest←→to navigateSaved −0h 35m · travel 6h 19m−0h 35m and ¥240 saved · Tokyo Subway 72-hour Ticket (¥1,500) saves ¥1,490 · Undo Auto-PlanTravel 6h 19m in total: 5h 52m on transport, 27m walkingCalendar (.ics) · Copy itinerary · Save (.md)No hotel booked yetFind stays for your stopsBest areas for your stopsLink Claude keyTokyo Station area (Tokyo) Tokyo · Mon, 7 Dec – Wed, 9 DecClosest hub to 13 of your stops (Senso-ji, Tokyo Skytree, Tokyo National Museum…).Booking.comTrip.comAdd bookedDay 1 · Mon, 7 Dec1h 41m travel (1h 41m transport · 0m walk) · ¥810 · Google Maps10:04 → 10:30 · train 26 min · ¥21010:30teamLab PlanetsToyosu · 120 min · ¥3,800 entryTicket Mon, 7 Dec 10:30Lunch nearbyDirectionsMove teamLab PlanetsDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 26 min · ¥21012:56Tokyo TowerShiba · 60 min · ¥1,200 entryDirectionsMove Tokyo TowerDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 29 min · ¥21014:25AkihabaraAkihabara · 90 minDirectionsMove AkihabaraDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 20 min back to Tokyo Station area, ~16:15Day 2 · Tue, 8 Dec1h 56m travel (1h 39m transport · 17m walk) · ¥880 · Google Mapstrain 19 min · ¥18009:19Tsukiji Outer MarketTsukiji · 75 minOpen that dayDirectionsMove Tsukiji Outer MarketDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 32 min · ¥26011:06Tokyo SkytreeOshiage · 90 min · ¥2,100 entryLunch nearbyDirectionsMove Tokyo SkytreeDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 18 min · ¥18012:54Senso-jiAsakusa · 75 minDirectionsMove Senso-jiDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 30 min · ¥26014:39GinzaGinza · 90 minDirectionsMove GinzaDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from tripwalk 17 min back to Tokyo Station area, ~16:26Day 3 · Wed, 9 Dec2h 42m travel (2h 32m transport · 10m walk) · ¥1,300 · Google Maps09:04 → 09:30 · train 26 min · ¥21009:30Tokyo National MuseumUeno · 120 min · ¥1,000 entryOpen that dayLunch nearbyDirectionsMove Tokyo National MuseumDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 34 min · ¥26012:04Shinjuku GyoenShinjuku · 75 min · ¥500 entryOpen that dayDirectionsMove Shinjuku GyoenDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 23 min · ¥21013:42Shibuya CrossingShibuya · 30 minDirectionsMove Shibuya CrossingDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 18 min · ¥18014:30Takeshita StreetHarajuku · 45 minDirectionsMove Takeshita StreetDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from tripwalk 10 min15:25Meiji JinguHarajuku · 60 minDirectionsMove Meiji JinguDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 19 min · ¥18017:00Omoide YokochoShinjuku · 60 minWait 16 min for openingDinner nearbyDirectionsMove Omoide YokochoDay 1 · Mon, 7 DecDay 2 · Tue, 8 DecDay 3 · Wed, 9 DecWishlistEdit details…Remove from triptrain 32 min back to Tokyo Station area, ~18:32WishlistEmptyTimes and fares are estimates from distance. Opening hours are typical values.All daysDay 1Day 2Day 3Solid: train · Dotted: walk"[39m
+
+[36m [2m❯[22m src/collab/groupUi.test.ts:[2m451:35[22m[39m
+    [90m449| [39m    [35mconst[39m btn [33m=[39m [33mArray[39m[33m.[39m[35mfrom[39m(container[33m.[39m[34mquerySelectorAll[39m([32m'button'[39m))[33m.[39m[34mfind[39m(…
+    [90m450| [39m    [35mawait[39m [34mact[39m([35masync[39m () [33m=>[39m { btn[33m.[39m[34mclick[39m()[33m;[39m [35mawait[39m [34mflushMicrotasks[39m()[33m;[39m })[33m;[39m
+    [90m451| [39m    [34mexpect[39m(container[33m.[39mtextContent)[33m.[39m[34mtoContain[39m([32m"Re-plan everyone's days?"[39m…
+    [90m   | [39m                                  [31m^[39m
+    [90m452| [39m    [34mexpect[39m(container[33m.[39mtextContent)[33m.[39m[34mtoContain[39m([32m'moved by hand stays on it[39m…
+    [90m453| [39m    [35mconst[39m replan [33m=[39m [33mArray[39m[33m.[39m[35mfrom[39m(container[33m.[39m[34mquerySelectorAll[39m([32m'button'[39m))[33m.[39m[34mfi[39m…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[33m8 skipped[39m[90m (9)[39m
+[2m   Start at [22m 22:02:22
+[2m   Duration [22m 4.68s[2m (transform 294ms, setup 0ms, collect 1.80s, tests 386ms, environment 414ms, prepare 61ms)[22m
+

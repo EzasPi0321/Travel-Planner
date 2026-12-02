@@ -1,6 +1,6 @@
 // A Tokyo + Kyoto trip before any hotel is booked (ship test round 7: F2).
 import { describe, expect, it } from 'vitest';
-import { autoPlan, applyPlan, checkPlan, UNEVEN } from './autoplan';
+import { autoPlan, applyPlan, checkPlan } from './autoplan';
 import { fare, leg } from './geo';
 import { simulateTrip, summarize } from './trip';
 import { dayEndpoints } from './schedule';
@@ -26,7 +26,7 @@ describe('two cities, no hotel yet', () => {
     expect(fare(tokyoStn, { lat: 35.7148, lng: 139.7967 })).toBe(210);
   });
 
-  it('TC2 each city gets consecutive days, no day is a Shinkansen return trip, and every rule is kept', () => {
+  it('TC2 each city gets consecutive days, the move day starts with the Shinkansen, no return day trips, every rule kept', () => {
     for (const w of [0, 1, 2] as const) {
       const t = tokyoKyoto();
       const r = autoPlan(t, w);
@@ -37,8 +37,12 @@ describe('two cities, no hotel yet', () => {
         .map((d) => (planned.days[d].map((id) => byId.get(id)!.city ?? 'Tokyo').filter((c) => c === 'Kyoto').length * 2 > planned.days[d].length ? 'Kyoto' : 'Tokyo'));
       // Tokyo days then Kyoto days, never back and forth
       expect(cityOfDay.join(','), `weight ${w}`).toMatch(/^(Tokyo,)*Tokyo(,Kyoto)+$|^(Kyoto,)*Kyoto(,Tokyo)+$/);
-      const longLegs = simulateTrip(planned, w).flatMap((d) => [...d.rows.map((x) => x.leg), ...(d.back ? [d.back] : [])]).filter((l) => l.mode === 'shinkansen');
-      expect(longLegs, `weight ${w}`).toEqual([]);
+      // exactly one Shinkansen: the ride to the other city, first thing on its first day (round 8: F3); no return day trips
+      const sims = simulateTrip(planned, w);
+      const longLegs = sims.flatMap((d) => [...d.rows.map((x, i) => ({ l: x.leg, first: i === 0, date: d.date })), ...(d.back ? [{ l: d.back, first: false, date: d.date }] : [])]).filter((x) => x.l.mode === 'shinkansen');
+      expect(longLegs.length, `weight ${w}`).toBe(1);
+      expect(longLegs[0].first, `weight ${w}`).toBe(true);
+      expect(longLegs[0].l.yen, `weight ${w}`).toBeGreaterThan(12_000);
     }
   });
 
@@ -61,7 +65,7 @@ describe('two cities, no hotel yet', () => {
     expect(dayEndpoints({ ...t, bookings: [hotel] }, '2027-03-26').end?.name).toBe('Hotel Gracery Kyoto Sanjo');
   });
 
-  it('TC5 days are even: no packed day next to a nearly empty one, with hotels booked or not (round 7: F9)', () => {
+  it('TC5 days are even in time: no long day next to a short one, with hotels booked or not (rounds 7 and 8: F9, F5)', () => {
     const tk = { lat: 35.6948, lng: 139.7016 }, ky = { lat: 35.0094, lng: 135.7681 };
     const hotels = [
       { id: 'h1', kind: 'hotel' as const, title: 'Hotel Gracery Shinjuku', events: [
@@ -75,9 +79,19 @@ describe('two cities, no hotel yet', () => {
       const t = { ...tokyoKyoto(), bookings };
       const r = autoPlan(t, w);
       expect(checkPlan(t, r, w), `hotels ${bookings.length} weight ${w}`).toEqual([]);
-      const counts = Object.values(r.days).filter((d) => d.length).map((d) => d.length);
-      expect(Math.max(...counts) - Math.min(...counts), `hotels ${bookings.length} weight ${w}: ${counts}`).toBeLessThan(UNEVEN);
+      // even by time, not by count: a Shinkansen day with one stop is as long as a city day with four (round 8: F5)
+      const spans = simulateTrip(applyPlan(t, r, w), w).filter((d) => d.rows.length)
+        .map((d) => (d.back ? d.backAt : d.rows[d.rows.length - 1].end) - (d.rows[0].arrive - d.rows[0].leg.min));
+      expect(Math.max(...spans) - Math.min(...spans), `hotels ${bookings.length} weight ${w}: ${spans}`).toBeLessThan(150);
     }
+  });
+
+  it('TC6 a short hop is walked, not a 11-minute train, and a week has some walking (round 8: F7)', () => {
+    const gion = CATALOGUE.find((p) => p.name.startsWith('Gion'))!, nishiki = CATALOGUE.find((p) => p.name.startsWith('Nishiki'))!;
+    expect(leg(gion, nishiki, 1).walk).toBe(true);
+    const t = tokyoKyoto();
+    const s = summarize(applyPlan(t, autoPlan(t, 1), 1));
+    expect(s.walkMin).toBeGreaterThan(0);
   });
 });
 

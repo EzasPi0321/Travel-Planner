@@ -1274,3 +1274,89 @@ ts	id	event	commit	hash	note	result
 2026-12-02T10:10:42Z	replan-asks	sync	d547845	67272857088494be	read: round 7 minor fixes (host start card, implied cities, activity one line per Auto-Plan, folded totals, wording, hotel name, date fields)	holds
 2026-12-02T10:10:42Z	next-up	run	d547845	2a13cab5c12104b1	exit 0, 5.1 s	holds
 2026-12-02T10:10:48Z	next-up	sync	d547845	2a13cab5c12104b1	read: round 7 minor fixes (host start card, implied cities, activity one line per Auto-Plan, folded totals, wording, hotel name, date fields)	holds
+2026-12-02T11:02:32Z	hand-pins	add	b47be81	4758d944c8b72049	A stop moved to a day by hand stays on that day when Auto-Plan runs again (a ticket's own date still wins), every rule kept; the pin goes when it is moved to the wishlist or removed; an afternoon landing still gets an evening stop	unchecked
+2026-12-02T11:02:33Z	replan-after-hand	add	b47be81	6ae7a0e312aa9574	In a group, after a friend moves a stop by hand, Smart Auto-Plan asks first, says the hand-moved stop stays, and the stop is still on its day after Re-plan	unchecked
+2026-12-02T11:02:33Z	city-move-walks	add	b47be81	c2517c083ed119ef	The first day in another city starts with one Shinkansen leg priced over 12000 yen, days are even in time within 150 minutes, and a short hop like Gion to Nishiki is walked	unchecked
+2026-12-02T11:02:34Z	hand-pins	run	b47be81	4758d944c8b72049	exit 0, 3.8 s	holds
+2026-12-02T11:02:38Z	replan-after-hand	run	b47be81	6ae7a0e312aa9574	exit 0, 6.3 s	holds
+2026-12-02T11:02:44Z	city-move-walks	run	b47be81	c2517c083ed119ef	exit 0, 4 s	holds
+2026-12-02T11:02:49Z	plan-no-loss	run	b47be81	c3c624a168542cbf	exit 0, 9 s	holds
+2026-12-02T11:02:59Z	plan-no-loss	sync	b47be81	c3c624a168542cbf	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:02:59Z	plan-closed-days	run	b47be81	c3c624a168542cbf	exit 0, 9.6 s	holds
+2026-12-02T11:03:09Z	plan-closed-days	sync	b47be81	c3c624a168542cbf	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:03:10Z	plan-hours	run	b47be81	c3c624a168542cbf	exit 0, 8.8 s	holds
+2026-12-02T11:03:19Z	plan-hours	sync	b47be81	c3c624a168542cbf	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:03:19Z	plan-bookings	run	b47be81	c3c624a168542cbf	exit 0, 9.1 s	holds
+2026-12-02T11:03:29Z	plan-bookings	sync	b47be81	c3c624a168542cbf	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:03:29Z	plan-time-sums	run	b47be81	c3c624a168542cbf	exit 0, 9.4 s	holds
+2026-12-02T11:03:39Z	plan-time-sums	sync	b47be81	c3c624a168542cbf	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:03:39Z	plan-finishes	run	b47be81	c3c624a168542cbf	exit 0, 3.8 s	holds
+2026-12-02T11:03:43Z	plan-finishes	sync	b47be81	c3c624a168542cbf	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:03:44Z	trip-edits	run	b47be81	a9a2cf6d87c1ed07	exit 0, 3.8 s	holds
+2026-12-02T11:03:48Z	trip-edits	sync	b47be81	a9a2cf6d87c1ed07	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:03:49Z	plan-stable	run	b47be81	c3c624a168542cbf	exit 0, 15 s	holds
+2026-12-02T11:04:04Z	plan-stable	sync	b47be81	c3c624a168542cbf	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:04Z	plan-cheaper	run	b47be81	ba82b3b85b44fdde	exit 0, 5.7 s	holds
+2026-12-02T11:04:10Z	plan-cheaper	sync	b47be81	ba82b3b85b44fdde	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:11Z	group-merge	run	b47be81	d87e0331a303de52	exit 0, 4.6 s	holds
+2026-12-02T11:04:16Z	group-merge	sync	b47be81	d87e0331a303de52	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:16Z	group-once	run	b47be81	d87e0331a303de52	exit 0, 4.8 s	holds
+2026-12-02T11:04:22Z	group-once	sync	b47be81	d87e0331a303de52	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:22Z	group-replay	run	b47be81	d87e0331a303de52	exit 0, 5 s	holds
+2026-12-02T11:04:27Z	group-replay	sync	b47be81	d87e0331a303de52	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:28Z	group-members	run	b47be81	d87e0331a303de52	exit 0, 3.9 s	holds
+2026-12-02T11:04:32Z	group-members	sync	b47be81	d87e0331a303de52	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:33Z	group-moves	run	b47be81	d87e0331a303de52	exit 0, 4.9 s	holds
+2026-12-02T11:04:38Z	group-moves	sync	b47be81	d87e0331a303de52	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:38Z	group-fields	run	b47be81	d87e0331a303de52	exit 0, 3.9 s	holds
+2026-12-02T11:04:43Z	group-fields	sync	b47be81	d87e0331a303de52	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:43Z	group-gate	run	b47be81	d87e0331a303de52	exit 0, 3.9 s	holds
+2026-12-02T11:04:47Z	group-gate	sync	b47be81	d87e0331a303de52	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:48Z	group-undo	run	b47be81	e1263050f8087701	exit 0, 3.9 s	holds
+2026-12-02T11:04:52Z	group-undo	sync	b47be81	e1263050f8087701	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:53Z	server-overlap	run	b47be81	0c32e611bff67acb	exit 0, 4 s	holds
+2026-12-02T11:04:57Z	server-overlap	sync	b47be81	0c32e611bff67acb	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:04:57Z	server-members	run	b47be81	0c32e611bff67acb	exit 0, 3.9 s	holds
+2026-12-02T11:05:02Z	server-members	sync	b47be81	0c32e611bff67acb	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:02Z	server-file	run	b47be81	0c32e611bff67acb	exit 0, 3.9 s	holds
+2026-12-02T11:05:06Z	server-file	sync	b47be81	0c32e611bff67acb	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:07Z	ideas-group-sync	run	b47be81	85eaa8954ab5078e	exit 0, 3.9 s	holds
+2026-12-02T11:05:11Z	ideas-group-sync	sync	b47be81	85eaa8954ab5078e	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:12Z	nostart-day	run	b47be81	0753306bf07de563	exit 0, 3.8 s	holds
+2026-12-02T11:05:16Z	nostart-day	sync	b47be81	0753306bf07de563	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:16Z	nostart-plan	run	b47be81	a068ef4e7fc3b9b0	exit 0, 3.9 s	holds
+2026-12-02T11:05:20Z	nostart-plan	sync	b47be81	a068ef4e7fc3b9b0	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:21Z	nostart-group	run	b47be81	c5836ad01cf4e18b	exit 0, 3.8 s	holds
+2026-12-02T11:05:25Z	nostart-group	sync	b47be81	c5836ad01cf4e18b	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:25Z	travel-split	run	b47be81	21ff2664c81f398d	exit 0, 3.8 s	holds
+2026-12-02T11:05:30Z	travel-split	sync	b47be81	21ff2664c81f398d	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:30Z	aud-group	run	b47be81	201965195c6b5c78	exit 0, 3.8 s	holds
+2026-12-02T11:05:34Z	aud-group	sync	b47be81	201965195c6b5c78	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:35Z	keys-removed	run	b47be81	7edd41d68e1552d6	exit 0, 3.9 s	holds
+2026-12-02T11:05:39Z	keys-removed	sync	b47be81	7edd41d68e1552d6	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:39Z	admin-rights	run	b47be81	ebc8ed6e48bdb7e3	exit 0, 3.8 s	holds
+2026-12-02T11:05:43Z	admin-rights	sync	b47be81	ebc8ed6e48bdb7e3	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:44Z	admin-remove	run	b47be81	ebc8ed6e48bdb7e3	exit 0, 3.8 s	holds
+2026-12-02T11:05:48Z	admin-remove	sync	b47be81	ebc8ed6e48bdb7e3	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:48Z	gflights-old-way	run	b47be81	0ce3f96672c04abe	exit 0, 4.8 s	holds
+2026-12-02T11:05:54Z	gflights-old-way	sync	b47be81	0ce3f96672c04abe	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:05:54Z	gflights-shared-time	run	b47be81	0ce3f96672c04abe	exit 0, 4.8 s	holds
+2026-12-02T11:05:59Z	gflights-shared-time	sync	b47be81	0ce3f96672c04abe	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:06:00Z	gflights-away	run	b47be81	0ce3f96672c04abe	exit 0, 4.9 s	holds
+2026-12-02T11:06:05Z	gflights-away	sync	b47be81	0ce3f96672c04abe	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:06:05Z	gflights-plan-rules	run	b47be81	d6b7ad9a50e59c6c	exit 0, 5.3 s	holds
+2026-12-02T11:06:11Z	gflights-plan-rules	sync	b47be81	d6b7ad9a50e59c6c	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:06:12Z	gflights-sync	run	b47be81	cf1f4962e715c1f1	exit 0, 5 s	holds
+2026-12-02T11:06:17Z	gflights-sync	sync	b47be81	cf1f4962e715c1f1	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:06:18Z	move-race	run	b47be81	dbca13e3d066810c	exit 0, 3.9 s	holds
+2026-12-02T11:06:22Z	move-race	sync	b47be81	dbca13e3d066810c	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:06:22Z	plan-no-long-wait	run	b47be81	25dbadec2c52b591	exit 0, 3.8 s	holds
+2026-12-02T11:06:27Z	plan-no-long-wait	sync	b47be81	25dbadec2c52b591	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:06:27Z	rough-edges	run	b47be81	f4f45c834cc1f6a5	exit 0, 5.2 s	holds
+2026-12-02T11:06:33Z	rough-edges	sync	b47be81	f4f45c834cc1f6a5	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:06:33Z	offline-group	run	b47be81	9aad808e7b781188	exit 0, 6 s	holds
+2026-12-02T11:06:39Z	offline-group	sync	b47be81	9aad808e7b781188	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:06:40Z	two-city-plan	run	b47be81	a2341c68a86b46b5	exit 0, 3.9 s	holds
+2026-12-02T11:06:44Z	two-city-plan	sync	b47be81	a2341c68a86b46b5	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:06:45Z	replan-asks	run	b47be81	6ae7a0e312aa9574	exit 0, 6.3 s	holds
+2026-12-02T11:06:51Z	replan-asks	sync	b47be81	6ae7a0e312aa9574	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds

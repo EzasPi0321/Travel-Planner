@@ -209,9 +209,12 @@ export function App() {
   // In a group a re-plan rearranges everyone's days, including stops friends placed by hand: ask first.
   const sharedPlan = groupMembers.length > 1;
   const askReplan = useCallback((w: 0 | 1 | 2, why = '') => {
-    if (!sharedPlan || !trip.planned) { runPlan(w); return; }
-    setBanner({ text: `${why}Re-plan everyone's days? Stops people moved by hand go back to where Auto-Plan puts them.`, replan: w });
-  }, [sharedPlan, trip.planned, runPlan]);
+    // ask whenever anything is on a day, planned or moved by hand: a hand move must never be undone without a word
+    const anyPlanned = Object.values(trip.days).some((d) => d.length > 0);
+    if (!sharedPlan || !anyPlanned) { runPlan(w); return; }
+    const hand = Object.keys(trip.pinned ?? {}).length;
+    setBanner({ text: `${why}Re-plan everyone's days?${hand ? ` The ${hand === 1 ? 'stop' : `${hand} stops`} people moved by hand stay${hand === 1 ? 's' : ''} on ${hand === 1 ? 'its' : 'their'} day.` : ''}`, replan: w });
+  }, [sharedPlan, trip.days, trip.pinned, runPlan]);
 
   const undoPlan = useCallback(() => {
     update((t) => (t.before ? { ...t, ...t.before, planned: false, before: undefined, unplacedWhy: undefined } : t));
@@ -300,6 +303,8 @@ export function App() {
     window.setTimeout(() => go('auto'), 700);
   }, []);
   const { today, nowMin } = useNow();
+  /** the days whose plan breaks a rule, by number */
+  const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && !x.ok ? i + 1 : 0)).filter(Boolean), [sims]);
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
   // during the trip, open on today's day
   const openedOnToday = useRef(false);
@@ -317,9 +322,9 @@ export function App() {
   } : undefined), [trip, flash]);
 
   const onWeight = useCallback((w: 0 | 1 | 2) => {
-    if (trip.planned) askReplan(w, `${(['Fastest', 'Balanced', 'Cheapest'] as const)[w]} changes the plan. `);
+    if (trip.planned || (sharedPlan && Object.values(trip.days).some((d) => d.length > 0))) askReplan(w, `${(['Fastest', 'Balanced', 'Cheapest'] as const)[w]} changes the plan. `);
     else update((t) => ({ ...t, weight: w }));
-  }, [trip.planned, askReplan, update]);
+  }, [trip.planned, trip.days, sharedPlan, askReplan, update]);
 
   const onAddPlaceOpen = useCallback(() => setModal({ kind: 'add', picked: null }), []);
   const onFood = useCallback((place: Place, meal: 'lunch' | 'dinner', at: number) => setModal({ kind: 'food', place, meal, at }), []);
@@ -462,6 +467,16 @@ export function App() {
                 />
               )}
               {up && <NextUp up={up} onDir={(to) => setModal({ kind: 'dir', to, base: undefined })} onShowDay={showDay} />}
+              {/* a plan that no longer works (a new flight, a hotel, a moved stop): say which days, and offer the fix until
+                  someone takes it, instead of a banner that can be missed */}
+              {!previewingJoin && brokenDays.length > 0 && banner?.replan === undefined && (
+                <div className="banner" role="status" style={{ margin: '8px 20px' }}>
+                  <span>
+                    {brokenDays.length === 1 ? `Day ${brokenDays[0]} no longer works` : `Days ${brokenDays.join(', ')} no longer work`}: some stops run late, are closed or miss a ticket time.{' '}
+                    <button className="linkbtn" onClick={() => askReplan(displayTrip.weight)}>Re-plan</button>
+                  </span>
+                </div>
+              )}
               {sims.map((s, i) => (
                 <DayBlock
                   key={s.date}
