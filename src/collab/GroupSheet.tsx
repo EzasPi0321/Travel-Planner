@@ -63,12 +63,14 @@ const dayName = (s: SharedState, d: string) => {
 
 /** Activity lines, newest first. A run of moves by one person (Auto-Plan sends one per place) becomes one line. */
 export function activityLines(s: SharedState, max = 12): { id: string; author: string; text: string; at: string }[] {
-  const out: { id: string; author: string; text: string; at: string; moves?: Set<string> }[] = [];
+  const out: { id: string; author: string; text: string; at: string; moves?: Set<string>; plan?: number }[] = [];
   for (const e of [...s.recent].reverse()) {
     if (e.author === 'email' && e.change.kind !== 'addBookings') continue;
     const prev = out[out.length - 1];
     const text = describe(e, s);
     if (!text) continue;
+    // the moves an Auto-Plan makes arrive with it: they are part of "ran Auto-Plan", not a second line
+    if (prev?.plan !== undefined && prev.author === e.author && e.change.kind === 'move' && Math.abs(prev.plan - Date.parse(e.at)) < 3000) continue;
     if (prev && prev.author === e.author && e.change.kind === 'move' && prev.moves) {
       // count places, not changes: the same place moved twice is one place
       prev.moves.add(e.change.id);
@@ -76,10 +78,11 @@ export function activityLines(s: SharedState, max = 12): { id: string; author: s
       continue;
     }
     if (prev && prev.author === e.author && prev.text === text) continue;
-    out.push({ id: e.id, author: e.author, text, at: e.at, moves: e.change.kind === 'move' ? new Set([e.change.id]) : undefined });
+    const ranPlan = e.change.kind === 'meta' && !!e.change.patch.planned;
+    out.push({ id: e.id, author: e.author, text, at: e.at, moves: e.change.kind === 'move' ? new Set([e.change.id]) : undefined, ...(ranPlan ? { plan: Date.parse(e.at) } : {}) });
     if (out.length > max) break;
   }
-  return out.slice(0, max).map(({ moves: _m, ...line }) => line);
+  return out.slice(0, max).map(({ moves: _m, plan: _p, ...line }) => line);
 }
 
 const memberName = (s: SharedState, id: string) => s.members.find((m) => m.id === id)?.name ?? 'someone';

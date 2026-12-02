@@ -1,35 +1,36 @@
-FAIL rough-edges: seeded defect: the activity list before this fix (src/collab/GroupSheet.tsx at HEAD)
+FAIL rough-edges: seeded defect: Auto-Plan's moves are listed as a second activity line
 npm notice run travel-planner@0.1.0 npx
-npm notice run ^"vitest^" run src/ui/roughEdges.test.ts -t RE2
+npm notice run ^"vitest^" run src/ui/roughEdges.test.ts
 
- RUN  v2.1.8 C:/Users/Danie/Desktop/Travel Planner
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/Users/Danie/Desktop/Travel Planner[39m
 
- ❯ src/ui/roughEdges.test.ts (3 tests | 1 failed | 2 skipped) 8ms
-   × rough edges > RE2 moving one stop reads as one move, never as "changed trip settings" 7ms
-     → expected true to be false // Object.is equality
+ [31m❯[39m src/ui/roughEdges.test.ts [2m([22m[2m4 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[90m 15[2mms[22m[39m
+[31m   [31m×[31m rough edges[2m > [22mRE4 one Auto-Plan is one line, and a hand move made just before it still shows (round 7: F13)[90m 9[2mms[22m[31m[39m
+[31m     → expected 'Mia moved 13 places' to match /^Mia moved .+ to Day 1$/[39m
 
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 1 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
 
- FAIL  src/ui/roughEdges.test.ts > rough edges > RE2 moving one stop reads as one move, never as "changed trip settings"
-AssertionError: expected true to be false // Object.is equality
+[31m[1m[7m FAIL [27m[22m[39m src/ui/roughEdges.test.ts[2m > [22mrough edges[2m > [22mRE4 one Auto-Plan is one line, and a hand move made just before it still shows (round 7: F13)
+[31m[1mAssertionError[22m: expected 'Mia moved 13 places' to match /^Mia moved .+ to Day 1$/[39m
 
-- Expected
-+ Received
+[32m- Expected:[39m 
+/^Mia moved .+ to Day 1$/
 
-- false
-+ true
+[31m+ Received:[39m 
+"Mia moved 13 places"
 
- ❯ src/ui/roughEdges.test.ts:36:55
-     34|     s = applyAll(s, diffTrips(s.trip, movePlace(s.trip, ids[0], 'wish'…
-     35|     const lines = activityLines(s).map((l) => l.text);
-     36|     expect(lines.some((x) => x.includes('settings'))).toBe(false);
-       |                                                       ^
-     37|     expect(lines[0]).toMatch(/^Mia moved .+ to the wishlist$/);
-     38|     // the same place moved twice is one place, not "2 places"
+[36m [2m❯[22m src/ui/roughEdges.test.ts:[2m62:22[22m[39m
+    [90m 60| [39m    [35mconst[39m lines [33m=[39m [34mactivityLines[39m(s)[33m.[39m[34mmap[39m((l) [33m=>[39m l[33m.[39mtext)[33m;[39m
+    [90m 61| [39m    [34mexpect[39m(lines[[34m0[39m])[33m.[39m[34mtoBe[39m([32m'Mia ran Auto-Plan'[39m)[33m;[39m
+    [90m 62| [39m    [34mexpect[39m(lines[[34m1[39m])[33m.[39m[34mtoMatch[39m([36m/^Mia moved .+ to Day 1$/[39m)[33m;[39m
+    [90m   | [39m                     [31m^[39m
+    [90m 63| [39m  })[33m;[39m
+    [90m 64| [39m})[33m;[39m
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
 
- Test Files  1 failed (1)
-      Tests  1 failed | 2 skipped (3)
-   Start at  17:48:04
-   Duration  2.97s (transform 175ms, setup 0ms, collect 923ms, tests 8ms, environment 0ms, prepare 55ms)
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m3 passed[39m[22m[90m (4)[39m
+[2m   Start at [22m 21:10:03
+[2m   Duration [22m 3.56s[2m (transform 189ms, setup 0ms, collect 1.51s, tests 15ms, environment 0ms, prepare 59ms)[22m
+

@@ -923,3 +923,16 @@ h2:first-child { margin-top: 0; }
 .arrival-row { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
 .arrival-row .dot { width: 8px; height: 8px; border-radius: 50%; align-self: center; }
 .zone.away { color: var(--warn, #B45309); }
+
+/* the host's first screen on their own computer */
+.start-card > span { display: flex; flex-direction: column; gap: 8px; }
+.start-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.start-row input { flex: 1; min-width: 160px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); font: inherit; background: var(--paper); color: var(--ink); }
+
+/* plan totals and exports: one tappable line on small screens, open on bigger ones */
+.totals > summary { cursor: pointer; font-size: 13px; color: var(--mute); padding: 4px 0; list-style-position: inside; }
+.totals[open] > summary { display: none; }
+
+/* hotel dates: wrap onto two lines rather than clip "28/03/202" */
+.dates-two { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.dates-two input { min-width: 0; }

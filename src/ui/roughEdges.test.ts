@@ -5,6 +5,7 @@ import { activityLines } from '../collab/GroupSheet';
 import { noKeyText } from '../features/suggest/IdeasPanel';
 import { applyAll, diffTrips, envelope, startShared, type Member } from '../collab/changes';
 import { movePlace } from '../plan/trip';
+import { autoPlan, applyPlan } from '../plan/autoplan';
 import { seedTrip } from '../data/seed';
 import { CATALOGUE } from '../data/places';
 import type { Place } from '../types';
@@ -48,4 +49,17 @@ describe('rough edges', () => {
     expect(noKeyText({ state: s, me: { id: 'dan' } })).toContain('ANTHROPIC_API_KEY');
     expect(noKeyText(null)).toContain('Settings');
   });
+
+  it('RE4 one Auto-Plan is one line, and a hand move made just before it still shows (round 7: F13)', () => {
+    const t = seedTrip();
+    let s = applyAll(startShared(t), [envelope('mia', { kind: 'join', member: member('mia', 'Mia') })]);
+    const hand = envelope('mia', { kind: 'move', id: t.places[0].id, to: t.start, index: 0 });
+    s = applyAll(s, [{ ...hand, at: '2026-11-30T10:00:00.000Z' }]);
+    const planned = applyPlan(s.trip, autoPlan(s.trip, 1), 1);
+    s = applyAll(s, diffTrips(s.trip, planned).map((c) => ({ ...envelope('mia', c), at: '2026-11-30T10:05:00.000Z' })));
+    const lines = activityLines(s).map((l) => l.text);
+    expect(lines[0]).toBe('Mia ran Auto-Plan');
+    expect(lines[1]).toMatch(/^Mia moved .+ to Day 1$/);
+  });
 });
+

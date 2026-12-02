@@ -19,7 +19,8 @@ interface Props {
   resets: number;
   addingHotel: boolean;
   setAddingHotel: (v: boolean) => void;
-  hotelForm: { name: string; lat: string; lng: string; checkIn: string; checkOut: string };
+  /** hint: the suggested area, when the form came from "Add booked" on a suggestion: the hotel's own name is asked for */
+  hotelForm: { name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string };
   setHotelForm: (f: { name: string; lat: string; lng: string; checkIn: string; checkOut: string }) => void;
   onOpenImport: () => void;
   onOpenSettings: () => void;
@@ -41,7 +42,6 @@ export function BookingsPane({
   hotelForm,
   setHotelForm,
   onOpenImport,
-  onOpenSettings,
   onAddBookings,
   onRemoveBooking,
   onSyncRemoteBookings,
@@ -76,7 +76,7 @@ export function BookingsPane({
             <div className="sh-sub" style={{ fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>Add a hotel stay</div>
             <div className="fr"><span>Hotel</span>
               <div style={{ display: 'flex', gap: 6 }}>
-                <input value={hotelForm.name} placeholder="e.g. Hotel Gracery Shinjuku or Kyoto" onChange={(e) => setHotelForm({ ...hotelForm, name: e.target.value })} />
+                <input value={hotelForm.name} placeholder={hotelForm.hint ? `Your hotel's name in ${hotelForm.hint}` : 'e.g. Hotel Gracery Shinjuku or Kyoto'} autoFocus={!!hotelForm.hint} onChange={(e) => setHotelForm({ ...hotelForm, name: e.target.value })} />
                 <button
                   type="button"
                   className="ghost"
@@ -113,7 +113,7 @@ export function BookingsPane({
               </div>
             )}
             <div className="fr"><span>Dates</span>
-              <div className="two">
+              <div className="two dates-two">
                 <input type="date" aria-label="Hotel check-in" value={hotelForm.checkIn} onChange={(e) => setHotelForm({ ...hotelForm, checkIn: e.target.value })} />
                 <input type="date" aria-label="Hotel check-out" value={hotelForm.checkOut} onChange={(e) => setHotelForm({ ...hotelForm, checkOut: e.target.value })} />
               </div>
@@ -208,10 +208,7 @@ export function BookingsPane({
             </div>
           </div>
         ) : sync ? null : (
-          <p className="note">
-            Want multi-device sync? Connect your sync server in{' '}
-            <button className="linkbtn" onClick={onOpenSettings}>Settings</button>.
-          </p>
+          <p className="note">To plan with friends, or to use this trip on your phone too, tap <b>Share</b> at the top.</p>
         )}
 
         <h2>Your bookings</h2>

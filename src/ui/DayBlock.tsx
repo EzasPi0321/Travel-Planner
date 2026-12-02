@@ -232,8 +232,8 @@ const StopRow = memo(function StopRow({
   const tags: ReactNode[] = [];
   if (p.fixed) tags.push(<span key="f" className="meta-inline lock">Ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
   r.problems.forEach((pr) => tags.push(<span key={pr} className="tag warn">{PROBLEM[pr]}</span>));
-  // "Open today" only when nothing is wrong with the visit: next to a closing warning it contradicts it
-  if (!r.problems.length && p.closedNote) tags.push(<span key="o" className="meta-inline">Open today</span>);
+  // "Open that day" only when nothing is wrong with the visit: next to a closing warning it contradicts it
+  if (!r.problems.length && p.closedNote) tags.push(<span key="o" className="meta-inline">Open that day</span>);
   if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
   if (meal && FEATURES.food) {
     tags.push(

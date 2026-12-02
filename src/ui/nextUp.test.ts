@@ -13,6 +13,8 @@ describe('what is next', () => {
 
   it('NU1 before, during and after a stop, and outside the trip', () => {
     expect(nextUp(sims, '2001-01-01', 600)).toBeNull();
+    // a trip with nothing planned shows no row, even on its first day
+    expect(nextUp(sims.map((x) => ({ ...x, rows: [] })), day.date, 600)).toBeNull();
     expect(nextUp(sims, day.date, a.start - 30)).toMatchObject({ kind: 'next', row: { place: { id: a.place.id } } });
     expect(nextUp(sims, day.date, a.start + 1)).toMatchObject({ kind: 'now', row: { place: { id: a.place.id } } });
     expect(nextUp(sims, day.date, a.end)).toMatchObject({ kind: 'next', row: { place: { id: b.place.id } } });

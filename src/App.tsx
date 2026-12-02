@@ -7,7 +7,7 @@ import { Avatar } from './collab/GroupSheet';
 import { norm, peekGroup, readJoinLink, useGroup, type Session } from './collab/useGroup';
 import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
-import { offlineText, servedByTripServer } from './hosted';
+import { offlineText, onHostComputer, servedByTripServer } from './hosted';
 import { NextUp, nextUp, useNow } from './ui/NextUp';
 import { fmtDay, tripDays } from './dates';
 import { ExpensesPane, FEATURES, formatTripItinerary, resetFeatures } from './features';
@@ -88,7 +88,7 @@ export function App() {
   const [dragTarget, setDragTarget] = useState<{ id: string; to: ISODate | 'wish'; index?: number } | null>(null);
   const dragIdRef = useRef<string | null>(null);
   const [addingHotel, setAddingHotel] = useState(false);
-  const [hotelForm, setHotelForm] = useState({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
+  const [hotelForm, setHotelForm] = useState<{ name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string }>({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
   const pullingRef = useRef(false);
 
   useEffect(() => {
@@ -294,7 +294,10 @@ export function App() {
   /** bring a day into view in the list: from a map chip, the "what's next" row, or opening the app during the trip */
   const showDay = useCallback((d: ISODate) => {
     setTab('plan');
-    window.requestAnimationFrame(() => document.getElementById(`day-${d}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
+    const go = (behavior: ScrollBehavior) => document.getElementById(`day-${d}`)?.scrollIntoView?.({ behavior, block: 'start' });
+    window.requestAnimationFrame(() => go('smooth'));
+    // the map and the hotel ideas above the list can still be loading and push the days down: settle on the day again
+    window.setTimeout(() => go('auto'), 700);
   }, []);
   const { today, nowMin } = useNow();
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
@@ -397,7 +400,20 @@ export function App() {
                 <button className="xbtn" onClick={groupApi.clearRemoved} aria-label="Close">×</button>
               </div>
             )}
-            {servedByTripServer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
+            {servedByTripServer() && onHostComputer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
+              <div className="banner start-card" role="note">
+                <span>
+                  <b>Start your trip.</b> Give it a name friends will recognise, set the dates above, then add places.
+                  <span className="start-row">
+                    <input aria-label="Trip name" placeholder="Japan 2027" defaultValue={trip.name === 'My trip' ? '' : trip.name} maxLength={40}
+                      onBlur={(e) => { const n = e.target.value.trim(); if (n && n !== trip.name) update((t) => ({ ...t, name: n })); }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
+                    <button type="button" className="btn" onClick={() => setModal({ kind: 'add', picked: null })}>Add places</button>
+                  </span>
+                </span>
+              </div>
+            )}
+            {servedByTripServer() && !onHostComputer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
               <div className="banner" role="note">
                 <span>Joining a friend's trip? Open the share link they sent you. If it's your trip, open your device link from Plan with friends on the device you started it on.</span>
               </div>
@@ -438,7 +454,8 @@ export function App() {
                   onToggle={() => setHotelFinderOpen(!hotelFinderOpen)}
                   onLinkKey={() => setModal({ kind: 'settings' })}
                   onAddBookedHotel={(s) => {
-                    setHotelForm({ name: s.hotelIdea, lat: String(s.lat), lng: String(s.lng), checkIn: s.checkIn, checkOut: s.checkOut });
+                    // the area is a suggestion, not a hotel: ask for the hotel's own name, and keep the area's position until one is picked
+                    setHotelForm({ name: '', hint: s.hotelIdea, lat: String(s.lat), lng: String(s.lng), checkIn: s.checkIn, checkOut: s.checkOut });
                     setAddingHotel(true);
                     setTab('bookings');
                   }}

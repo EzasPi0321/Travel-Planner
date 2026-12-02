@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { dur, hm } from '../dates';
 import { downloadIcs, downloadItinerary } from '../features';
@@ -27,6 +27,9 @@ export const PlanControls = memo(function PlanControls({
 }: PlanControlsProps) {
   const count = trip.places.length;
   const hasStops = Object.values(trip.days).some((d) => d.length > 0);
+  // On a small or sideways phone the totals and export links would push every stop off the first screen: fold them
+  // into one line there, open on bigger screens.
+  const [roomy] = useState(() => typeof window === 'undefined' || (window.innerHeight >= 700 && window.innerWidth >= 420));
   return (
     <div className={`controls ${trip.planned ? 'planned' : ''}`}>
       <div style={{ display: 'flex', gap: 8 }}>
@@ -48,6 +51,9 @@ export const PlanControls = memo(function PlanControls({
         <SegmentedControlItem value="1" label="Balanced" />
         <SegmentedControlItem value="2" label="Cheapest" />
       </SegmentedControl>
+      {(summary || hasStops) && (
+      <details className="totals" open={roomy}>
+        <summary>{summary ? <>Saved <b>{summary.savedMin >= 0 ? hm(summary.savedMin) : `−${hm(-summary.savedMin)}`}</b> · travel <b>{dur(summary.moveMin)}</b></> : 'Calendar and itinerary'}</summary>
       {summary && (
         <div className="ledger-line">
           <b>{summary.savedMin >= 0 ? hm(summary.savedMin) : `−${hm(-summary.savedMin)}`}</b> and <b>¥{Math.max(0, summary.savedYen).toLocaleString()}</b> saved
@@ -66,6 +72,8 @@ export const PlanControls = memo(function PlanControls({
           {onCopyItinerary && <>{downloadIcs ? ' · ' : ''}<button className="linkbtn" onClick={onCopyItinerary}>Copy itinerary</button></>}
           {downloadItinerary && <>{(downloadIcs || onCopyItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => downloadItinerary?.(trip)}>Save (.md)</button></>}
         </div>
+      )}
+      </details>
       )}
     </div>
   );

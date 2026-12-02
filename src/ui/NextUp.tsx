@@ -15,7 +15,8 @@ export type Up =
 /** The stop happening now, else the next one today, else today is done (and what tomorrow starts with). null outside the trip. */
 export function nextUp(sims: DaySim[], today: ISODate, nowMin: number): Up | null {
   const i = sims.findIndex((s) => s.date === today);
-  if (i < 0) return null;
+  // outside the trip, or nothing planned yet: nothing to show
+  if (i < 0 || !sims.some((s) => s.rows.length)) return null;
   const rows = sims[i].rows;
   const now = rows.find((r) => r.start <= nowMin && nowMin < r.end);
   if (now) return { kind: 'now', row: now, dayIndex: i, date: today };

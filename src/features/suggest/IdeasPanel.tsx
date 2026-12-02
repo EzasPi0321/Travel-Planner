@@ -24,10 +24,20 @@ interface Props {
   onTrip: (f: (t: Trip) => Trip) => void;
 }
 
+/** The cities a trip is about before any are listed: those of its places, or Tokyo. */
+export function impliedCities(t: Pick<Trip, 'places'>): string[] {
+  const fromPlaces = [...new Set(t.places.map((p) => p.city ?? 'Tokyo'))];
+  return fromPlaces.length ? fromPlaces : ['Tokyo'];
+}
+
 /** "Ideas for your cities": list the cities, ask Claude, add or pass on each idea. */
 export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
   const group = useContext(GroupContext)?.group;
-  const cities = trip.cities ?? [];
+  // with no cities listed yet, the trip is about its places' cities (Tokyo when it has none): show those, so adding
+  // Kyoto adds to Tokyo instead of replacing it
+  const listed = trip.cities ?? [];
+  const implied = listed.length ? [] : impliedCities(trip);
+  const cities = listed.length ? listed : implied;
   const passed = trip.notInterested ?? [];
   const [text, setText] = useState('');
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
@@ -41,18 +51,18 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
   const addCity = (raw: string) => {
     const c = raw.trim().replace(/\s+/g, ' ').slice(0, 60);
     if (!c || cities.some((x) => x.toLowerCase() === c.toLowerCase()) || cities.length >= 20) { setText(''); return; }
-    onTrip((t) => ({ ...t, cities: [...(t.cities ?? []), c] }));
+    onTrip((t) => ({ ...t, cities: [...(t.cities?.length ? t.cities : impliedCities(t)).filter((x) => x.toLowerCase() !== c.toLowerCase()), c] }));
     setText('');
   };
   const removeCity = (c: string) => onTrip((t) => {
-    const rest = (t.cities ?? []).filter((x) => x !== c);
+    const rest = (t.cities?.length ? t.cities : impliedCities(t)).filter((x) => x !== c);
     return { ...t, cities: rest.length ? rest : undefined };
   });
   const ask = async () => {
     if (!apiKey || !cities.length) return;
     setBusy(true); setErr('');
     try {
-      const got = await aiCityIdeas(apiKey, trip);
+      const got = await aiCityIdeas(apiKey, { ...trip, cities });
       setIdeas(got); setAdded(new Set());
       if (!got.length) setErr('No new ideas this time. Add another city, or clear what you passed on.');
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
