@@ -1360,3 +1360,15 @@ ts	id	event	commit	hash	note	result
 2026-12-02T11:06:44Z	two-city-plan	sync	b47be81	a2341c68a86b46b5	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
 2026-12-02T11:06:45Z	replan-asks	run	b47be81	6ae7a0e312aa9574	exit 0, 6.3 s	holds
 2026-12-02T11:06:51Z	replan-asks	sync	b47be81	6ae7a0e312aa9574	read: round 8 fixes (pins, always ask in a group, real hotel times, move-day Shinkansen, time balance, hotel find message, station time)	holds
+2026-12-02T11:15:20Z	group-undo	run	f11abe3	85dccf1309152f0d	exit 0, 3.7 s	holds
+2026-12-02T11:15:24Z	group-undo	sync	f11abe3	85dccf1309152f0d	read: round 8 minor fixes (fare format, open-on day, share sheet address, your share, toast at bottom on phones, landscape header, date fields)	holds
+2026-12-02T11:15:25Z	group-words	run	f11abe3	e95d5d548f685b8d	exit 0, 4.7 s	holds
+2026-12-02T11:15:30Z	group-words	sync	f11abe3	e95d5d548f685b8d	read: round 8 minor fixes (fare format, open-on day, share sheet address, your share, toast at bottom on phones, landscape header, date fields)	holds
+2026-12-02T11:15:30Z	rough-edges	run	f11abe3	01859ae4f9bd55ef	exit 0, 5 s	holds
+2026-12-02T11:15:35Z	rough-edges	sync	f11abe3	01859ae4f9bd55ef	read: round 8 minor fixes (fare format, open-on day, share sheet address, your share, toast at bottom on phones, landscape header, date fields)	holds
+2026-12-02T11:15:36Z	offline-group	run	f11abe3	5fbfff6154e1dc60	exit 0, 5.8 s	holds
+2026-12-02T11:15:42Z	offline-group	sync	f11abe3	5fbfff6154e1dc60	read: round 8 minor fixes (fare format, open-on day, share sheet address, your share, toast at bottom on phones, landscape header, date fields)	holds
+2026-12-02T11:15:42Z	replan-asks	run	f11abe3	7179769005cff9f7	exit 0, 6.1 s	holds
+2026-12-02T11:15:49Z	replan-asks	sync	f11abe3	7179769005cff9f7	read: round 8 minor fixes (fare format, open-on day, share sheet address, your share, toast at bottom on phones, landscape header, date fields)	holds
+2026-12-02T11:15:49Z	replan-after-hand	run	f11abe3	7179769005cff9f7	exit 0, 6 s	holds
+2026-12-02T11:15:56Z	replan-after-hand	sync	f11abe3	7179769005cff9f7	read: round 8 minor fixes (fare format, open-on day, share sheet address, your share, toast at bottom on phones, landscape header, date fields)	holds

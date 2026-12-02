@@ -388,7 +388,7 @@ export function App() {
                     {banner.text}
                     {banner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}
                     {banner.replan !== undefined && <> <button className="linkbtn" onClick={() => { const w = banner.replan!; setBanner(null); runPlan(w); }}>Re-plan</button></>}
-                    {banner.undo && <> <button className="linkbtn" onClick={() => { const u = banner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
+                    {banner.undo && <>{banner.replan !== undefined ? ' · ' : ' '}<button className="linkbtn" onClick={() => { const u = banner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
                   </span>
                   <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss">×</button>
                 </div>

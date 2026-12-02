@@ -1,7 +1,7 @@
 import { memo, useContext, useState, type DragEvent, type ReactNode } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
-import { dur, fmtDay, hm, toHM, toMin, tripDays } from '../dates';
+import { DOW, dur, fmtDay, hm, toHM, toMin, tripDays, weekday } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
@@ -241,8 +241,8 @@ const StopRow = memo(function StopRow({
   const tags: ReactNode[] = [];
   if (p.fixed) tags.push(<span key="f" className="meta-inline lock">Ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
   r.problems.forEach((pr) => tags.push(<span key={pr} className="tag warn">{PROBLEM[pr]}</span>));
-  // "Open that day" only when nothing is wrong with the visit: next to a closing warning it contradicts it
-  if (!r.problems.length && p.closedNote) tags.push(<span key="o" className="meta-inline">Open that day</span>);
+  // "Open on Tue" only when nothing is wrong with the visit: next to a closing warning it contradicts it
+  if (!r.problems.length && p.closedNote) tags.push(<span key="o" className="meta-inline">Open on {DOW[weekday(date)]}</span>);
   if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
   if (meal && FEATURES.food) {
     tags.push(
@@ -256,7 +256,7 @@ const StopRow = memo(function StopRow({
     <>
       {!r.leg.none && <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
         {j === 0 && leaveAt > windowStart ? <><b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
-        {r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen}` : ''}
+        {r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}
       </div>}
       <div
         className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`}

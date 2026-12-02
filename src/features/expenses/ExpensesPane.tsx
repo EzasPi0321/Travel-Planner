@@ -68,6 +68,8 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const bal = balances(w);
   /** everything in AUD cents */
   const total = w.expenses.reduce((s, e) => s + toCents(e, w.rates), 0);
+  /** what one person's part of the costs comes to: each cost they share, divided by the people sharing it */
+  const shareOf = (i: number) => w.expenses.reduce((sum, e) => sum + (e.split.includes(i) ? toCents(e, w.rates) / e.split.length : 0), 0);
   const [adding, setAdding] = useState(false);
   const [rateNote, setRateNote] = useState('');
   // costs that involve a traveller no longer in the trip are not settled; say so instead of hiding them
@@ -125,7 +127,9 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
         </div>
         <div style={{ textAlign: 'right' }}>
           <div className="note">{g ? `${everyone.length} ${everyone.length === 1 ? 'person' : 'people'} in the group` : `${w.people.length} traveller${w.people.length > 1 ? 's' : ''}`}</div>
-          <div className="note">About <b>{fmtAud(total / Math.max(1, everyone.length))}</b> a person</div>
+          {g && myIndex >= 0
+            ? <div className="note">Your share <b>{fmtAud(shareOf(myIndex))}</b></div>
+            : w.people.length <= 4 && w.expenses.length > 0 && <div className="note">{w.people.map((p, i) => <span key={i}>{i ? ' · ' : ''}{p} <b>{fmtAud(shareOf(i))}</b></span>)}</div>}
         </div>
       </div>
 

@@ -138,13 +138,8 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   const linkRef = useRef<HTMLInputElement>(null);
   /** the trip server's Wi-Fi address, for links made on this computer's own address */
   const [lanUrl, setLanUrl] = useState('');
+  // before a group exists, ask the server being offered; after, the group's own server
   const groupServer = group?.session.serverUrl ?? '';
-  useEffect(() => {
-    if (!groupServer) return;
-    let live = true;
-    serverLanUrl(groupServer).then((u) => { if (live) setLanUrl(u); });
-    return () => { live = false; };
-  }, [groupServer, appUrl]);
   const deviceRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -153,6 +148,13 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
     const t = setTimeout(() => serverAlive(server).then((a) => live && setAlive(a)), 300);
     return () => { live = false; clearTimeout(t); };
   }, [server, group]);
+  useEffect(() => {
+    const ask = groupServer || (alive ? server : '');
+    if (!ask) return;
+    let live = true;
+    serverLanUrl(ask).then((u) => { if (live) setLanUrl(u); });
+    return () => { live = false; };
+  }, [groupServer, appUrl, alive, server]);
 
   if (!group) {
     return (
@@ -166,11 +168,12 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
           <p className="note" style={{ marginTop: 0 }}>Friends who open your link see this trip, add places, vote and log costs. Every change shows who made it.</p>
           <ProfileFields name={name} color={color} taken={[]} onName={setName} onColor={setColor} />
           <label className="fr"><span>Server</span><input value={server} spellCheck={false} onChange={(e) => setServer(e.target.value)} /></label>
-          <p className={`note ${alive && !/^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) ? 'ok-note' : ''}`} role="status">
+          <p className={`note ${alive && (lanUrl || !/^https?:\/\/(localhost|127\.|\[::1\])/i.test(server)) ? 'ok-note' : ''}`} role="status">
             {alive === null ? 'Checking the server…'
               : !alive ? 'No server answers at this address. Start the trip server on the computer that hosts the trip.'
-              : /^https?:\/\/(localhost|127\.|\[::1\])/i.test(server) ? 'Server found, but this address only reaches this computer. Friends need its Wi-Fi address.'
-              : 'Server found.'}
+              : /^https?:\/\/(localhost|127\.|\[::1\])/i.test(server)
+                ? (lanUrl ? `Server found. Friends get a link at ${lanUrl}${lanUrl.startsWith('https:') ? ', which works anywhere' : ', on the same Wi-Fi'}.` : 'Server found, but it only reaches this computer. Start it with npm run friends (same Wi-Fi) or npm run anywhere (anywhere) so friends can open your link.')
+                : 'Server found.'}
           </p>
           {err && <div className="notes"><p>{err}</p></div>}
           <p className="note" style={{ marginTop: 12 }}>Anyone with the link can see and edit this trip. Share it only with your travel group. The app keeps only your name and colour.</p>
