@@ -60,6 +60,15 @@ export function movePlace(t: Trip, id: string, to: ISODate | 'wish', index?: num
   return { ...s, days: { ...s.days, [to]: list }, planned: false, pinned: { ...(s.pinned ?? {}), [id]: to } };
 }
 
+/** Name a day ("Kyoto"); a blank name clears it. Names are trimmed to 40 characters. */
+export function setDayLabel(t: Trip, date: ISODate, label: string | null): Trip {
+  const name = (label ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const labels = { ...(t.dayLabels ?? {}) };
+  if (name) labels[date] = name; else delete labels[date];
+  const { dayLabels: _old, ...rest } = t; void _old;
+  return Object.keys(labels).length ? { ...rest, dayLabels: labels } : rest;
+}
+
 /** Change dates. Places on days that no longer exist go back to the wishlist, never lost. */
 export function setDates(t: Trip, start: ISODate, end: ISODate): Trip {
   if (!isISO(start) || !isISO(end)) return t;
@@ -111,7 +120,9 @@ export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
     start,
     end,
   );
-  return { ...out, planned: t.planned };
+  // a day's name moves with its stops: "Kyoto" stays on the Kyoto day
+  const labels = Object.fromEntries(Object.entries(t.dayLabels ?? {}).map(([d, l]) => [shiftISO(d), l]));
+  return Object.keys(labels).length ? { ...out, planned: t.planned, dayLabels: labels } : { ...out, planned: t.planned };
 }
 
 /** Add bookings, skip ones already here (same kind and reference), stretch the dates to fit. */

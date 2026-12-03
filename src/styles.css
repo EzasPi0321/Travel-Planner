@@ -967,3 +967,10 @@ h2:first-child { margin-top: 0; }
 
 /* placeholders read as hints, never as values already filled in */
 input::placeholder, textarea::placeholder { color: var(--mute); opacity: 0.7; }
+
+/* a day's own name ("Day 8 · Kyoto") and the small button that sets it */
+.day h3 .day-label { font-weight: 700; color: var(--ink); }
+.day-name-btn { font-size: 12px; font-weight: 400; opacity: 0.75; }
+.day-name-btn:hover, .day-name-btn:focus-visible { opacity: 1; }
+.day-label-input { font: inherit; font-size: 14px; font-weight: 500; width: 14ch; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: inherit; }
+@media (hover: hover) { .day:not(:hover):not(:focus-within) .day-name-btn:not(:focus-visible) { opacity: 0; } }

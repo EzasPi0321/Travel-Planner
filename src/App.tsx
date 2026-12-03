@@ -18,7 +18,7 @@ import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
 import { applyPlan, autoPlan, LONG_WAIT } from './plan/autoplan';
 import { dayEndpoints } from './plan/schedule';
-import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, shiftTripDates, simulateTrip, summarize, updatePlace } from './plan/trip';
+import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, shiftTripDates, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { useTrip } from './store';
 import { loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import type { Booking, ISODate, LatLng, Place, Trip } from './types';
@@ -294,6 +294,8 @@ export function App() {
     setBanner({ text: `Removed ${b.title}.`, undo: { before, after: removeBooking(before, b.id) } });
   };
 
+  const onLabel = useCallback((d: ISODate, label: string) => update((t) => setDayLabel(t, d, label)), [update]);
+
   const onToggleDay = useCallback((d: ISODate) => {
     setFocusDay((cur) => (cur === d ? null : d));
   }, []);
@@ -501,6 +503,7 @@ export function App() {
                   onMove={handleMove}
                   onDir={(to) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTrip, s.date).start ?? undefined })}
                   onFood={onFood}
+                  onLabel={previewingJoin ? undefined : onLabel}
                 />
               ))}
               {outsideBookings.length > 0 && (

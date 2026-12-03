@@ -42,6 +42,8 @@ export interface DayProps {
   onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit') => void;
   onDir: (to: LatLng & { name: string }) => void;
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number) => void;
+  /** name a day ("Kyoto"); blank clears it */
+  onLabel?: (d: ISODate, label: string) => void;
 }
 
 export const DayBlock = memo(function DayBlock({
@@ -61,8 +63,12 @@ export const DayBlock = memo(function DayBlock({
   onMove,
   onDir,
   onFood,
+  onLabel,
 }: DayProps) {
   const [over, setOver] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const label = trip.dayLabels?.[sim.date] ?? '';
+  const saveLabel = (v: string) => { setNaming(false); if (v.trim() !== label) onLabel?.(sim.date, v); };
   // every flight leg on this day shows, abroad ones too ("Fly out of Sydney"): only legs in Japan shape the plan
   const events = trip.bookings.flatMap((b) => (b.kind === 'flight' ? b.events : localEvents(b)).filter((e) => e.date === sim.date).map((e) => ({ b, e })));
   type Item = { at: number; node: ReactNode };
@@ -141,13 +147,36 @@ export const DayBlock = memo(function DayBlock({
       onDragEnter={() => onDragPreview(sim.date)}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => { setOver(false); onDrop(sim.date)(e); }}
-      aria-label={`Day ${index + 1}`}
+      aria-label={`Day ${index + 1}${label ? ` · ${label}` : ''}`}
     >
       <h3>
         <button type="button" className="day-toggle" aria-pressed={isDaySelected} onClick={() => onToggleDay(sim.date)} title={isDaySelected ? 'Show all days on map' : `Focus Day ${index + 1} on map`}>
           <span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#9CA3AF' }} />
-          <span>Day {index + 1} · {fmtDay(sim.date)}</span>
+          <span>Day {index + 1}{label && <> · <b className="day-label">{label}</b></>} · {fmtDay(sim.date)}</span>
         </button>
+        {onLabel && (naming ? (
+          <>
+            <input
+              className="day-label-input"
+              autoFocus
+              defaultValue={label}
+              maxLength={40}
+              placeholder={dayCity(trip, sim.date) || 'e.g. Kyoto'}
+              list={`day-names-${sim.date}`}
+              aria-label={`Name Day ${index + 1}`}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') { e.currentTarget.value = label; e.currentTarget.blur(); }
+              }}
+              onBlur={(e) => saveLabel(e.currentTarget.value)}
+            />
+            <datalist id={`day-names-${sim.date}`}>{dayNameIdeas(trip, sim.date).map((x) => <option key={x} value={x} />)}</datalist>
+          </>
+        ) : (
+          <button type="button" className="linkbtn day-name-btn" onClick={() => setNaming(true)} title={label ? `Rename Day ${index + 1} (clear it to remove the name)` : `Give Day ${index + 1} a name, like Kyoto`}>
+            {label ? 'Rename' : '+ Name'}
+          </button>
+        ))}
         <span className="meta">
           {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
             {tr.total ? <><b>{dur(tr.total)} travel</b>{tr.transport && tr.walk ? ` (${dur(tr.transport)} transport · ${dur(tr.walk)} walk)` : tr.walk ? ' (all walking)' : ''}</> : 'No travel'}{sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
@@ -301,9 +330,10 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   const items: DropdownMenuOption[] = [
     ...tripDays(trip.start, trip.end).map((d, i) => {
       const city = dayCity(trip, d);
+      const named = trip.dayLabels?.[d];
       return {
         id: d,
-        label: `Day ${i + 1} · ${fmtDay(d)}${city ? ` · ${city}` : ''}`,
+        label: `Day ${i + 1}${named ? ` · ${named}` : ''} · ${fmtDay(d)}${city && city !== named ? ` · ${city}` : ''}`,
         isDisabled: d === here,
         onClick: () => {
           if (city && mine && city !== mine && !window.confirm(`${name} is in ${mine}, and Day ${i + 1} is in ${city}. Move it there anyway?`)) return;
@@ -373,6 +403,12 @@ export const Bucket = memo(function Bucket({
     </section>
   );
 });
+
+/** Names to offer for a day: its own city first, then the trip's other cities. */
+export function dayNameIdeas(t: Trip, d: ISODate): string[] {
+  const all = [dayCity(t, d), ...(t.cities ?? []), ...t.places.map((p) => p.city ?? 'Tokyo')].filter(Boolean);
+  return [...new Set(all)].slice(0, 8);
+}
 
 /** The city a day is in: where most of its stops are. '' for a day with nothing on it. */
 export function dayCity(t: Trip, d: ISODate): string {

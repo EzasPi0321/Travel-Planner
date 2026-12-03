@@ -2,7 +2,7 @@
 // Pure functions only, shared by the browser and the sync server, so both agree on what a change does.
 import type { Booking, ISODate, LatLng, Place, Trip } from '../types';
 import { checkChange } from './schema';
-import { addBookings, removeBooking, setDates } from '../plan/trip';
+import { addBookings, removeBooking, setDates, setDayLabel } from '../plan/trip';
 
 export interface Member { id: string; name: string; color: string; joinedAt: string }
 export interface Comment { id: string; placeId: string; author: string; text: string; at: string }
@@ -27,6 +27,8 @@ export type Change =
   | { kind: 'setDates'; start: ISODate; end: ISODate }
   /** trip settings; null clears an optional one */
   | { kind: 'meta'; patch: { [K in 'name' | 'travellers' | 'weight' | 'planned' | 'unplacedWhy' | 'before' | 'base' | 'dayBases' | 'cities' | 'notInterested' | 'pinned']?: Trip[K] | null } }
+  /** name a day ("Kyoto"), or null to clear it: one day at a time, so two friends naming different days both keep theirs */
+  | { kind: 'dayLabel'; date: ISODate; label: string | null }
   | { kind: 'addBookings'; bookings: Booking[] }
   | { kind: 'removeBooking'; id: string }
   | { kind: 'vote'; placeId: string; on: boolean }
@@ -196,6 +198,7 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
       next.trip = q as unknown as Trip;
       break;
     }
+    case 'dayLabel': next.trip = setDayLabel(t, c.date, c.label); break;
     case 'addBookings': next.trip = addBookings(t, c.bookings).trip; break;
     case 'removeBooking': next.trip = removeBooking(t, c.id); break;
     case 'bookingWho': {
@@ -329,6 +332,8 @@ export function diffTrips(a: Trip, b: Trip): Change[] {
   const patch: Record<string, unknown> = {};
   for (const k of META_KEYS) if (!same(cur[k], b[k])) patch[k] = b[k] === undefined ? null : b[k];
   if (Object.keys(patch).length) out.push({ kind: 'meta', patch: patch as Extract<Change, { kind: 'meta' }>['patch'] });
+  const la = cur.dayLabels ?? {}, lb = b.dayLabels ?? {};
+  for (const d of new Set([...Object.keys(la), ...Object.keys(lb)])) if ((la[d] ?? null) !== (lb[d] ?? null)) out.push({ kind: 'dayLabel', date: d, label: lb[d] ?? null });
   const aB = new Set(a.bookings.map((x) => x.id)), bB = new Set(b.bookings.map((x) => x.id));
   const added = b.bookings.filter((x) => !aB.has(x.id));
   if (added.length) out.push({ kind: 'addBookings', bookings: added });
