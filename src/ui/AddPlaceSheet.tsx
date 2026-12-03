@@ -83,7 +83,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   const otherCities = useMemo(() => [...new Set(CATALOGUE.map((p) => p.city ?? 'Tokyo'))].filter((c) => !tripCities.has(c)), [tripCities]);
 
   const lat = parseFloat(own.lat), lng = parseFloat(own.lng);
-  const hoursOk = (!own.open && !own.close) || (!!own.open && !!own.close && own.open < own.close);
+  const hoursOk = (!own.open && !own.close) || (!!own.open && !!own.close && own.open !== own.close);
   const fixedOk = (!own.fixedDate && !own.fixedTime) || (isISO(own.fixedDate) && /^([01]\d|2[0-3]):[0-5]\d$/.test(own.fixedTime));
   const ownOk = !!own.name.trim() && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && +own.dur >= 10 && +own.dur <= 600 && hoursOk && fixedOk;
 

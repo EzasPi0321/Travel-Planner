@@ -17,7 +17,7 @@ import { useTripMapData, dayColor } from './hooks/useTripMapData';
 import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
 import { applyPlan, autoPlan, LONG_WAIT } from './plan/autoplan';
-import { dayEndpoints } from './plan/schedule';
+import { dayEndpoints, nightPlace } from './plan/schedule';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayStart, shiftTripDates, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { useTrip } from './store';
 import { loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
@@ -311,7 +311,7 @@ export function App() {
   }, []);
   const { today, nowMin } = useNow();
   /** the days whose plan breaks a rule, by number */
-  const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT)) ? i + 1 : 0)).filter(Boolean), [sims]);
+  const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT && !nightPlace(r.place))) ? i + 1 : 0)).filter(Boolean), [sims]);
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
   // during the trip, open on today's day
   const openedOnToday = useRef(false);

@@ -3,7 +3,7 @@
 import type { ISODate, LatLng, Place, Trip } from '../types';
 import { addDays, toMin, tripDays } from '../dates';
 import { crowKm, leg } from './geo';
-import { closeMin, closedOn, dayEndpoints, FAR_KM, LUNCH_MIN, openMin, placeLunch, simulateDay, tripDayWindow, type BasePoint, type Endpoints, type Window } from './schedule';
+import { ALERTS, closeMin, closedOn, dayEndpoints, FAR_KM, flightCut, nightPlace, LUNCH_MIN, openMin, placeLunch, simulateDay, tripDayWindow, type BasePoint, type Endpoints, type Window } from './schedule';
 
 export interface Unplaced { id: string; why: string }
 export interface PlanResult { days: Record<ISODate, string[]>; unplaced: Unplaced[] }
@@ -125,7 +125,8 @@ export function buildDay(date: ISODate, cands: Place[], base: LatLng | null, w: 
       const start = meal.start, end = meal.end;
       const free = end + (meal.lunch === 'after' ? LUNCH_MIN : 0);
       if (end > closeMin(p)) continue;
-      if (free + (endBase ? leg(p, endBase, weight).min : 0) > w.end) continue;
+      // Auto-Plan fills to about 21:00, but an evening place (a club open 22:00 to 04:30) may run on: only a flight ends a day
+      if (free + (endBase ? leg(p, endBase, weight).min : 0) > w.end && (flightCut(w) || !nightPlace(p))) continue;
       // keep every later ticket reachable
       if (rest.some((f) => f !== p && fixedTime(f) !== null && free + leg(p, f, weight).min > fixedTime(f)!)) continue;
       let score = start - t;
@@ -335,7 +336,7 @@ function fillGaps(days: Record<ISODate, string[]>, usable: ISODate[], places: Ma
   const sim = (d: ISODate, ids: string[]) => { const ep = endpointsOf(d, ids); return simulateDay(d, ids.map((id) => places.get(id)!), ep.start, windows[d], weight, false, ep.end, ep.via ?? null); };
   for (let round = 0; round < 12; round++) {
     let moved = false;
-    for (const gappy of usable.filter((d) => sim(d, days[d]).rows.some((r) => r.wait >= LONG_WAIT))) {
+    for (const gappy of usable.filter((d) => sim(d, days[d]).rows.some((r) => r.wait >= LONG_WAIT && !nightPlace(r.place)))) {
       if (fillOne(gappy)) { moved = true; break; }
     }
     if (!moved) return;
@@ -390,7 +391,7 @@ function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>, e
     return 'Too far from your hotel for those days.';
   }
   if (usable.every((d) => closedOn(p, d))) return 'Closed on every free day of the trip.';
-  if (usable.every((d) => Math.min(closeMin(p), windows[d].end) - Math.max(openMin(p), windows[d].start) < p.dur)) return 'Its opening hours never overlap your free time.';
+  if (usable.every((d) => Math.min(closeMin(p), flightCut(windows[d]) || !nightPlace(p) ? windows[d].end : 48 * 60) - Math.max(openMin(p), windows[d].start) < p.dur)) return 'Its opening hours never overlap your free time.';
   return 'No time left on any day. Add a day or remove a stop.';
 }
 
@@ -407,7 +408,7 @@ export function checkPlan(t: Trip, r: PlanResult, weight: 0 | 1 | 2 = t.weight):
     for (const id of ids) seen.set(id, (seen.get(id) ?? 0) + 1);
     const ep = dayEndpoints(t, d, ids.map((id) => places.get(id)!).filter(Boolean), (r.days[addDays(d, -1)] ?? []).map((id) => places.get(id)!).filter(Boolean));
     const sim = simulateDay(d, ids.map((id) => places.get(id)!).filter(Boolean), ep.start, tripDayWindow(t, d), weight, false, ep.end, ep.via ?? null);
-    for (const row of sim.rows) for (const pr of row.problems) out.push({ id: row.place.id, date: d, rule: pr });
+    for (const row of sim.rows) for (const pr of row.problems) if (!ALERTS.has(pr)) out.push({ id: row.place.id, date: d, rule: pr });
     let last = -1;
     for (const row of sim.rows) { if (row.start < last) out.push({ id: row.place.id, date: d, rule: 'time went backwards' }); last = row.end; }
     const legs = (sim.pre?.leg.min ?? 0) + sim.rows.reduce((s, x) => s + x.leg.min, 0) + (sim.back?.min ?? 0);

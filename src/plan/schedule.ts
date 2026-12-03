@@ -5,7 +5,16 @@ import { crowKm, leg, NO_LEG, type Leg } from './geo';
 import { localEvents, resolveHotelPos } from '../import/toBookings';
 
 export const DAY_START = 9 * 60;
+/** Auto-Plan fills days to about here. It is not a limit: a day you plan by hand runs as late as its stops do. */
 export const DAY_END = 21 * 60;
+/** Trains in Japan stop about midnight and start again about 5:00: a ride in between is flagged. */
+export const LAST_TRAIN = 24 * 60, FIRST_TRAIN = 5 * 60;
+/** A ride by train (not on foot) that leaves after the last train and before the first one. */
+export const pastLastTrain = (l: Leg, leaveAt: number) => !l.walk && !l.none && l.min > 0 && ((leaveAt >= LAST_TRAIN && leaveAt < 24 * 60 + FIRST_TRAIN) || (leaveAt >= 0 && leaveAt < FIRST_TRAIN));
+/** A day's real limit at night is a flight out, never the clock. */
+export const flightCut = (w: Window) => w.end < DAY_END;
+/** Problems that are a heads-up, not a broken plan. */
+export const ALERTS: ReadonlySet<string> = new Set(['last-train']);
 /** after landing: immigration, bags and the ride in */
 export const AFTER_LANDING = 105;
 /** before a flight: the ride out plus two hours at the airport */
@@ -84,10 +93,17 @@ export function dayStartOf(t: Pick<Trip, 'dayStart' | 'dayStarts'>, date: ISODat
 export const tripDayWindow = (t: Pick<Trip, 'bookings' | 'dayStart' | 'dayStarts'>, date: ISODate): Window => dayWindow(date, t.bookings, dayStartOf(t, date));
 
 export const openMin = (p: Place) => (p.open ? toMin(p.open) : 0);
-export const closeMin = (p: Place) => (p.close ? toMin(p.close) : 24 * 60);
+/** When a place closes. Hours that run past midnight (22:00 to 04:30) close the next morning; no hours, no limit. */
+export const closeMin = (p: Place) => {
+  if (!p.close) return 48 * 60;
+  const c = toMin(p.close);
+  return p.open && c <= toMin(p.open) ? c + 24 * 60 : c;
+};
+/** A place for the evening: it opens at 17:00 or later, or stays open past midnight. */
+export const nightPlace = (p: Place) => !!p.open && (toMin(p.open) >= 17 * 60 || (!!p.close && toMin(p.close) <= toMin(p.open)));
 export const closedOn = (p: Place, date: ISODate) => !!p.closedDays?.includes(weekday(date));
 
-export type Problem = 'closed' | 'too-late' | 'before-open' | 'wrong-day' | 'over-time';
+export type Problem = 'closed' | 'too-late' | 'before-open' | 'wrong-day' | 'over-time' | 'last-train';
 /** lunch: a 45-minute break planned just before or just after this stop */
 export interface Row { place: Place; leg: Leg; arrive: number; start: number; end: number; wait: number; problems: Problem[]; lunch?: 'before' | 'after' }
 /** pre: on a move day, the ride to the new hotel first thing (drop the bags, then the day's stops) */
@@ -136,6 +152,7 @@ export function simulateDay(date: ISODate, places: Place[], base: LatLng | null,
     lunched = meal.lunched; start = meal.start;
     const end = meal.end;
     if (end > closeMin(p)) problems.push('too-late');
+    if (pastLastTrain(l, arrive - l.min)) problems.push('last-train');
     const wait = Math.max(0, start - arrive - (meal.lunch === 'before' ? LUNCH_MIN : 0));
     rows.push({ place: p, leg: l, arrive, start, end, wait, problems, ...(meal.lunch ? { lunch: meal.lunch } : {}) });
     moveMin += l.min; yen += l.yen; t = end + (meal.lunch === 'after' ? LUNCH_MIN : 0); at = p;
@@ -143,8 +160,10 @@ export function simulateDay(date: ISODate, places: Place[], base: LatLng | null,
   const back = places.length && at && endBase ? leg(at, endBase, weight, allTrain) : null;
   if (back) { moveMin += back.min; yen += back.yen; }
   const backAt = t + (back?.min ?? 0);
-  if (rows.length && backAt > w.end) rows[rows.length - 1].problems.push('over-time');
-  return { date, rows, back, backAt, moveMin, yen, window: w, ok: rows.every((r) => r.problems.length === 0), ...(pre ? { pre } : {}) };
+  // no end of day: only a flight out sets one; a ride back after the last train is a heads-up
+  if (rows.length && flightCut(w) && backAt > w.end) rows[rows.length - 1].problems.push('over-time');
+  if (rows.length && back && pastLastTrain(back, t)) { const last = rows[rows.length - 1]; if (!last.problems.includes('last-train')) last.problems.push('last-train'); }
+  return { date, rows, back, backAt, moveMin, yen, window: w, ok: rows.every((r) => r.problems.every((x) => ALERTS.has(x))), ...(pre ? { pre } : {}) };
 }
 
 /** A day's travel time split by how you move: walking, and everything else (train, subway, express, shinkansen).

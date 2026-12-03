@@ -89,8 +89,9 @@ export async function searchGooglePlaces(query: string, apiKey: string): Promise
         subtitle: p.formattedAddress?.replace(/, Japan$/i, '') ?? 'Japan',
         lat: +p.location!.latitude!.toFixed(5),
         lng: +p.location!.longitude!.toFixed(5),
-        open: open && close && open < close ? open : undefined,
-        close: open && close && open < close ? close : undefined,
+        // hours past midnight (22:00 to 04:30) are kept: the close is the next morning
+        open: open && close && open !== close ? open : undefined,
+        close: open && close && open !== close ? close : undefined,
         source: 'google' as const,
       };
     });

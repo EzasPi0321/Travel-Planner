@@ -22,7 +22,8 @@ const PROBLEM: Record<string, string> = {
   'too-late': 'Closes before you finish',
   'before-open': 'Opens after this time',
   'wrong-day': 'Misses its ticket time',
-  'over-time': 'Runs past the end of the day',
+  'over-time': 'Too late for your flight',
+  'last-train': 'After the last train: taxi or first train ~5:00',
 };
 
 export interface DayProps {
