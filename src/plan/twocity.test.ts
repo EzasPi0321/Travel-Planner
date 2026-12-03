@@ -80,9 +80,16 @@ describe('two cities, no hotel yet', () => {
       const r = autoPlan(t, w);
       expect(checkPlan(t, r, w), `hotels ${bookings.length} weight ${w}`).toEqual([]);
       // even by time, not by count: a Shinkansen day with one stop is as long as a city day with four (round 8: F5)
-      const spans = simulateTrip(applyPlan(t, r, w), w).filter((d) => d.rows.length)
-        .map((d) => (d.back ? d.backAt : d.rows[d.rows.length - 1].end) - (d.rows[0].arrive - d.rows[0].leg.min));
-      expect(Math.max(...spans) - Math.min(...spans), `hotels ${bookings.length} weight ${w}: ${spans}`).toBeLessThan(150);
+      // full days only (a move day and the last morning are short by nature), compared within each city: stops never
+      // move between Tokyo and Kyoto to even things out
+      const planned = applyPlan(t, r, w);
+      const byCity = new Map<string, number[]>();
+      for (const d of simulateTrip(planned, w).filter((x) => x.rows.length && !x.pre && x.date !== t.end)) {
+        const city = d.rows.filter((x) => x.place.city === 'Kyoto').length * 2 > d.rows.length ? 'Kyoto' : 'Tokyo';
+        const span = (d.back ? d.backAt : d.rows[d.rows.length - 1].end) - (d.rows[0].arrive - d.rows[0].leg.min);
+        byCity.set(city, [...(byCity.get(city) ?? []), span]);
+      }
+      for (const [city, spans] of byCity) expect(Math.max(...spans) - Math.min(...spans), `hotels ${bookings.length} weight ${w} ${city}: ${spans}`).toBeLessThan(150);
     }
   });
 

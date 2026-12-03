@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '../ui/Sheet';
 import { ICopy, ICheck, ILink } from '../ui/icons';
+import { moneyLines } from './groupMoney';
 import { activeMembers, adminsOf, COLOR_NAMES, MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
 import { deviceLink, isLoopback, newProfile, pickColor, reachableLink, serverAlive, serverLanUrl, type Group, type Profile } from './useGroup';
 import { copyTextFallback } from '../utils/clipboard';
@@ -35,6 +36,7 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'setTodo': return c.done ? `${who} ticked off a checklist item` : `${who} unticked a checklist item`;
     case 'removeTodo': return `${who} removed a checklist item`;
     case 'datePoll': return `${who} updated their available dates`;
+    case 'expenseFx': return ''; // a rate correction, not news
     case 'bookingWho': return `${who} changed who is on ${s.trip.bookings.find((b) => b.id === c.id)?.title ?? 'a flight'}`;
     case 'setAdmin': return c.on ? `${who} made ${memberName(s, c.id)} an admin` : `${who} took admin rights from ${memberName(s, c.id)}`;
     case 'removeMember': return `${who} removed ${memberName(s, c.id)} from the trip`;
@@ -74,7 +76,10 @@ export function activityLines(s: SharedState, max = 12): { id: string; author: s
     if (prev && prev.author === e.author && e.change.kind === 'move' && prev.moves) {
       // count places, not changes: the same place moved twice is one place
       prev.moves.add(e.change.id);
-      if (prev.moves.size > 1) prev.text = `${s.members.find((m) => m.id === e.author)?.name ?? 'Someone'} moved ${prev.moves.size} places`;
+      const who = s.members.find((m) => m.id === e.author)?.name ?? 'Someone';
+      // many places moved in the same moment is a re-plan, not hands at work
+      if (prev.moves.size >= 3 && Math.abs(Date.parse(prev.at) - Date.parse(e.at)) < 3000) prev.text = `${who} re-planned the days`;
+      else if (prev.moves.size > 1) prev.text = `${who} moved ${prev.moves.size} places`;
       continue;
     }
     if (prev && prev.author === e.author && prev.text === text) continue;
@@ -227,7 +232,8 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
                       ? <button type="button" className="linkbtn" onClick={() => group.act({ kind: 'setAdmin', id: m.id, on: false })}>Remove admin</button>
                       : <button type="button" className="linkbtn" onClick={() => group.act({ kind: 'setAdmin', id: m.id, on: true })}>Make admin</button>}
                     {removing === m.id
-                      ? <><button type="button" className="linkbtn" style={{ color: 'var(--err)' }} onClick={() => { group.act({ kind: 'removeMember', id: m.id }); setRemoving(null); }}>Remove {m.name}?</button>
+                      ? <>{moneyLines(group.state, m.id, false).map((l) => <span key={l} className="note" style={{ color: 'var(--err)' }}>{l}. Settle up first?</span>)}
+                          <button type="button" className="linkbtn" style={{ color: 'var(--err)' }} onClick={() => { group.act({ kind: 'removeMember', id: m.id }); setRemoving(null); }}>Remove {m.name}?</button>
                           <button type="button" className="linkbtn" onClick={() => setRemoving(null)}>Keep</button></>
                       : <button type="button" className="linkbtn" style={{ color: 'var(--err)' }} onClick={() => setRemoving(m.id)}>Remove</button>}
                   </span>

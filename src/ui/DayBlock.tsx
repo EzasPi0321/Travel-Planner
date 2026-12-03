@@ -63,7 +63,8 @@ export const DayBlock = memo(function DayBlock({
   onFood,
 }: DayProps) {
   const [over, setOver] = useState(false);
-  const events = trip.bookings.flatMap((b) => localEvents(b).filter((e) => e.date === sim.date).map((e) => ({ b, e })));
+  // every flight leg on this day shows, abroad ones too ("Fly out of Sydney"): only legs in Japan shape the plan
+  const events = trip.bookings.flatMap((b) => (b.kind === 'flight' ? b.events : localEvents(b)).filter((e) => e.date === sim.date).map((e) => ({ b, e })));
   type Item = { at: number; node: ReactNode };
   const meals = mealTags(sim.rows);
   const items: Item[] = sim.rows.map((r, j) => ({
@@ -114,11 +115,12 @@ export const DayBlock = memo(function DayBlock({
           <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}{note}</small></div>
           <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
         </div>
-        <div className="acts">
+        {/* no directions to an airport abroad (Sydney): only to places in Japan */}
+        {(e.pos || b.kind === 'hotel') ? <div className="acts">
           <button className="dir" onClick={() => onDir(e.pos ? { ...e.pos, name: e.where } : trip.base ? { ...trip.base, name: b.title } : { lat: 35.6812, lng: 139.7671, name: e.where })} aria-label={`Directions to ${e.where}`}>
             <INav /><span>Directions</span>
           </button>
-        </div>
+        </div> : <div />}
       </div>
     );
     if (isIn && sim.rows.length) afterBack.push(node);
@@ -148,7 +150,7 @@ export const DayBlock = memo(function DayBlock({
         </button>
         <span className="meta">
           {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
-            <b>{dur(tr.total)} travel</b> ({dur(tr.transport)} transport · {dur(tr.walk)} walk){sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
+            {tr.total ? <><b>{dur(tr.total)} travel</b>{tr.transport && tr.walk ? ` (${dur(tr.transport)} transport · ${dur(tr.walk)} walk)` : tr.walk ? ' (all walking)' : ''}</> : 'No travel'}{sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
           {routeInfo && (
             <>
               {' · '}
@@ -167,14 +169,20 @@ export const DayBlock = memo(function DayBlock({
       </h3>
       {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
       {ep.far && sim.rows.length > 0 && <div className="zone">{ep.move ? `Travel day: the train from ${ep.start?.name ?? 'your start point'} comes first. ` : ''}No hotel booked here yet, so {ep.move ? 'the day ends' : 'this day starts and ends'} at its {ep.move ? 'last stop' : 'own stops'}. Book one in Bookings to plan the rides to and from it.</div>}
-      {(w.why || movedHotel) && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
+      {(w.why || movedHotel) && !w.notHere && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
-          {items.map((it) => it.node)}
+          {items.filter((it) => it.at < 0).map((it) => it.node)}
+          {/* a move day: the ride to the new hotel comes first, then the bags are dropped and the day starts there */}
+          {sim.pre && <>
+            <div className={`leg ${sim.pre.leg.walk ? 'walk' : ''}`}>leave <b>{toHM(sim.window.start)}</b> → <b>{toHM(sim.pre.at)}</b> · {sim.pre.leg.mode} {sim.pre.leg.min} min{sim.pre.leg.yen ? ` · ¥${sim.pre.leg.yen.toLocaleString()}` : ''} to {sim.pre.to.name}</div>
+            <div className="stop bkg"><div className="t">{toHM(sim.pre.at)}</div><div><div className="n"><b>Drop your bags</b><small>{sim.pre.to.name} · check-in later</small></div></div><div /></div>
+          </>}
+          {items.filter((it) => it.at >= 0).map((it) => it.node)}
           {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.mode} {sim.back.min} min back to {ep.end?.name}, ~{clock(sim.backAt)}</div>}
           {afterBack}
         </div>
-      ) : <div className="empty">{w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}
+      ) : <div className="empty">{w.notHere === 'before' ? `Travel day: nothing to plan ${w.why}.` : w.notHere === 'after' ? 'After your flight home: nothing to plan.' : w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}
     </section>
   );
 });
@@ -212,7 +220,6 @@ const StopRow = memo(function StopRow({
   j,
   meal,
   date,
-  windowStart,
   trip,
   planKey,
   hot,
@@ -255,7 +262,7 @@ const StopRow = memo(function StopRow({
   return (
     <>
       {!r.leg.none && <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
-        {j === 0 && leaveAt > windowStart ? <><b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
+        {j === 0 ? <>leave <b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
         {r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}
       </div>}
       <div
@@ -286,15 +293,24 @@ const StopRow = memo(function StopRow({
 });
 
 function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: string; onMove: DayProps['onMove'] }) {
-  const name = trip.places.find((p) => p.id === id)?.name ?? '';
+  const place = trip.places.find((p) => p.id === id);
+  const name = place?.name ?? '';
   const go = (v: ISODate | 'wish' | 'remove' | 'edit') => () => onMove(id, v);
+  // each day says which city it is in, and moving a stop to a day in another city asks first
+  const mine = place ? place.city ?? 'Tokyo' : '';
   const items: DropdownMenuOption[] = [
-    ...tripDays(trip.start, trip.end).map((d, i) => ({
-      id: d,
-      label: `Day ${i + 1} · ${fmtDay(d)}`,
-      isDisabled: d === here,
-      onClick: go(d),
-    })),
+    ...tripDays(trip.start, trip.end).map((d, i) => {
+      const city = dayCity(trip, d);
+      return {
+        id: d,
+        label: `Day ${i + 1} · ${fmtDay(d)}${city ? ` · ${city}` : ''}`,
+        isDisabled: d === here,
+        onClick: () => {
+          if (city && mine && city !== mine && !window.confirm(`${name} is in ${mine}, and Day ${i + 1} is in ${city}. Move it there anyway?`)) return;
+          onMove(id, d);
+        },
+      };
+    }),
     { id: 'wish', label: 'Wishlist', isDisabled: here === 'wish', onClick: go('wish') },
     { type: 'divider' },
     { id: 'edit', label: 'Edit details…', onClick: go('edit') },
@@ -357,3 +373,10 @@ export const Bucket = memo(function Bucket({
     </section>
   );
 });
+
+/** The city a day is in: where most of its stops are. '' for a day with nothing on it. */
+export function dayCity(t: Trip, d: ISODate): string {
+  const n = new Map<string, number>();
+  for (const id of t.days[d] ?? []) { const p = t.places.find((x) => x.id === id); if (p) n.set(p.city ?? 'Tokyo', (n.get(p.city ?? 'Tokyo') ?? 0) + 1); }
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}

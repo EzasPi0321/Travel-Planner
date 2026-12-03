@@ -16,7 +16,8 @@ describe('what is next', () => {
     // a trip with nothing planned shows no row, even on its first day
     expect(nextUp(sims.map((x) => ({ ...x, rows: [] })), day.date, 600)).toBeNull();
     expect(nextUp(sims, day.date, a.start - 30)).toMatchObject({ kind: 'next', row: { place: { id: a.place.id } } });
-    expect(nextUp(sims, day.date, a.start + 1)).toMatchObject({ kind: 'now', row: { place: { id: a.place.id } } });
+    // at a stop, the row also knows the next one, for when to leave and directions (round 9: F8)
+    expect(nextUp(sims, day.date, a.start + 1)).toMatchObject({ kind: 'now', row: { place: { id: a.place.id } }, next: { place: { id: b.place.id } } });
     expect(nextUp(sims, day.date, a.end)).toMatchObject({ kind: 'next', row: { place: { id: b.place.id } } });
     const done = nextUp(sims, day.date, 23 * 60 + 59)!;
     expect(done.kind).toBe('done');

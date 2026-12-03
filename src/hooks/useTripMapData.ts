@@ -42,6 +42,8 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group
       for (const x of [ep.start, ep.end]) if (x) { dayBasesSeen.set(`${x.name}|${x.lat}|${x.lng}`, x); if (s.date === focusDay) focusedBases.add(`${x.name}|${x.lat}|${x.lng}`); }
       // no start location: the day's line starts at its first stop
       let prev: LatLng | null = ep.start;
+      // a move day: the line runs to the new hotel first
+      if (s.pre && prev) { outLines.push({ id: `${s.date}-pre`, points: [prev, s.pre.to], color: c, dashed: s.pre.leg.walk, dimmed: dim, lane }); prev = s.pre.to; }
       s.rows.forEach((r, j) => {
         outPins.push({ id: r.place.id, pos: r.place, color: c, text: String(j + 1), label: `${fmtDay(s.date)} · ${r.place.name}`, kind: 'stop', dimmed: dim, hot: false });
         if (prev) outLines.push({ id: `${s.date}-${j}`, points: [prev, r.place], color: c, dashed: r.leg.walk, dimmed: dim, lane });

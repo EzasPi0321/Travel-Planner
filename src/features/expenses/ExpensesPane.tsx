@@ -79,6 +79,27 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const myIndex = g ? members.findIndex((m) => m.id === g.me.id) : -1;
   useEffect(() => { if (myIndex >= 0) setDraft((d) => ({ ...d, paidBy: myIndex })); }, [myIndex]);
 
+  // A cost logged with no signal used the fallback rate. Once the device is online, fetch that day's published rate
+  // and correct it (in a group, for everyone), so settling up is never quietly 8% off.
+  const pendingFx = w.expenses.filter((e) => e.fx && !e.fx.live && e.currency !== 'AUD');
+  const pendingKey = pendingFx.map((e) => e.id).join(',');
+  useEffect(() => {
+    if (!pendingFx.length) return;
+    let alive = true;
+    const fix = async () => {
+      for (const e of pendingFx) {
+        const r = await dayRate(e.currency, e.date);
+        if (!alive || !r) return;
+        const fx = convert(e.amount, e.currency, r.rate, r.on, true)!;
+        if (g) g.act({ kind: 'expenseFx', id: e.id, fx: { ...fx, live: true } });
+        else setOwn((o) => ({ ...o, expenses: o.expenses.map((x) => (x.id === e.id ? { ...x, fx } : x)) }));
+      }
+    };
+    void fix();
+    window.addEventListener('online', fix);
+    return () => { alive = false; window.removeEventListener('online', fix); };
+  }, [pendingKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const add = async () => {
     if (adding) return;
     if (!ok || !split.length) {
@@ -137,7 +158,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       <div className={shaking ? 'shake' : ''}>
         <label className="fr"><span>What</span><input ref={whatRef} value={draft.what} maxLength={120} placeholder="Dinner in Omoide Yokocho" onChange={(e) => setDraft({ ...draft, what: e.target.value })} /></label>
         <div className="fr"><span>Amount</span><div className="two">
-          <input ref={amountRef} inputMode="decimal" aria-label="Amount" value={draft.amount} placeholder="4800" onChange={(e) => setDraft({ ...draft, amount: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} />
+          <input ref={amountRef} inputMode="decimal" aria-label="Amount" value={draft.amount} placeholder="e.g. 4800" onChange={(e) => setDraft({ ...draft, amount: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} />
           <select aria-label="Currency" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value as Currency })}><option>JPY</option><option>AUD</option><option>USD</option></select>
         </div></div>
       </div>
@@ -154,9 +175,13 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       <h2>Settle up</h2>
       {orphans.length > 0 && <div className="notes" style={{ marginBottom: 8 }}><p>{orphans.length} cost{orphans.length > 1 ? 's' : ''} ({orphans.map((e) => e.what).join(', ')}) involve a traveller no longer in this trip and {orphans.length > 1 ? 'are' : 'is'} left out of settling. Raise the number of travellers in Settings to include {orphans.length > 1 ? 'them' : 'it'}.</p></div>}
       {settle(bal).length ? settle(bal).map((t, i) => (
-        <div key={i} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
+        <div key={i} className="stop" style={{ gridTemplateColumns: '1fr auto auto' }}>
           <div className="n">{w.people[t.from]} pays {w.people[t.to]}</div>
           <div style={{ textAlign: 'right' }}><b>{fmtAud(t.cents)}</b></div>
+          {/* paying someone back is a cost the payer covers for that one person: it zeroes the row and shows in the list */}
+          <button type="button" className="chip" onClick={() => setW((cur) => ({ ...cur, expenses: [{
+            id: `x-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, what: `Paid back ${w.people[t.to]}`.slice(0, 120),
+            amount: t.cents / 100, currency: 'AUD', paidBy: t.from, split: [t.to], date: today }, ...cur.expenses] }))}>Mark paid</button>
         </div>
       )) : <div className="empty">{w.expenses.length ? 'Everyone is even' : 'Nothing to settle yet'}</div>}
 
@@ -172,7 +197,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       {w.expenses.length ? w.expenses.map((e, i) => (
         <div key={e.id} className="stop" style={{ gridTemplateColumns: '1fr auto auto' }}>
           <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === everyone.length && e.split.every((x) => everyone.includes(x)) ? 'between everyone' : e.split.map((x) => w.people[x]).join(', ')}</small></div>
-          <div style={{ textAlign: 'right' }}><b>{fmtAud(toCents(e, w.rates))}</b>{e.currency !== 'AUD' && <div className="note" title={e.fx ? `1 ${e.currency} = A$${e.fx.rate} (${e.fx.live ? 'published rate' : 'rate set in the app'}, ${e.fx.on})` : 'Converted at the rates set below'}>{e.currency === 'JPY' ? fmtYen(e.amount) : `US$${e.amount.toFixed(2)}`}{e.fx ? ` · rate of ${e.fx.on.slice(8, 10)}/${e.fx.on.slice(5, 7)}` : ''}</div>}</div>
+          <div style={{ textAlign: 'right' }}><b>{fmtAud(toCents(e, w.rates))}</b>{e.currency !== 'AUD' && <div className="note" title={e.fx ? `1 ${e.currency} = A$${e.fx.rate} (${e.fx.live ? 'published rate' : 'rate set in the app'}, ${e.fx.on})` : 'Converted at the rates set below'}>{e.currency === 'JPY' ? fmtYen(e.amount) : `US$${e.amount.toFixed(2)}`}{e.fx ? (e.fx.live ? ` · rate of ${e.fx.on.slice(8, 10)}/${e.fx.on.slice(5, 7)}` : ' · fallback rate, updates when online') : ''}</div>}</div>
           <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => removeExpense(e, i)}>×</button>
         </div>
       )) : <div className="empty">No costs logged</div>}

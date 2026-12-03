@@ -13,7 +13,8 @@ export const BEFORE_FLIGHT = 180;
 
 /** Someone in the group who is not part of a day's shared plan, and why. */
 export interface Away { id: string; why: 'not-yet' | 'gone' | 'lands-late' | 'leaves-early'; date?: ISODate; at?: string }
-export interface Window { start: number; end: number; why?: string; away?: Away[] }
+/** notHere: a day before your flight into Japan lands, or after your flight home leaves: nothing to plan */
+export interface Window { start: number; end: number; why?: string; away?: Away[]; notHere?: 'before' | 'after' }
 
 /** Less shared time than this on a day and a person is not waited for: the day is planned without them. */
 export const MIN_SHARED = 120;
@@ -37,7 +38,17 @@ function oneWindow(date: ISODate, events: BookingEvent[], you = true): Window {
  *  is left out of that day, and listed in `away` so the day can say so. */
 export function dayWindow(date: ISODate, bookings: Booking[]): Window {
   const people = [...new Set(bookings.flatMap((b) => b.who ?? []))];
-  if (!people.length) return oneWindow(date, bookings.flatMap(localEvents));
+  if (!people.length) {
+    // Before the flight into Japan lands (you are at home or in the air) and after the flight home leaves, there is no
+    // day to plan. Only when that flight is the first (or last) thing in Japan: a domestic hop mid-trip cuts nothing.
+    const evs = bookings.flatMap(localEvents);
+    const at = (e: BookingEvent) => `${e.date} ${e.time}`;
+    const inJapan = [...evs].filter((e) => e.type === 'arrive' || e.type === 'depart').sort((x, y) => at(x).localeCompare(at(y)));
+    const first = inJapan[0], last = inJapan[inJapan.length - 1];
+    if (first?.type === 'arrive' && date < first.date) return { start: DAY_START, end: DAY_START, why: `before you land (${first.date.slice(8)}/${first.date.slice(5, 7)} ${first.time})`, notHere: 'before' };
+    if (last?.type === 'depart' && last !== first && date > last.date) return { start: DAY_START, end: DAY_START, why: 'after your flight home', notHere: 'after' };
+    return oneWindow(date, evs);
+  }
   const away: Away[] = [];
   const here: Window[] = [];
   for (const id of people) {
@@ -66,14 +77,39 @@ export const closeMin = (p: Place) => (p.close ? toMin(p.close) : 24 * 60);
 export const closedOn = (p: Place, date: ISODate) => !!p.closedDays?.includes(weekday(date));
 
 export type Problem = 'closed' | 'too-late' | 'before-open' | 'wrong-day' | 'over-time';
-export interface Row { place: Place; leg: Leg; arrive: number; start: number; end: number; wait: number; problems: Problem[] }
-export interface DaySim { date: ISODate; rows: Row[]; back: Leg | null; backAt: number; moveMin: number; yen: number; window: Window; ok: boolean }
+/** lunch: a 45-minute break planned just before or just after this stop */
+export interface Row { place: Place; leg: Leg; arrive: number; start: number; end: number; wait: number; problems: Problem[]; lunch?: 'before' | 'after' }
+/** pre: on a move day, the ride to the new hotel first thing (drop the bags, then the day's stops) */
+export interface DaySim { date: ISODate; rows: Row[]; back: Leg | null; backAt: number; moveMin: number; yen: number; window: Window; ok: boolean; pre?: { leg: Leg; to: BasePoint; at: number } }
+
+/** Lunch gets real time in the plan: 45 minutes between 11:30 and 14:00. */
+export const LUNCH_FROM = 11 * 60 + 30, LUNCH_TO = 14 * 60, LUNCH_MIN = 45;
+
+/** Where lunch goes around a stop, the first time the day reaches lunchtime: after a stop that ends between 11:30 and
+ *  14:00; before one that starts in that window and runs past it; none at a food stop or across a long midday visit
+ *  (you eat there), and none for a day that only starts after 14:00. A ticketed time is never moved for lunch. */
+export function placeLunch(arrive: number, start: number, p: Place, fixedToday: boolean, lunched: boolean): { start: number; end: number; lunch?: 'before' | 'after'; lunched: boolean } {
+  const end = start + p.dur;
+  if (lunched) return { start, end, lunched };
+  if (p.meal === 'lunch' && end >= LUNCH_FROM && start <= LUNCH_TO) return { start, end, lunched: true };
+  if (start <= LUNCH_FROM && end >= LUNCH_TO) return { start, end, lunched: true };
+  if (end >= LUNCH_FROM && end <= LUNCH_TO) return { start, end, lunch: 'after', lunched: true };
+  if (!fixedToday && start > LUNCH_FROM && start < LUNCH_TO) { const s2 = Math.max(arrive + LUNCH_MIN, start); return { start: s2, end: s2 + p.dur, lunch: 'before', lunched: true }; }
+  return { start, end, lunched: start >= LUNCH_TO };
+}
 
 /** Walk the day in order from `base` to `endBase`. Wait for opening time; a fixed ticket waits for its time. Problems are reported, never hidden.
  *  With no `base` the day starts at its first stop; with no `endBase` it ends at its last. */
-export function simulateDay(date: ISODate, places: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, allTrain = false, endBase: LatLng | null = base): DaySim {
-  let t = w.start, at: LatLng | null = base, moveMin = 0, yen = 0;
+export function simulateDay(date: ISODate, places: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, allTrain = false, endBase: LatLng | null = base, via: BasePoint | null = null): DaySim {
+  let t = w.start, at: LatLng | null = base, moveMin = 0, yen = 0, lunched = false;
   const rows: Row[] = [];
+  // a move day: ride to the new hotel first, drop the bags, and plan the stops from there
+  let pre: DaySim['pre'];
+  if (via) {
+    const l = at ? leg(at, via, weight, allTrain) : NO_LEG;
+    t += l.min; moveMin += l.min; yen += l.yen; at = via;
+    pre = { leg: l, to: via, at: t };
+  }
   for (const p of places) {
     const l = at ? leg(at, p, weight, allTrain) : NO_LEG;
     let arrive = t + l.min;
@@ -84,23 +120,26 @@ export function simulateDay(date: ISODate, places: Place[], base: LatLng | null,
     if (p.fixed && (p.fixed.date !== date || arrive > toMin(p.fixed.time))) problems.push('wrong-day');
     if (isFixedToday && start < openMin(p)) problems.push('before-open');
     // For the very first stop of the day, leave base later instead of waiting outside before opening/ticket time.
-    if (rows.length === 0 && start > arrive) arrive = start;
-    const end = start + p.dur;
+    if (rows.length === 0 && start > arrive && !via) arrive = start;
+    const meal = placeLunch(arrive, start, p, isFixedToday, lunched);
+    lunched = meal.lunched; start = meal.start;
+    const end = meal.end;
     if (end > closeMin(p)) problems.push('too-late');
-    rows.push({ place: p, leg: l, arrive, start, end, wait: start - arrive, problems });
-    moveMin += l.min; yen += l.yen; t = end; at = p;
+    const wait = Math.max(0, start - arrive - (meal.lunch === 'before' ? LUNCH_MIN : 0));
+    rows.push({ place: p, leg: l, arrive, start, end, wait, problems, ...(meal.lunch ? { lunch: meal.lunch } : {}) });
+    moveMin += l.min; yen += l.yen; t = end + (meal.lunch === 'after' ? LUNCH_MIN : 0); at = p;
   }
   const back = places.length && at && endBase ? leg(at, endBase, weight, allTrain) : null;
   if (back) { moveMin += back.min; yen += back.yen; }
   const backAt = t + (back?.min ?? 0);
   if (rows.length && backAt > w.end) rows[rows.length - 1].problems.push('over-time');
-  return { date, rows, back, backAt, moveMin, yen, window: w, ok: rows.every((r) => r.problems.length === 0) };
+  return { date, rows, back, backAt, moveMin, yen, window: w, ok: rows.every((r) => r.problems.length === 0), ...(pre ? { pre } : {}) };
 }
 
 /** A day's travel time split by how you move: walking, and everything else (train, subway, express, shinkansen).
  *  The parts always add up to the day's moving time. */
-export function travelSplit(sim: Pick<DaySim, 'rows' | 'back'>): { total: number; transport: number; walk: number } {
-  const legs = [...sim.rows.map((r) => r.leg), ...(sim.back ? [sim.back] : [])];
+export function travelSplit(sim: Pick<DaySim, 'rows' | 'back' | 'pre'>): { total: number; transport: number; walk: number } {
+  const legs = [...(sim.pre ? [sim.pre.leg] : []), ...sim.rows.map((r) => r.leg), ...(sim.back ? [sim.back] : [])];
   const walk = legs.filter((l) => l.walk).reduce((s, l) => s + l.min, 0);
   const total = legs.reduce((s, l) => s + l.min, 0);
   return { total, transport: total - walk, walk };
@@ -141,6 +180,7 @@ export interface Endpoints {
   start: BasePoint | null; end: BasePoint | null;
   /** set when the day is far from its start point and has no hotel there */ far?: true;
   /** the first day in another city: it starts with the train there from the start point */ move?: true;
+  /** a move day with the new hotel booked: ride there first, drop the bags, then the day's stops */ via?: BasePoint;
 }
 
 const placesOn = (t: EndpointTrip, date: ISODate) => (t.days?.[date] ?? []).map((id) => t.places?.find((p) => p.id === id)).filter((p): p is Place => !!p);
@@ -165,9 +205,12 @@ export function dayEndpoints(t: EndpointTrip, date: ISODate, places?: LatLng[], 
   // checking in to the first hotel in another city: the night before was at the start point, so the day starts there
   const arriving = !overnightPrev && !!checkingIn && !!base && crowKm(checkingIn.pos, base) > FAR_KM;
   const start: BasePoint | null = arriving ? base : startStay ? { name: startStay.name, ...startStay.pos } : move ? base : fallback;
+  // moving from one city's hotel to another's (or arriving from the start point): the day goes to the new hotel first
+  const fromFar = checkingIn && overnightPrev && overnightPrev !== checkingIn && crowKm(overnightPrev.pos, checkingIn.pos) > FAR_KM;
+  const via: BasePoint | undefined = checkingIn && (arriving || fromFar) ? { name: checkingIn.name, ...checkingIn.pos } : undefined;
   // after the last check-out there is no hotel to go back to: the day ends at its last stop
   const lastCheckout = !!overnightPrev && overnightPrev.checkout === date && !stayingTonight;
   const endStay = stayingTonight ?? (lastCheckout ? undefined : overnightPrev);
   const end: BasePoint | null = endStay ? { name: endStay.name, ...endStay.pos } : lastCheckout ? null : startStay ? start : fallback;
-  return { start, end, ...(far && !startStay ? { far: true as const } : {}), ...((move && !startStay) || arriving ? { move: true as const } : {}) };
+  return { start, end, ...(far && !startStay ? { far: true as const } : {}), ...((move && !startStay) || arriving ? { move: true as const } : {}), ...(via ? { via } : {}) };
 }

@@ -8,7 +8,7 @@ import { INav } from './icons';
 import { clock } from './DayBlock';
 
 export type Up =
-  | { kind: 'now'; row: Row; dayIndex: number; date: ISODate }
+  | { kind: 'now'; row: Row; dayIndex: number; date: ISODate; next?: Row }
   | { kind: 'next'; row: Row; dayIndex: number; date: ISODate }
   | { kind: 'done'; dayIndex: number; date: ISODate; tomorrow?: { row: Row; date: ISODate } };
 
@@ -19,7 +19,7 @@ export function nextUp(sims: DaySim[], today: ISODate, nowMin: number): Up | nul
   if (i < 0 || !sims.some((s) => s.rows.length)) return null;
   const rows = sims[i].rows;
   const now = rows.find((r) => r.start <= nowMin && nowMin < r.end);
-  if (now) return { kind: 'now', row: now, dayIndex: i, date: today };
+  if (now) { const after = rows[rows.indexOf(now) + 1]; return { kind: 'now', row: now, dayIndex: i, date: today, ...(after ? { next: after } : {}) }; }
   const next = rows.find((r) => r.start > nowMin);
   if (next) return { kind: 'next', row: next, dayIndex: i, date: today };
   const after = sims.slice(i + 1).find((s) => s.rows.length);
@@ -37,7 +37,10 @@ export function useNow(): { today: ISODate; nowMin: number } {
 export function NextUp({ up, onDir, onShowDay }: { up: Up; onDir: (to: LatLng & { name: string }) => void; onShowDay: (d: ISODate) => void }) {
   const label = up.kind === 'now' ? 'Now' : up.kind === 'next' ? 'Next' : 'Today is done';
   const row = up.kind === 'done' ? up.tomorrow?.row : up.row;
-  const detail = up.kind === 'now' ? `until ${clock(up.row.end)}`
+  // while you are at a stop, what matters is the next one: when to leave and how to get there
+  const then = up.kind === 'now' ? up.next : undefined;
+  const go = then ?? row;
+  const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}, leave ${toHM(then.arrive - then.leg.min)} · ${then.leg.mode} ${then.leg.min} min` : `until ${clock(up.row.end)} · last stop today`)
     : up.kind === 'next' ? `${toHM(up.row.start)}${up.row.leg.none ? '' : ` · ${up.row.leg.mode} ${up.row.leg.min} min`}`
     : up.tomorrow ? `Next day starts with ${up.tomorrow.row.place.name} at ${toHM(up.tomorrow.row.start)}` : 'That was the last stop of the trip';
   return (
@@ -47,8 +50,8 @@ export function NextUp({ up, onDir, onShowDay }: { up: Up; onDir: (to: LatLng & 
         <b>{up.kind === 'done' ? detail : row?.place.name}</b>
         {up.kind !== 'done' && <small>{detail}</small>}
       </button>
-      {up.kind !== 'done' && row && (
-        <button type="button" className="dir" onClick={() => onDir({ ...row.place, name: row.place.name })} aria-label={`Directions to ${row.place.name}`}>
+      {up.kind !== 'done' && go && (
+        <button type="button" className="dir" onClick={() => onDir({ ...go.place, name: go.place.name })} aria-label={`Directions to ${go.place.name}`}>
           <INav /><span>Directions</span>
         </button>
       )}

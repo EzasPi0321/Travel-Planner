@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { dur, hm } from '../dates';
+import { dur } from '../dates';
 import { downloadIcs, downloadItinerary } from '../features';
 import { summarize } from '../plan/trip';
 import type { Trip } from '../types';
@@ -53,17 +53,16 @@ export const PlanControls = memo(function PlanControls({
       </SegmentedControl>
       {(summary || hasStops) && (
       <details className="totals" open={roomy}>
-        <summary>{summary ? <>Saved <b>{summary.savedMin >= 0 ? hm(summary.savedMin) : `−${hm(-summary.savedMin)}`}</b> · travel <b>{dur(summary.moveMin)}</b></> : 'Calendar and itinerary'}</summary>
+        <summary>{summary ? <>Travel <b>{dur(summary.moveMin)}</b> · fares and export</> : 'Calendar and itinerary'}</summary>
       {summary && (
         <div className="ledger-line">
-          <b>{summary.savedMin >= 0 ? hm(summary.savedMin) : `−${hm(-summary.savedMin)}`}</b> and <b>¥{Math.max(0, summary.savedYen).toLocaleString()}</b> saved
-          {' · '}
+          {/* no "time and yen saved": it compared against an order nobody would follow (round 9: F11) */}
           {summary.tokyoOnly
             ? (summary.pass.save > 0 ? `${summary.pass.best.label} saves ¥${summary.pass.save.toLocaleString()}` : `IC card ~¥${summary.pass.payg.toLocaleString()}`)
             : `IC card ~¥${summary.pass.payg.toLocaleString()}`}
           {' · '}
           <button className="linkbtn" onClick={onUndo}>Undo Auto-Plan</button>
-          <div>Travel <b>{dur(summary.moveMin)}</b> in total: {dur(summary.transportMin)} on transport, {dur(summary.walkMin)} walking</div>
+          <div>Travel <b>{dur(summary.moveMin)}</b> in total{summary.walkMin && summary.transportMin ? `: ${dur(summary.transportMin)} on transport, ${dur(summary.walkMin)} walking` : summary.walkMin ? ', all walking' : ''}</div>
         </div>
       )}
       {hasStops && (downloadIcs || onCopyItinerary || downloadItinerary) && (

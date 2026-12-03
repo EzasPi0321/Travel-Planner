@@ -98,7 +98,10 @@ const KIND_LABEL: Record<string, string> = { restaurant: 'Restaurant', fast_food
 /** A result is only a kind word (or a kind word and a street name) with no English name: drop it. */
 export function isGenericHit(name: string, query: string, hasEnglishName: boolean): boolean {
   const q = query.trim().toLowerCase();
-  const words = KIND_WORDS[q] ?? [q];
+  const words = KIND_WORDS[q];
+  // only a search for a kind of place ("ramen") can return results that are just that word; a search for a real
+  // name ("Hotel Gracery Shinjuku") that finds exactly that name has found it
+  if (!words) return false;
   const n = name.trim().toLowerCase();
   if (words.includes(n)) return true;
   if (hasEnglishName) return false;

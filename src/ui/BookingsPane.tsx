@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { fmtDay } from '../dates';
+import { fmtDay, tripDays } from '../dates';
 import { Checklist } from '../features';
 import { newId, resolveHotelPos } from '../import/toBookings';
 import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
@@ -64,7 +64,8 @@ export function BookingsPane({
             aria-expanded={addingHotel}
             style={{ whiteSpace: 'nowrap' }}
             onClick={() => {
-              setHotelForm({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
+              const gap = freeNights(trip);
+              setHotelForm({ name: '', lat: '', lng: '', checkIn: gap.checkIn, checkOut: gap.checkOut });
               setHotelHits([]);
               setAddingHotel(!addingHotel);
             }}
@@ -134,6 +135,9 @@ export function BookingsPane({
                 <input type="date" aria-label="Hotel check-out" value={hotelForm.checkOut} onChange={(e) => setHotelForm({ ...hotelForm, checkOut: e.target.value })} />
               </div>
             </div>
+            {overlapsStay(trip, hotelForm.checkIn, hotelForm.checkOut) && (
+              <p className="note" role="status" style={{ color: 'var(--err)' }}>{overlapsStay(trip, hotelForm.checkIn, hotelForm.checkOut)} already covers some of these nights. Change the dates unless you really have two rooms.</p>
+            )}
             <div className="samples">
               <button
                 type="button"
@@ -250,4 +254,24 @@ export function BookingsPane({
       </div>
     </div>
   );
+}
+
+const stays = (t: Trip) => t.bookings.filter((b) => b.kind === 'hotel').flatMap((b) => {
+  const ci = b.events.find((e) => e.type === 'checkin')?.date, co = b.events.find((e) => e.type === 'checkout')?.date;
+  return ci && co ? [{ title: b.title, ci, co }] : [];
+});
+
+/** Dates for a new hotel: from the first night of the trip no hotel covers, to the next booked stay or the trip's end. */
+export function freeNights(t: Trip): { checkIn: string; checkOut: string } {
+  const s = stays(t);
+  const nights = tripDays(t.start, t.end).slice(0, -1);
+  const first = nights.find((n) => !s.some((x) => x.ci <= n && n < x.co));
+  if (!first) return { checkIn: t.start, checkOut: t.end > t.start ? t.end : t.start };
+  const next = s.map((x) => x.ci).filter((ci) => ci > first).sort()[0];
+  return { checkIn: first, checkOut: next ?? t.end };
+}
+
+/** The hotel already booked for any of these nights, if one is. */
+export function overlapsStay(t: Trip, checkIn: string, checkOut: string): string {
+  return stays(t).find((x) => x.ci < checkOut && checkIn < x.co)?.title ?? '';
 }

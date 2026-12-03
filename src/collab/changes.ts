@@ -34,6 +34,8 @@ export type Change =
   | { kind: 'removeComment'; id: string }
   | { kind: 'addExpense'; expense: SharedExpense }
   | { kind: 'removeExpense'; id: string }
+  /** the published rate for a cost that was logged offline: replaces the fallback rate, never a published one */
+  | { kind: 'expenseFx'; id: string; fx: NonNullable<SharedExpense['fx']> }
   | { kind: 'rates'; rates: Partial<Record<'AUD' | 'USD', number>> }
   | { kind: 'addTodo'; todo: Pick<Todo, 'id' | 'text'> }
   | { kind: 'setTodo'; id: string; done: boolean }
@@ -219,6 +221,12 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
       next.expenses = [...s.expenses, c.expense];
       break;
     case 'removeExpense': next.expenses = s.expenses.filter((x) => x.id !== c.id); break;
+    case 'expenseFx': {
+      const x = s.expenses.find((e) => e.id === c.id);
+      if (!x || !x.fx || x.fx.live) return s;
+      next.expenses = s.expenses.map((e) => (e.id === c.id ? { ...e, fx: c.fx } : e));
+      break;
+    }
     case 'rates': next.rates = { ...s.rates, ...c.rates }; break;
     case 'addTodo': {
       const todos = s.todos ?? [];

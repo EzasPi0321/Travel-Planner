@@ -8,7 +8,7 @@ export interface Fx { aud: number; rate: number; on: string; live: boolean }
 export interface Expense { id: string; what: string; amount: number; currency: Currency; paidBy: number; split: number[]; date: string; fx?: Fx }
 export interface Wallet { people: string[]; rates: Record<Currency, number>; expenses: Expense[] }
 /** yen per unit; editable in the app because rates move */
-export const DEFAULT_RATES: Record<Currency, number> = { JPY: 1, AUD: 98, USD: 150 };
+export const DEFAULT_RATES: Record<Currency, number> = { JPY: 1, AUD: 106, USD: 155 };
 
 export const toYen = (amount: number, c: Currency, rates: Record<Currency, number>) => Math.round(amount * (rates[c] ?? 1));
 
@@ -25,11 +25,12 @@ export function convert(amount: number, c: Currency, rate: number, on: string, l
   return { aud: Math.round(amount * rate * 100) / 100, rate, on, live };
 }
 
-/** The day's rate to AUD (European Central Bank reference rates, via Frankfurter; no key, no personal data sent). */
-export async function dayRate(c: Currency): Promise<{ rate: number; on: string } | null> {
+/** The rate to AUD (European Central Bank reference rates, via Frankfurter; no key, no personal data sent): today's,
+ *  or a given day's for a cost logged offline that is being corrected. */
+export async function dayRate(c: Currency, date?: string): Promise<{ rate: number; on: string } | null> {
   if (c === 'AUD') return { rate: 1, on: '' };
   try {
-    const r = await fetch(`https://api.frankfurter.dev/v1/latest?base=${c}&symbols=AUD`, { signal: AbortSignal.timeout(5000) });
+    const r = await fetch(`https://api.frankfurter.dev/v1/${date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : 'latest'}?base=${c}&symbols=AUD`, { signal: AbortSignal.timeout(5000) });
     const b = (await r.json()) as { date?: string; rates?: { AUD?: number } };
     const rate = b.rates?.AUD;
     return r.ok && typeof rate === 'number' && rate > 0 && typeof b.date === 'string' ? { rate, on: b.date } : null;

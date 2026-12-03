@@ -19,8 +19,12 @@ describe('group words and links', () => {
     const n = Math.round((Date.parse(day2) - Date.parse(t.start)) / 86_400_000) + 1;
     expect(describeChange(mv, s1)).toBe(`Ben moved ${p.name} to Day ${n}`);
     const others = s1.trip.places.filter((x) => x.id !== p.id).slice(0, 3);
+    // several places moved in the same instant is a re-plan (round 9: F16)
     const s2 = applyAll(s1, others.map((x) => envelope('ben', { kind: 'move', id: x.id, to: 'wish', index: 0 })));
-    expect(activityLines(s2)[0].text).toBe('Ben moved 4 places');
+    expect(activityLines(s2)[0].text).toBe('Ben re-planned the days');
+    // moved by hand one after another, minutes apart, they stay "moved N places"
+    const s3 = applyAll(s1, others.map((x, i) => ({ ...envelope('ben', { kind: 'move', id: x.id, to: 'wish', index: 0 }), at: new Date(Date.UTC(2026, 10, 30, 10, i * 5)).toISOString() })));
+    expect(activityLines(s3)[0].text).toBe('Ben moved 4 places');
   });
 
   it('G2 a device link carries the member and secret after #, and reading it gives them back', () => {

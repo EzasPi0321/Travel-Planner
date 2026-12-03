@@ -136,7 +136,7 @@ export function simulateTrip(t: Trip, weight: 0 | 1 | 2 = t.weight, allTrain = f
   const byId = new Map(t.places.map((p) => [p.id, p]));
   return tripDays(t.start, t.end).map((d) => {
     const ep = dayEndpoints(t, d);
-    return simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), ep.start, dayWindow(d, t.bookings), weight, allTrain, ep.end);
+    return simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), ep.start, dayWindow(d, t.bookings), weight, allTrain, ep.end, ep.via ?? null);
   });
 }
 
@@ -183,7 +183,7 @@ export function summarize(t: Trip, weight: 0 | 1 | 2 = t.weight): Summary {
   const base = simulateTrip(baselineTrip(t), weight, true);
   const moveMin = sims.reduce((s, d) => s + d.moveMin, 0), yen = sims.reduce((s, d) => s + d.yen, 0);
   const baseMove = base.reduce((s, d) => s + d.moveMin, 0), baseYen = base.reduce((s, d) => s + d.yen, 0);
-  const legsAll = sims.flatMap((d) => [...d.rows.map((r) => r.leg), ...(d.back ? [d.back] : [])]);
+  const legsAll = sims.flatMap((d) => [...(d.pre ? [d.pre.leg] : []), ...d.rows.map((r) => r.leg), ...(d.back ? [d.back] : [])]);
   const scheduled = sims.flatMap((d) => d.rows.map((r) => r.place));
   const tokyoOnly = tripDays(t.start, t.end).every((d) => {
     const ep = dayEndpoints(t, d);
@@ -196,6 +196,6 @@ export function summarize(t: Trip, weight: 0 | 1 | 2 = t.weight): Summary {
     savedMin: baseMove - moveMin, savedYen: (baseYen - yen) * t.travellers,
     walks: legsAll.filter((l) => l.walk).length, legs: legsAll.length,
     // IC card and subway passes cover city rides only: Shinkansen and limited express tickets are bought separately
-    pass: passAdvice(sims.map((d) => [...d.rows.map((r) => r.leg), ...(d.back ? [d.back] : [])].filter((l) => l.mode === 'train').reduce((s, l) => s + l.yen, 0))), tokyoOnly, travellers: t.travellers,
+    pass: passAdvice(sims.map((d) => [...(d.pre ? [d.pre.leg] : []), ...d.rows.map((r) => r.leg), ...(d.back ? [d.back] : [])].filter((l) => l.mode === 'train').reduce((s, l) => s + l.yen, 0))), tokyoOnly, travellers: t.travellers,
   };
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Trip } from '../types';
 import { groupClaude } from '../import/claudeClient';
+import { moneyLines } from './groupMoney';
 import { applyAll, diffTrips, envelope, MEMBER_COLORS, type Change, type Envelope, type SharedState } from './changes';
 
 const PROFILE_KEY = 'travel-planner.profile.v1';
@@ -136,7 +137,11 @@ export function useGroup(local: Local) {
   /** the group trip's own forwarding address: forwarded bookings land in the group */
   const [inboundEmail, setInboundEmail] = useState('');
   const [error, setError] = useState('');
-  const [removedFrom, setRemovedFrom] = useState<string | null>(() => read<string>(REMOVED_KEY));
+  /** the trip an admin removed this person from, and what they still owe or are owed there */
+  const [removedFrom, setRemovedFrom] = useState<{ name: string; money: string[] } | null>(() => {
+    const r = read<string | { name: string; money: string[] }>(REMOVED_KEY);
+    return typeof r === 'string' ? { name: r, money: [] } : r;
+  });
   const clearRemoved = () => { write(REMOVED_KEY, null); setRemovedFrom(null); };
   /** the host's keys this trip's server shares with members (see server/app.ts /config) */
   const [hostKeys, setHostKeys] = useState<{ claude: boolean; googleKey: string }>({ claude: false, googleKey: '' });
@@ -319,8 +324,8 @@ export function useGroup(local: Local) {
   useEffect(() => {
     if (!wasRemoved) return;
     mirrored.current = '';
-    const name = state?.trip.name || 'the group trip';
-    write(REMOVED_KEY, name); setRemovedFrom(name);
+    const note = { name: state?.trip.name || 'the group trip', money: state && me ? moneyLines(state, me.id) : [] };
+    write(REMOVED_KEY, note); setRemovedFrom(note);
     write(SESSION_KEY, null); write(STATE_KEY, null); setSession(null); setState(null); setPending([]);
     const backup = read<Trip>(SOLO_BACKUP_KEY);
     if (backup) { local.update(() => backup); write(SOLO_BACKUP_KEY, null); }

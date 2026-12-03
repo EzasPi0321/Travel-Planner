@@ -35,4 +35,14 @@ describe('search and suggestions', () => {
     expect(placeLine(closed)).toContain(`¥${closed.fee!.toLocaleString()}`);
     expect(tripCitiesOf({ ...t, places: [], cities: [] })).toEqual(new Set(['Tokyo']));
   });
+
+  it('SW3 a search for a real name that finds exactly that name keeps it (round 9: F4)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ([
+      { place_id: 7, name: 'Hotel Gracery Shinjuku', type: 'hotel', display_name: 'Hotel Gracery Shinjuku, Kabukicho, Shinjuku, Tokyo, Japan', lat: '35.6948', lon: '139.7016', namedetails: { name: 'ホテルグレイスリー新宿', 'name:en': 'Hotel Gracery Shinjuku' }, address: { suburb: 'Kabukicho', city: 'Shinjuku' } },
+    ]) })));
+    const hits = await searchOsmPlaces('Hotel Gracery Shinjuku');
+    vi.unstubAllGlobals();
+    expect(hits.map((h) => h.name)).toEqual(['Hotel Gracery Shinjuku']);
+  });
 });
+

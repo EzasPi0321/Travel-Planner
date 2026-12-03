@@ -16,7 +16,7 @@ import { useSheetDrag } from './hooks/useSheetDrag';
 import { useTripMapData, dayColor } from './hooks/useTripMapData';
 import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
-import { applyPlan, autoPlan } from './plan/autoplan';
+import { applyPlan, autoPlan, LONG_WAIT } from './plan/autoplan';
 import { dayEndpoints } from './plan/schedule';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, shiftTripDates, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { useTrip } from './store';
@@ -145,6 +145,8 @@ export function App() {
   // the group's own messages, such as being removed by an admin
   useEffect(() => { if (groupApi.error) flash(groupApi.error); }, [groupApi.error, flash]);
 
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
   const seenVersion = useRef<number | null>(null);
   useEffect(() => {
     if (!group) { seenVersion.current = null; return; }
@@ -167,8 +169,9 @@ export function App() {
     const id = last.change.place.id;
     flash(adds.length === 1 ? `${who} added ${last.change.place.name}` : `${who} added ${adds.length} places`);
     setHotPlace(id);
-    setArrived(id);
-    const t = window.setTimeout(() => setHotPlace((cur) => (cur === id ? null : cur)), 4000);
+    // the map goes to a friend's new place only while you are on the Plan tab, and only for a moment
+    if (tabRef.current === 'plan') setArrived(id);
+    const t = window.setTimeout(() => { setHotPlace((cur) => (cur === id ? null : cur)); setArrived((cur) => (cur === id ? null : cur)); }, 4000);
     return () => window.clearTimeout(t);
   }, [group, flash]);
 
@@ -304,7 +307,7 @@ export function App() {
   }, []);
   const { today, nowMin } = useNow();
   /** the days whose plan breaks a rule, by number */
-  const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && !x.ok ? i + 1 : 0)).filter(Boolean), [sims]);
+  const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT)) ? i + 1 : 0)).filter(Boolean), [sims]);
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
   // during the trip, open on today's day
   const openedOnToday = useRef(false);
@@ -312,6 +315,8 @@ export function App() {
     if (openedOnToday.current || !up) return;
     openedOnToday.current = true;
     showDay(up.date);
+    // on the trip the map shows today's route, not the whole of Japan
+    setFocusDay(up.date);
   }, [up, showDay]);
 
   const onCopyItinerary = useMemo(() => (formatTripItinerary ? async () => {
@@ -401,7 +406,7 @@ export function App() {
             )}
             {groupApi.removedFrom && (
               <div className="banner" role="status">
-                <span>An admin removed you from {groupApi.removedFrom}. Your own trip is back on this device. To rejoin, ask for a new link.</span>
+                <span>An admin removed you from {groupApi.removedFrom.name}. Your own trip is back on this device.{groupApi.removedFrom.money.length ? ` Still to settle: ${groupApi.removedFrom.money.join('; ')}.` : ''} If the group wants you back, open the trip's link again and join as someone new.</span>
                 <button className="xbtn" onClick={groupApi.clearRemoved} aria-label="Close">×</button>
               </div>
             )}
@@ -472,7 +477,7 @@ export function App() {
               {!previewingJoin && brokenDays.length > 0 && banner?.replan === undefined && (
                 <div className="banner" role="status" style={{ margin: '8px 20px' }}>
                   <span>
-                    {brokenDays.length === 1 ? `Day ${brokenDays[0]} no longer works` : `Days ${brokenDays.join(', ')} no longer work`}: some stops run late, are closed or miss a ticket time.{' '}
+                    {brokenDays.length === 1 ? `Day ${brokenDays[0]} no longer works` : `Days ${brokenDays.join(', ')} no longer work`}: a stop runs late, is closed, misses a ticket time or waits over an hour to open.{' '}
                     <button className="linkbtn" onClick={() => askReplan(displayTrip.weight)}>Re-plan</button>
                   </span>
                 </div>
