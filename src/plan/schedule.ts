@@ -20,8 +20,8 @@ export interface Window { start: number; end: number; why?: string; away?: Away[
 export const MIN_SHARED = 120;
 
 /** The free time on a day for one traveller: 9:00 to 21:00, cut by a landing or a departure flight. */
-function oneWindow(date: ISODate, events: BookingEvent[], you = true): Window {
-  let start = DAY_START, end = DAY_END; const why: string[] = [];
+function oneWindow(date: ISODate, events: BookingEvent[], you = true, from = DAY_START): Window {
+  let start = from, end = DAY_END; const why: string[] = [];
   for (const e of events) {
     if (e.date !== date) continue;
     if (e.type === 'arrive') { const s = toMin(e.time) + AFTER_LANDING; if (s > start) { start = s; why.push((you ? 'you land at ' : 'lands at ') + e.time); } }
@@ -36,7 +36,7 @@ function oneWindow(date: ISODate, events: BookingEvent[], you = true): Window {
  *  the people who are there: it starts once the last of them is in and ends before the first of them has to fly.
  *  Someone who has not landed yet, has flown home, lands too late or leaves too early to share two hours of the day
  *  is left out of that day, and listed in `away` so the day can say so. */
-export function dayWindow(date: ISODate, bookings: Booking[]): Window {
+export function dayWindow(date: ISODate, bookings: Booking[], from = DAY_START): Window {
   const people = [...new Set(bookings.flatMap((b) => b.who ?? []))];
   if (!people.length) {
     // Before the flight into Japan lands (you are at home or in the air) and after the flight home leaves, there is no
@@ -47,7 +47,7 @@ export function dayWindow(date: ISODate, bookings: Booking[]): Window {
     const first = inJapan[0], last = inJapan[inJapan.length - 1];
     if (first?.type === 'arrive' && date < first.date) return { start: DAY_START, end: DAY_START, why: `before you land (${first.date.slice(8)}/${first.date.slice(5, 7)} ${first.time})`, notHere: 'before' };
     if (last?.type === 'depart' && last !== first && date > last.date) return { start: DAY_START, end: DAY_START, why: 'after your flight home', notHere: 'after' };
-    return oneWindow(date, evs);
+    return oneWindow(date, evs, true, from);
   }
   const away: Away[] = [];
   const here: Window[] = [];
@@ -60,17 +60,28 @@ export function dayWindow(date: ISODate, bookings: Booking[]): Window {
     const lastOut = leaves[leaves.length - 1];
     if (firstIn && date < firstIn.date) { away.push({ id, why: 'not-yet', date: firstIn.date, at: firstIn.time }); continue; }
     if (lastOut && date > lastOut.date) { away.push({ id, why: 'gone', date: lastOut.date }); continue; }
-    const w = oneWindow(date, evs, false);
+    const w = oneWindow(date, evs, false, from);
     if (w.start > DAY_END - MIN_SHARED) { away.push({ id, why: 'lands-late', date, at: evs.find((e) => e.type === 'arrive' && e.date === date)?.time }); continue; }
-    if (w.end < DAY_START + MIN_SHARED) { away.push({ id, why: 'leaves-early', date, at: evs.find((e) => e.type === 'depart' && e.date === date)?.time }); continue; }
+    if (w.end < from + MIN_SHARED) { away.push({ id, why: 'leaves-early', date, at: evs.find((e) => e.type === 'depart' && e.date === date)?.time }); continue; }
     here.push(w);
   }
   if (!here.length) return { start: DAY_START, end: DAY_START, why: 'nobody in the group is here', away };
-  const start = Math.max(DAY_START, ...here.map((w) => w.start));
+  const start = Math.max(from, ...here.map((w) => w.start));
   const end = Math.min(DAY_END, ...here.map((w) => w.end));
-  const why = [start > DAY_START ? `everyone is in by ${toHM(start)}` : '', end < DAY_END ? `the first flight out means wrapping up by ${toHM(end)}` : ''].filter(Boolean).join(', ');
+  const why = [start > from ? `everyone is in by ${toHM(start)}` : '', end < DAY_END ? `the first flight out means wrapping up by ${toHM(end)}` : ''].filter(Boolean).join(', ');
   return { start, end: Math.max(start, end), why: why || undefined, away: away.length ? away : undefined };
 }
+
+/** Earliest and latest start a traveller can choose for a day. */
+export const START_MIN = 5 * 60, START_MAX = 18 * 60;
+/** When a day's plan starts: that day's own time, else the trip's, else 9:00. */
+export function dayStartOf(t: Pick<Trip, 'dayStart' | 'dayStarts'>, date: ISODate): number {
+  const hm = t.dayStarts?.[date] ?? t.dayStart;
+  const m = hm && /^\d{2}:\d{2}$/.test(hm) ? toMin(hm) : DAY_START;
+  return Math.min(START_MAX, Math.max(START_MIN, m));
+}
+/** The time a day's plan can use, with the traveller's chosen start. */
+export const tripDayWindow = (t: Pick<Trip, 'bookings' | 'dayStart' | 'dayStarts'>, date: ISODate): Window => dayWindow(date, t.bookings, dayStartOf(t, date));
 
 export const openMin = (p: Place) => (p.open ? toMin(p.open) : 0);
 export const closeMin = (p: Place) => (p.close ? toMin(p.close) : 24 * 60);

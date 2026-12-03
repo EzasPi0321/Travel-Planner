@@ -3,7 +3,7 @@
 import type { ISODate, LatLng, Place, Trip } from '../types';
 import { addDays, toMin, tripDays } from '../dates';
 import { crowKm, leg } from './geo';
-import { closeMin, closedOn, dayEndpoints, dayWindow, FAR_KM, LUNCH_MIN, openMin, placeLunch, simulateDay, type BasePoint, type Endpoints, type Window } from './schedule';
+import { closeMin, closedOn, dayEndpoints, FAR_KM, LUNCH_MIN, openMin, placeLunch, simulateDay, tripDayWindow, type BasePoint, type Endpoints, type Window } from './schedule';
 
 export interface Unplaced { id: string; why: string }
 export interface PlanResult { days: Record<ISODate, string[]>; unplaced: Unplaced[] }
@@ -159,7 +159,7 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
   const dates = tripDays(t.start, t.end);
   const places = new Map(t.places.map((p) => [p.id, p]));
   const pool = poolOf(t).map((id) => places.get(id)!);
-  const windows: Record<ISODate, Window> = Object.fromEntries(dates.map((d) => [d, dayWindow(d, t.bookings)]));
+  const windows: Record<ISODate, Window> = Object.fromEntries(dates.map((d) => [d, tripDayWindow(t, d)]));
   const usable = dates.filter((d) => windows[d].end - windows[d].start >= 60);
   const days: Record<ISODate, string[]> = Object.fromEntries(dates.map((d) => [d, []]));
   const unplaced: Unplaced[] = [];
@@ -406,7 +406,7 @@ export function checkPlan(t: Trip, r: PlanResult, weight: 0 | 1 | 2 = t.weight):
     if (!dates.has(d) && ids.length) out.push({ date: d, rule: 'day outside the trip' });
     for (const id of ids) seen.set(id, (seen.get(id) ?? 0) + 1);
     const ep = dayEndpoints(t, d, ids.map((id) => places.get(id)!).filter(Boolean), (r.days[addDays(d, -1)] ?? []).map((id) => places.get(id)!).filter(Boolean));
-    const sim = simulateDay(d, ids.map((id) => places.get(id)!).filter(Boolean), ep.start, dayWindow(d, t.bookings), weight, false, ep.end, ep.via ?? null);
+    const sim = simulateDay(d, ids.map((id) => places.get(id)!).filter(Boolean), ep.start, tripDayWindow(t, d), weight, false, ep.end, ep.via ?? null);
     for (const row of sim.rows) for (const pr of row.problems) out.push({ id: row.place.id, date: d, rule: pr });
     let last = -1;
     for (const row of sim.rows) { if (row.start < last) out.push({ id: row.place.id, date: d, rule: 'time went backwards' }); last = row.end; }

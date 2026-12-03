@@ -5,6 +5,8 @@ import { z } from 'zod';
 
 const id = z.string().min(1).max(80);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** a start time a traveller may pick: 05:00 to 18:00 */
+const hhmm = z.string().regex(/^(0[5-9]|1[0-8]):[0-5]\d$/);
 const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
@@ -65,6 +67,7 @@ const metaPatch = z.object({
   dayBases: z.record(isoDate, named).nullable(),
   cities: z.array(z.string().trim().min(1).max(60)).max(20).nullable(),
   pinned: z.record(id, isoDate).nullable(),
+  dayStart: hhmm.nullable(),
   notInterested: z.array(z.object({ name: z.string().trim().min(1).max(120), city: text(80).optional(), kind: text(40).optional(), reason: text(60).optional() }).strict()).max(300).nullable(),
 }).partial().strict();
 
@@ -90,6 +93,7 @@ export const changeSchema = z.discriminatedUnion('kind', [
     fx: z.object({ aud: z.number().nonnegative().max(10_000_000), rate: z.number().positive().max(100_000), on: text(10), live: z.boolean() }).strict().optional() }) }),
   z.object({ kind: z.literal('removeExpense'), id }),
   /** a cost logged offline at the fallback rate gets that day's published rate once the device is back online */
+  z.object({ kind: z.literal('dayStart'), date: isoDate, at: hhmm.nullable() }).strict(),
   z.object({ kind: z.literal('dayLabel'), date: isoDate, label: z.string().trim().min(1).max(40).nullable() }).strict(),
   z.object({ kind: z.literal('expenseFx'), id, fx: z.object({ aud: z.number().nonnegative().max(10_000_000), rate: z.number().positive().max(100_000), on: text(10), live: z.literal(true) }).strict() }),
   z.object({ kind: z.literal('rates'), rates: z.object({ AUD: z.number().positive().max(100_000), USD: z.number().positive().max(100_000) }).partial().strict() }),

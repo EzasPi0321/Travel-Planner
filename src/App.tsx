@@ -18,7 +18,7 @@ import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
 import { applyPlan, autoPlan, LONG_WAIT } from './plan/autoplan';
 import { dayEndpoints } from './plan/schedule';
-import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, shiftTripDates, simulateTrip, summarize, updatePlace } from './plan/trip';
+import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayStart, shiftTripDates, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { useTrip } from './store';
 import { loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import type { Booking, ISODate, LatLng, Place, Trip } from './types';
@@ -294,6 +294,8 @@ export function App() {
     setBanner({ text: `Removed ${b.title}.`, undo: { before, after: removeBooking(before, b.id) } });
   };
 
+  const onStart = useCallback((d: ISODate | 'all', at: string | null) => update((t) => setDayStart(t, d, at)), [update]);
+  const onDur = useCallback((id: string, min: number) => update((t) => ({ ...t, places: t.places.map((p) => (p.id === id ? { ...p, dur: min } : p)) })), [update]);
   const onLabel = useCallback((d: ISODate, label: string) => update((t) => setDayLabel(t, d, label)), [update]);
 
   const onToggleDay = useCallback((d: ISODate) => {
@@ -504,6 +506,8 @@ export function App() {
                   onDir={(to) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTrip, s.date).start ?? undefined })}
                   onFood={onFood}
                   onLabel={previewingJoin ? undefined : onLabel}
+                  onStart={previewingJoin ? undefined : onStart}
+                  onDur={previewingJoin ? undefined : onDur}
                 />
               ))}
               {outsideBookings.length > 0 && (

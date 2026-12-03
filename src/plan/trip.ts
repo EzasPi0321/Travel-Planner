@@ -1,7 +1,7 @@
 // Every change to a trip is a pure function here, so the rules can be tested without a screen.
 import type { Booking, ISODate, Place, Trip } from '../types';
 import { tripDays, isISO } from '../dates';
-import { dayEndpoints, dayWindow, simulateDay, type DaySim } from './schedule';
+import { dayEndpoints, simulateDay, tripDayWindow, type DaySim } from './schedule';
 import { bookingRange } from '../import/toBookings';
 
 /** Where a place is: 'wish', 'unplaced' or a date. */
@@ -69,6 +69,20 @@ export function setDayLabel(t: Trip, date: ISODate, label: string | null): Trip 
   return Object.keys(labels).length ? { ...rest, dayLabels: labels } : rest;
 }
 
+/** When a day starts: one day ("07:30"), or every day with 'all', which also clears each day's own time.
+ *  null, or the time days already start, goes back to the usual. */
+export function setDayStart(t: Trip, date: ISODate | 'all', at: string | null): Trip {
+  const ok = at && /^(0[5-9]|1[0-8]):[0-5]\d$/.test(at) ? at : null;
+  if (date === 'all') {
+    const { dayStart: _a, dayStarts: _b, ...rest } = t; void _a; void _b;
+    return ok && ok !== '09:00' ? { ...rest, dayStart: ok } : rest;
+  }
+  const starts = { ...(t.dayStarts ?? {}) };
+  if (ok && ok !== (t.dayStart ?? '09:00')) starts[date] = ok; else delete starts[date];
+  const { dayStarts: _c, ...rest } = t; void _c;
+  return Object.keys(starts).length ? { ...rest, dayStarts: starts } : rest;
+}
+
 /** Change dates. Places on days that no longer exist go back to the wishlist, never lost. */
 export function setDates(t: Trip, start: ISODate, end: ISODate): Trip {
   if (!isISO(start) || !isISO(end)) return t;
@@ -122,7 +136,9 @@ export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
   );
   // a day's name moves with its stops: "Kyoto" stays on the Kyoto day
   const labels = Object.fromEntries(Object.entries(t.dayLabels ?? {}).map(([d, l]) => [shiftISO(d), l]));
-  return Object.keys(labels).length ? { ...out, planned: t.planned, dayLabels: labels } : { ...out, planned: t.planned };
+  const starts = Object.fromEntries(Object.entries(t.dayStarts ?? {}).map(([d, s]) => [shiftISO(d), s]));
+  const { dayLabels: _l, dayStarts: _s, ...rest } = out; void _l; void _s;
+  return { ...rest, planned: t.planned, ...(Object.keys(labels).length ? { dayLabels: labels } : {}), ...(Object.keys(starts).length ? { dayStarts: starts } : {}) };
 }
 
 /** Add bookings, skip ones already here (same kind and reference), stretch the dates to fit. */
@@ -147,7 +163,7 @@ export function simulateTrip(t: Trip, weight: 0 | 1 | 2 = t.weight, allTrain = f
   const byId = new Map(t.places.map((p) => [p.id, p]));
   return tripDays(t.start, t.end).map((d) => {
     const ep = dayEndpoints(t, d);
-    return simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), ep.start, dayWindow(d, t.bookings), weight, allTrain, ep.end, ep.via ?? null);
+    return simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), ep.start, tripDayWindow(t, d), weight, allTrain, ep.end, ep.via ?? null);
   });
 }
 

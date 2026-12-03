@@ -5,7 +5,7 @@ import { DOW, dur, fmtDay, hm, toHM, toMin, tripDays, weekday } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
-import { dayEndpoints, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
+import { dayEndpoints, dayStartOf, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
 import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { IMove, INav } from './icons';
@@ -44,6 +44,10 @@ export interface DayProps {
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number) => void;
   /** name a day ("Kyoto"); blank clears it */
   onLabel?: (d: ISODate, label: string) => void;
+  /** when a day starts ("07:30"), for one day or 'all'; null goes back to the usual */
+  onStart?: (d: ISODate | 'all', at: string | null) => void;
+  /** how long to spend at a stop, in minutes */
+  onDur?: (id: string, min: number) => void;
 }
 
 export const DayBlock = memo(function DayBlock({
@@ -64,6 +68,8 @@ export const DayBlock = memo(function DayBlock({
   onDir,
   onFood,
   onLabel,
+  onStart,
+  onDur,
 }: DayProps) {
   const [over, setOver] = useState(false);
   const [naming, setNaming] = useState(false);
@@ -94,6 +100,7 @@ export const DayBlock = memo(function DayBlock({
         onMove={onMove}
         onDir={onDir}
         onFood={onFood}
+        onDur={onDur}
       />
     ),
   }));
@@ -177,6 +184,8 @@ export const DayBlock = memo(function DayBlock({
             {label ? 'Rename' : '+ Name'}
           </button>
         ))}
+        {/* a landing day starts when you are in from the airport, not at a time you pick */}
+        {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />}
         <span className="meta">
           {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
             {tr.total ? <><b>{dur(tr.total)} travel</b>{tr.transport && tr.walk ? ` (${dur(tr.transport)} transport · ${dur(tr.walk)} walk)` : tr.walk ? ' (all walking)' : ''}</> : 'No travel'}{sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
@@ -260,6 +269,7 @@ const StopRow = memo(function StopRow({
   onMove,
   onDir,
   onFood,
+  onDur,
 }: {
   r: Row;
   j: number;
@@ -271,7 +281,7 @@ const StopRow = memo(function StopRow({
   planKey: number;
   hot: boolean;
   onHot: (id: string | null) => void;
-} & Pick<DayProps, 'onDrop' | 'onDragStartId' | 'onDragPreview' | 'onDragFinish' | 'onMove' | 'onDir' | 'onFood'>) {
+} & Pick<DayProps, 'onDrop' | 'onDragStartId' | 'onDragPreview' | 'onDragFinish' | 'onMove' | 'onDir' | 'onFood' | 'onDur'>) {
   const p = r.place;
   const [dragging, setDragging] = useState(false);
   const tags: ReactNode[] = [];
@@ -308,7 +318,11 @@ const StopRow = memo(function StopRow({
       >
         <div className="t">{clock(r.start)}</div>
         <div>
-          <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{p.dur} min{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div>
+          <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{onDur ? (
+            <select className="dur-pick" value={p.dur} onChange={(e) => onDur(p.id, +e.target.value)} aria-label={`Time at ${p.name}`} title="How long to spend here" onClick={(e) => e.stopPropagation()}>
+              {durChoices(p.dur).map((m) => <option key={m} value={m}>{dur(m)}</option>)}
+            </select>
+          ) : `${p.dur} min`}{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div>
           <PlaceSocial placeId={p.id} />
           {tags.length > 0 && <div className="tags">{tags}</div>}
         </div>
@@ -403,6 +417,32 @@ export const Bucket = memo(function Bucket({
     </section>
   );
 });
+
+/** Lengths to offer for a stop: 15 minutes to 8 hours, and its own length if that is not one of them. */
+const DUR_STEPS = [15, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300, 360, 420, 480];
+export function durChoices(cur: number): number[] {
+  return DUR_STEPS.includes(cur) ? DUR_STEPS : [...DUR_STEPS, cur].sort((a, b) => a - b);
+}
+
+/** When the day starts. Saved when the field is left (or Enter), so a half-typed time is not sent to the group. */
+function StartPick({ date, trip, n, onStart }: { date: ISODate; trip: Trip; n: number; onStart: NonNullable<DayProps['onStart']> }) {
+  const at = toHM(dayStartOf(trip, date));
+  const own = !!trip.dayStarts?.[date];
+  const [v, setV] = useState(at);
+  const [was, setWas] = useState(at);
+  if (was !== at) { setWas(at); setV(at); }
+  const save = () => { if (v && v !== at) onStart(date, v < '05:00' ? '05:00' : v > '18:00' ? '18:00' : v); else setV(at); };
+  return (
+    <span className="day-start">
+      <label>
+        <span>Start</span>
+        <input type="time" value={v} min="05:00" max="18:00" step={900} aria-label={`Day ${n} starts at`}
+          onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+      </label>
+      {own && <button type="button" className="linkbtn" onClick={() => onStart('all', at)} title={`Start every day at ${at}`}>every day</button>}
+    </span>
+  );
+}
 
 /** Names to offer for a day: its own city first, then the trip's other cities. */
 export function dayNameIdeas(t: Trip, d: ISODate): string[] {

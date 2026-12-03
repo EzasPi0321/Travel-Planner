@@ -37,6 +37,7 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'removeTodo': return `${who} removed a checklist item`;
     case 'datePoll': return `${who} updated their available dates`;
     case 'dayLabel': return c.label ? `${who} named ${dayName(s, c.date)} "${c.label}"` : `${who} took the name off ${dayName(s, c.date)}`;
+    case 'dayStart': return c.at ? `${who} set ${dayName(s, c.date)} to start at ${c.at}` : `${who} set ${dayName(s, c.date)} back to the usual start`;
     case 'expenseFx': return ''; // a rate correction, not news
     case 'bookingWho': return `${who} changed who is on ${s.trip.bookings.find((b) => b.id === c.id)?.title ?? 'a flight'}`;
     case 'setAdmin': return c.on ? `${who} made ${memberName(s, c.id)} an admin` : `${who} took admin rights from ${memberName(s, c.id)}`;
@@ -54,6 +55,7 @@ function metaText(who: string, patch: Record<string, unknown>): string {
   if ('weight' in patch) said.push('changed the trip pace');
   if ('base' in patch || 'dayBases' in patch) said.push('changed where days start');
   if ('cities' in patch) said.push('changed the city list');
+  if ('dayStart' in patch) said.push(patch.dayStart ? `set days to start at ${patch.dayStart}` : 'set days back to start at 09:00');
   if ('notInterested' in patch) said.push('marked an idea not interested');
   return said.length ? `${who} ${said.join(' and ')}` : '';
 }

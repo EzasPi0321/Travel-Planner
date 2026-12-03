@@ -974,3 +974,10 @@ input::placeholder, textarea::placeholder { color: var(--mute); opacity: 0.7; }
 .day-name-btn:hover, .day-name-btn:focus-visible { opacity: 1; }
 .day-label-input { font: inherit; font-size: 14px; font-weight: 500; width: 14ch; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: inherit; }
 @media (hover: hover) { .day:not(:hover):not(:focus-within) .day-name-btn:not(:focus-visible) { opacity: 0; } }
+
+/* when a day starts, and how long each stop takes: small, quiet controls that read as part of the line */
+.day-start { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--mute); }
+.day-start label { display: inline-flex; align-items: center; gap: 4px; }
+.day-start input { font: inherit; font-size: 12px; color: var(--ink); padding: 1px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.dur-pick { font: inherit; font-size: inherit; color: inherit; padding: 0 2px; border: 1px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; }
+.dur-pick:hover, .dur-pick:focus-visible { border-color: var(--line); background: var(--paper); }
