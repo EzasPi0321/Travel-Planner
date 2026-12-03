@@ -1476,3 +1476,5 @@ ts	id	event	commit	hash	note	result
 2026-12-03T08:59:19Z	replan-after-hand	sync	9986b92	15bbf76fca130186	read: round 9 fixes (lunch time, move-day ride, time balance, money, hotels, flights abroad shown, travel days before landing)	holds
 2026-12-03T08:59:19Z	city-move-walks	run	9986b92	6cfa5fdbdeaca8fa	exit 0, 3.6 s	holds
 2026-12-03T08:59:23Z	city-move-walks	sync	9986b92	6cfa5fdbdeaca8fa	read: round 9 fixes (lunch time, move-day ride, time balance, money, hotels, flights abroad shown, travel days before landing)	holds
+2026-12-03T09:47:21Z	search-readable	run	31da011	be93798b17b69038	exit 0, 4.9 s	holds
+2026-12-03T09:47:27Z	search-readable	sync	31da011	be93798b17b69038	read: Google search falls back to OpenStreetMap with a plain note when the key is refused	holds

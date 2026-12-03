@@ -6,7 +6,7 @@ import { Spinner } from './icons';
 import { useDelayedBusy } from './motion';
 import { DOW, isISO } from '../dates';
 import { newId } from '../import/toBookings';
-import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
+import { searchJapan, type PlaceHit } from '../search/placesSearch';
 import { aiPlaceSuggestions, CityIdeas, suggestFromCatalogue } from '../features';
 
 interface Props {
@@ -35,6 +35,8 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   const [liveHits, setLiveHits] = useState<PlaceHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState('');
+  /** why Google was not used for the last search (the key's problem, in words), when it was not */
+  const [searchNote, setSearchNote] = useState('');
   const showSearchSpin = useDelayedBusy(searching);
   const [aiSugs, setAiSugs] = useState<Place[] | null>(null);
   const [aiSugBusy, setAiSugBusy] = useState(false);
@@ -89,8 +91,9 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
     if (!query.trim()) return;
     setSearching(true); setSearchErr('');
     try {
-      const res = await searchJapanPlaces(query, googleKey);
+      const { hits: res, note } = await searchJapan(query, googleKey);
       setLiveHits(res);
+      setSearchNote(note ?? '');
       if (!res.length) setSearchErr(`No results found in Japan for "${query.trim()}".`);
     } catch (e) {
       setSearchErr((e as Error).message);
@@ -169,7 +172,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
 
           {liveHits.length > 0 && (
             <div style={{ marginTop: 12 }}>
-              <div className="sh-sub">{googleKey ? 'Google Places' : 'OpenStreetMap Japan'}</div>
+              <div className="sh-sub">{googleKey && !searchNote ? 'Google Places' : 'OpenStreetMap Japan'}</div>
               {liveHits.map((h) => (
                 <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
                   <div className="n">{h.name}<small>{h.subtitle}{h.open ? ` · ${h.open}–${h.close}` : ''}</small></div>
@@ -183,6 +186,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               ))}
             </div>
           )}
+          {searchNote && <p className="note" role="status">{searchNote}</p>}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
 
           {!q.trim() && CityIdeas && trip && onTrip && onAddIdea && (
@@ -260,6 +264,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               ))}
             </div>
           )}
+          {searchNote && <p className="note" role="status">{searchNote}</p>}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
           <label className="fr"><span>Name</span><input value={own.name} maxLength={120} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
           <div className="fr"><span>Position</span>

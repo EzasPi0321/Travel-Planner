@@ -18,10 +18,31 @@ export interface PlaceHit {
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 export async function searchJapanPlaces(query: string, googleKey?: string): Promise<PlaceHit[]> {
+  return (await searchJapan(query, googleKey)).hits;
+}
+
+/** Search, with what to tell the user when Google could not be used. If Google refuses (the key lacks Places API
+ *  (New), is restricted, or is over quota), the free OpenStreetMap search answers instead, so a search never just
+ *  fails on a key problem. */
+export async function searchJapan(query: string, googleKey?: string): Promise<{ hits: PlaceHit[]; note?: string }> {
   const q = query.trim();
-  if (!q) return [];
-  if (googleKey) return searchGooglePlaces(q, googleKey);
-  return searchOsmPlaces(q);
+  if (!q) return { hits: [] };
+  if (!googleKey) return { hits: await searchOsmPlaces(q) };
+  try {
+    return { hits: await searchGooglePlaces(q, googleKey) };
+  } catch (e) {
+    return { hits: await searchOsmPlaces(q), note: googleProblem((e as Error).message) };
+  }
+}
+
+/** A Google error, in words the owner can act on. */
+export function googleProblem(msg: string): string {
+  const why = /\b403\b|PERMISSION_DENIED|not been used|disabled/i.test(msg)
+    ? 'Google place search is not switched on for this Google key. In Google Cloud Console, enable "Places API (New)" for the project and allow it in the key\'s API restrictions.'
+    : /\b400\b|API_KEY_INVALID|INVALID_ARGUMENT/i.test(msg) ? 'Google did not accept this Google key. Check it in Settings.'
+    : /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(msg) ? 'The Google key has used up its place searches for now.'
+    : 'Google search is not reachable right now.';
+  return `${why} Showing OpenStreetMap results instead.`;
 }
 
 interface GooglePlaceItem {
