@@ -981,3 +981,6 @@ input::placeholder, textarea::placeholder { color: var(--mute); opacity: 0.7; }
 .day-start input { font: inherit; font-size: 12px; color: var(--ink); padding: 1px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
 .dur-pick { font: inherit; font-size: inherit; color: inherit; padding: 0 2px; border: 1px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; }
 .dur-pick:hover, .dur-pick:focus-visible { border-color: var(--line); background: var(--paper); }
+
+/* swap a day's plan with another day */
+.day-swap { display: inline-flex; margin-left: -4px; color: var(--mute); }

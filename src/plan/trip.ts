@@ -83,6 +83,34 @@ export function setDayStart(t: Trip, date: ISODate | 'all', at: string | null): 
   return Object.keys(starts).length ? { ...rest, dayStarts: starts } : rest;
 }
 
+/** Swap two days' plans: their stops (in order), names and start times. A stop with a ticket for its date stays on
+ *  that date. Each moved stop is kept on its new day by the next Auto-Plan, as a move by hand is. */
+export function swapDays(t: Trip, a: ISODate, b: ISODate): Trip {
+  const all = tripDays(t.start, t.end);
+  if (a === b || !all.includes(a) || !all.includes(b)) return t;
+  const byId = new Map(t.places.map((p) => [p.id, p]));
+  const stays = (id: string, d: ISODate) => byId.get(id)?.fixed?.date === d;
+  const A = t.days[a] ?? [], B = t.days[b] ?? [];
+  const toA = [...A.filter((id) => stays(id, a)), ...B.filter((id) => !stays(id, b))];
+  const toB = [...B.filter((id) => stays(id, b)), ...A.filter((id) => !stays(id, a))];
+  const pinned = { ...(t.pinned ?? {}) };
+  for (const id of toA) if (!stays(id, a)) pinned[id] = a;
+  for (const id of toB) if (!stays(id, b)) pinned[id] = b;
+  const swapIn = <V,>(rec: Record<ISODate, V> | undefined): Record<ISODate, V> | undefined => {
+    if (!rec) return rec;
+    const out = { ...rec }; delete out[a]; delete out[b];
+    if (rec[b] !== undefined) out[a] = rec[b];
+    if (rec[a] !== undefined) out[b] = rec[a];
+    return Object.keys(out).length ? out : undefined;
+  };
+  const days = { ...t.days, [a]: toA, [b]: toB };
+  if (!toA.length) delete days[a];
+  if (!toB.length) delete days[b];
+  const { dayLabels: _l, dayStarts: _s, pinned: _p, ...rest } = t; void _l; void _s; void _p;
+  const labels = swapIn(t.dayLabels), starts = swapIn(t.dayStarts);
+  return { ...rest, days, planned: false, ...(Object.keys(pinned).length ? { pinned } : {}), ...(labels ? { dayLabels: labels } : {}), ...(starts ? { dayStarts: starts } : {}) };
+}
+
 /** Change dates. Places on days that no longer exist go back to the wishlist, never lost. */
 export function setDates(t: Trip, start: ISODate, end: ISODate): Trip {
   if (!isISO(start) || !isISO(end)) return t;

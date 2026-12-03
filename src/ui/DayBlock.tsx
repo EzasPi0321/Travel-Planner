@@ -8,7 +8,7 @@ import { localEvents } from '../import/toBookings';
 import { dayEndpoints, dayStartOf, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
 import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
-import { IMove, INav } from './icons';
+import { IMove, INav, ISwap } from './icons';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   arrive: 'Land',
@@ -49,6 +49,8 @@ export interface DayProps {
   onStart?: (d: ISODate | 'all', at: string | null) => void;
   /** how long to spend at a stop, in minutes */
   onDur?: (id: string, min: number) => void;
+  /** swap this day's plan with another day's */
+  onSwap?: (a: ISODate, b: ISODate) => void;
 }
 
 export const DayBlock = memo(function DayBlock({
@@ -71,6 +73,7 @@ export const DayBlock = memo(function DayBlock({
   onLabel,
   onStart,
   onDur,
+  onSwap,
 }: DayProps) {
   const [over, setOver] = useState(false);
   const [naming, setNaming] = useState(false);
@@ -186,6 +189,7 @@ export const DayBlock = memo(function DayBlock({
           </button>
         ))}
         {/* a landing day starts when you are in from the airport, not at a time you pick */}
+        {onSwap && <SwapMenu date={sim.date} n={index + 1} trip={trip} onSwap={onSwap} />}
         {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />}
         <span className="meta">
           {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
@@ -418,6 +422,16 @@ export const Bucket = memo(function Bucket({
     </section>
   );
 });
+
+/** "Swap with Day 7": every other day of the trip, with its name or city so you can tell them apart. */
+function SwapMenu({ date, n, trip, onSwap }: { date: ISODate; n: number; trip: Trip; onSwap: NonNullable<DayProps['onSwap']> }) {
+  const items: DropdownMenuOption[] = tripDays(trip.start, trip.end).flatMap((d, i) => {
+    if (d === date) return [];
+    const what = trip.dayLabels?.[d] || dayCity(trip, d) || ((trip.days[d] ?? []).length ? '' : 'nothing planned');
+    return [{ id: d, label: `Swap with Day ${i + 1} · ${fmtDay(d)}${what ? ` · ${what}` : ''}`, onClick: () => onSwap(date, d) }];
+  });
+  return <span className="day-swap"><MoreMenu label={`Swap Day ${n} with another day`} icon={<ISwap />} size="sm" items={items} /></span>;
+}
 
 /** Lengths to offer for a stop: 15 minutes to 8 hours, and its own length if that is not one of them. */
 const DUR_STEPS = [15, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300, 360, 420, 480];

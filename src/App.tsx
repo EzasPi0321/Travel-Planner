@@ -18,7 +18,7 @@ import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
 import { applyPlan, autoPlan, LONG_WAIT } from './plan/autoplan';
 import { dayEndpoints, nightPlace } from './plan/schedule';
-import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayStart, shiftTripDates, simulateTrip, summarize, updatePlace } from './plan/trip';
+import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { useTrip } from './store';
 import { loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import type { Booking, ISODate, LatLng, Place, Trip } from './types';
@@ -296,6 +296,15 @@ export function App() {
 
   const onStart = useCallback((d: ISODate | 'all', at: string | null) => update((t) => setDayStart(t, d, at)), [update]);
   const onDur = useCallback((id: string, min: number) => update((t) => ({ ...t, places: t.places.map((p) => (p.id === id ? { ...p, dur: min } : p)) })), [update]);
+  /** swap two days' plans, with Undo */
+  const onSwap = useCallback((a: ISODate, b: ISODate) => {
+    const before = trip, after = swapDays(trip, a, b);
+    if (after === before) return;
+    const all = tripDays(trip.start, trip.end);
+    update((t) => swapDays(t, a, b));
+    const kept = [a, b].flatMap((d) => (before.days[d] ?? []).filter((id) => byId.get(id)?.fixed?.date === d)).length;
+    setBanner({ text: `Swapped Day ${all.indexOf(a) + 1} and Day ${all.indexOf(b) + 1}.${kept ? ` ${kept === 1 ? 'A ticketed stop stays' : `${kept} ticketed stops stay`} on ${kept === 1 ? 'its' : 'their'} date.` : ''}`, undo: { before, after } });
+  }, [trip, update, byId]);
   const onLabel = useCallback((d: ISODate, label: string) => update((t) => setDayLabel(t, d, label)), [update]);
 
   const onToggleDay = useCallback((d: ISODate) => {
@@ -508,6 +517,7 @@ export function App() {
                   onLabel={previewingJoin ? undefined : onLabel}
                   onStart={previewingJoin ? undefined : onStart}
                   onDur={previewingJoin ? undefined : onDur}
+                  onSwap={previewingJoin ? undefined : onSwap}
                 />
               ))}
               {outsideBookings.length > 0 && (
