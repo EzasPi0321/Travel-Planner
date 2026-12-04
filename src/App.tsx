@@ -369,7 +369,7 @@ export function App() {
   }, []);
   const { today, nowMin } = useNow();
   /** the days whose plan breaks a rule, by number */
-  const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT && !nightPlace(r.place))) ? i + 1 : 0)).filter(Boolean), [sims]);
+  const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT && !nightPlace(r.place) && r.place.fixed?.date !== x.date)) ? i + 1 : 0)).filter(Boolean), [sims]);
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
   // during the trip, open on today's day
   const openedOnToday = useRef(false);

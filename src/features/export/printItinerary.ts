@@ -40,15 +40,14 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
   const label = (d: ISODate) => trip.dayLabels?.[d]?.trim() || '';
 
   const glance = sims.map((s, i) => {
-    let picks = s.rows.map((r) => r.place.name).filter((n) => !isBook(n) && !isMeal(n));
-    if (!picks.length) {
-      picks = (events.get(s.date) ?? []).filter(({ e }) => e.type === 'arrive' || e.type === 'depart')
-        .sort((x, y) => x.e.time.localeCompare(y.e.time)).slice(0, 2)
-        .map(({ e }) => `${e.type === 'depart' ? 'Fly' : 'Land'} ${e.time} · ${e.where}`);
-    }
-    const more = picks.length - 3;
+    // every flight that day, then the first stops
+    const flights = (events.get(s.date) ?? []).filter(({ e }) => e.type === 'arrive' || e.type === 'depart')
+      .sort((x, y) => x.e.time.localeCompare(y.e.time))
+      .map(({ e }) => `${e.type === 'depart' ? 'Fly' : 'Land'} ${e.time} · ${e.where}`);
+    const stops = s.rows.map((r) => r.place.name).filter((n) => !isBook(n) && !isMeal(n));
+    const shown = Math.max(0, 3 - flights.length), more = stops.length - shown;
     return `<tr><td class=n>${i + 1}</td><td class=dt>${esc(fmtDay(s.date))}</td><td class=lb>${esc(label(s.date))}</td>`
-      + `<td>${esc(picks.slice(0, 3).join(' · '))}${more > 0 ? ` <span class=muted>+${more} more</span>` : ''}</td></tr>`;
+      + `<td>${esc([...flights, ...stops.slice(0, shown)].join(' · '))}${more > 0 ? ` <span class=muted>+${more} more</span>` : ''}</td></tr>`;
   }).join('');
 
   const toBook = sims.flatMap((s, i) => s.rows.filter((r) => isBook(r.place.name)).map((r) =>
@@ -94,7 +93,7 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
   const exported = today.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
   const fmtRange = (iso: ISODate, year: boolean) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(trip.name)} itinerary</title><style>${CSS}</style></head><body>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(trip.name)} itinerary</title><style>${CSS}</style></head><body>
 <h1>${esc(trip.name)}</h1>
 <p class=sub>${fmtRange(trip.start, false)} – ${fmtRange(trip.end, true)} · ${trip.travellers} traveller${trip.travellers === 1 ? '' : 's'} · ${dayCount} day${dayCount === 1 ? '' : 's'}</p>
 <p class=note>Times are planning estimates from our trip planner (exported ${esc(exported)}). Opening hours, fares and travel times are typical values; check them when booking.${sims.some((s) => s.rows.some((r) => isMeal(r.place.name))) ? ' Lunch and Dinner are placeholders for places not picked yet.' : ''}</p>
@@ -138,6 +137,12 @@ section.day h3 .date { font-weight: 400; color: #57606a; }
 .stops tr.event td { color: #0b5394; }
 .tag { font-size: 7pt; font-weight: 700; color: #fff; background: #c2410c; border-radius: 2pt; padding: 0.5pt 3pt; vertical-align: 1pt; }
 .days { break-before: page; }
+@media screen and (max-width: 640px) {
+  body { padding: 12pt; }
+  .glance td.lb, .stops td.time, .stops td.info { width: auto; }
+  .stops td.info { text-align: left; }
+  .stops tr:not(.leg):not(.event) td.info { display: block; padding-top: 0; }
+}
 ul { margin: 4pt 0; padding-left: 14pt; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 `;

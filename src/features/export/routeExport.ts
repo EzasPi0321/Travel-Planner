@@ -1,10 +1,13 @@
-import { fmtDay, hm, toHM, tripDays } from '../../dates';
+import { fmtDay, hm, toHM, toMin, tripDays } from '../../dates';
 import { simulateTrip } from '../../plan/trip';
-import { dayEndpoints } from '../../plan/schedule';
+import { dayEndpoints, LUNCH_MIN } from '../../plan/schedule';
 import type { LatLng, Place, Trip } from '../../types';
 
 const labelFor = (p: { name?: string; area?: string; city?: string; lat: number; lng: number }) =>
   p.name ? `${p.name}${p.area ? `, ${p.area}` : ''}${p.city ? `, ${p.city}` : ''}, Japan` : `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+
+/** A time of day; past midnight it says so: "01:30 (+1)". */
+const clock = (m: number) => (m >= 1440 ? `${toHM(m - 1440)} (+1)` : toHM(m));
 
 /** Build a multi-stop Google Maps directions URL for a day's stops.
  *  Google Maps URL API does not support waypoints with travelmode=transit,
@@ -55,19 +58,29 @@ export function formatTripItinerary(trip: Trip): string {
   sims.forEach((sim, i) => {
     const dayLabel = days[i] ? fmtDay(days[i]) : sim.date;
     lines.push('', `## Day ${i + 1} · ${dayLabel}`);
-    if (!sim.rows.length) {
+    if (!sim.rows.length && !trip.bookings.some((b) => b.events.some((e) => e.date === sim.date))) {
       lines.push('_Nothing planned yet_');
       return;
     }
     const ep = dayEndpoints(trip, sim.date);
+    // flights and hotel times slot in among the stops by the clock
+    const evs = trip.bookings.flatMap((b) => b.events.filter((e) => e.date === sim.date).map((e) => ({ e, b })))
+      .sort((x, y) => x.e.time.localeCompare(y.e.time));
+    const evLine = ({ e, b }: (typeof evs)[number]) => `- ${e.time} ${e.type === 'depart' ? `Fly out · ${e.where}` : e.type === 'arrive' ? `Land · ${e.where}` : `${e.type === 'checkin' ? 'Check in' : 'Check out'} · ${b.title}`}`;
+    const lunch = (from: number) => `- ${clock(from)}–${clock(from + LUNCH_MIN)} Lunch break`;
+    let ei = 0;
     for (const r of sim.rows) {
+      while (ei < evs.length && toMin(evs[ei].e.time) < r.start) lines.push(evLine(evs[ei++]));
+      if (r.lunch === 'before') lines.push(lunch(r.start - LUNCH_MIN));
       const ticket = r.place.fixed ? ` · Ticket ${r.place.fixed.time}` : '';
-      lines.push(`- ${toHM(r.start)}–${toHM(r.end)} **${r.place.name}** (${r.place.area ?? r.place.city ?? 'Stop'}, ${r.place.dur} min${ticket})`);
+      lines.push(`- ${clock(r.start)}–${clock(r.end)} **${r.place.name}** (${r.place.area ?? r.place.city ?? 'Stop'}, ${r.place.dur} min${ticket})`);
+      if (r.lunch === 'after') lines.push(lunch(r.end));
     }
+    while (ei < evs.length) lines.push(evLine(evs[ei++]));
     const route = googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start ?? undefined, ep.end ?? undefined);
     if (route) lines.push(`  [Open route in Google Maps](${route.url})`);
     if (sim.back && ep.end) {
-      lines.push(`  _Back to ${ep.end.name} ~${toHM(sim.backAt)} (${hm(sim.moveMin)} moving${sim.yen ? `, ¥${sim.yen.toLocaleString()}` : ''})_`);
+      lines.push(`  _Back to ${ep.end.name} ~${clock(sim.backAt)} (${hm(sim.moveMin)} moving${sim.yen ? `, ¥${sim.yen.toLocaleString()}` : ''})_`);
     }
   });
 
