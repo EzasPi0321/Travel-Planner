@@ -364,8 +364,21 @@ export function App() {
     setTab('plan');
     const go = (behavior: ScrollBehavior) => document.getElementById(`day-${d}`)?.scrollIntoView?.({ behavior, block: 'start' });
     window.requestAnimationFrame(() => go('smooth'));
-    // the map and the hotel ideas above the list can still be loading and push the days down: settle on the day again
-    window.setTimeout(() => go('auto'), 700);
+    // the map and the hotel ideas above the list can still be loading and push the days down: settle on the day again,
+    // unless you have touched the list since (it must never pull you back from where you scrolled to)
+    let touched = false;
+    const mine = () => { touched = true; };
+    const opts = { passive: true, once: true } as const;
+    window.addEventListener('touchstart', mine, opts);
+    window.addEventListener('wheel', mine, opts);
+    window.setTimeout(() => {
+      window.removeEventListener('touchstart', mine);
+      window.removeEventListener('wheel', mine);
+      const el = document.getElementById(`day-${d}`);
+      const pane = el?.closest('.pane');
+      // only if the day has really slid away from the top of the list
+      if (!touched && el && pane && Math.abs(el.getBoundingClientRect().top - pane.getBoundingClientRect().top) > 24) go('auto');
+    }, 700);
   }, []);
   const { today, nowMin } = useNow();
   /** the days whose plan breaks a rule, by number */
@@ -395,6 +408,8 @@ export function App() {
 
   const onAddPlaceOpen = useCallback(() => setModal({ kind: 'add', picked: null }), []);
   const onFood = useCallback((place: Place, meal: 'lunch' | 'dinner', at: number) => setModal({ kind: 'food', place, meal, at }), []);
+  /** one Directions handler per day, kept between renders so tapping a day chip redraws only the days that change */
+  const dayDir = useMemo(() => Object.fromEntries(sims.map((x) => [x.date, (to: LatLng & { name: string }) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTrip, x.date).start ?? undefined })])), [sims, viewTrip]);
   const onDirWish = useCallback((to: LatLng & { name: string }) => setModal({ kind: 'dir', to }), []);
 
   return (
@@ -567,7 +582,7 @@ export function App() {
                   onDragPreview={onDragPreview}
                   onDragFinish={onDragFinish}
                   onMove={handleMove}
-                  onDir={(to) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTrip, s.date).start ?? undefined })}
+                  onDir={dayDir[s.date]}
                   onFood={onFood}
                   onLabel={previewingJoin ? undefined : onLabel}
                   onStart={previewingJoin ? undefined : onStart}

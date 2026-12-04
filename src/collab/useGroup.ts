@@ -171,7 +171,7 @@ export function useGroup(local: Local) {
     if (s === mirrored.current) return;
     mirrored.current = s;
     local.update(() => view.trip);
-  }, [view, local]);
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps -- local.update never changes
 
   const accept = useCallback((code: string, s: SharedState) => {
     if (sessionRef.current?.code !== code) return;
@@ -261,10 +261,14 @@ export function useGroup(local: Local) {
     setPending((p) => [...p, ...cs.map((c) => envelope(me.id, c))]);
   }, [me]);
 
+  // one updater for the life of the app: a new one each render made every day of the list redraw on any tap
+  const updateArgs = useRef({ session, view, me, local, send });
+  updateArgs.current = { session, view, me, local, send };
   const update = useCallback((f: (t: Trip) => Trip) => {
-    if (!session || !view || !me) { local.update(f); return; }
-    send(diffTrips(view.trip, f(view.trip)));
-  }, [session, view, me, local, send]);
+    const { session: s, view: v, me: m, local: l, send: put } = updateArgs.current;
+    if (!s || !v || !m) { l.update(f); return; }
+    put(diffTrips(v.trip, f(v.trip)));
+  }, []);
 
   /** Changes this device made in the current group that have not reached it yet. */
   const unsent = () => latest.current.pending.length;
