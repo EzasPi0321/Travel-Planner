@@ -5,10 +5,11 @@ import { DOW, dur, fmtDay, hm, toHM, toMin, tripDays, weekday } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
-import { dayEndpoints, dayStartOf, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
+import { dayEndpoints, dayStartOf, LUNCH_MIN, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
 import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
+import { modeLabel } from '../plan/geo';
 import { IMove, INav, ISwap } from './icons';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
@@ -109,6 +110,18 @@ export const DayBlock = memo(function DayBlock({
       />
     ),
   }));
+  // the planner's own lunch break shows as a row, so the time it takes is never an unexplained gap
+  sim.rows.forEach((r) => {
+    if (!r.lunch) return;
+    const from = r.lunch === 'after' ? r.end : r.start - LUNCH_MIN;
+    items.push({ at: r.lunch === 'after' ? r.end : from - 0.2, node: (
+      <div key={`lunch-${r.place.id}`} className="stop bkg">
+        <div className="t">{clock(from)}</div>
+        <div><div className="n"><b>Lunch break</b><small>{LUNCH_MIN} min · {r.lunch === 'after' ? `near ${r.place.name}` : `before ${r.place.name}`}</small></div></div>
+        <div />
+      </div>
+    ) });
+  });
   // Hotel times are limits, not appointments, and each row's clock is when it really happens:
   // - check-out is when you leave for the first stop (never later than the hotel's 11:00), and comes first;
   // - check-in is when you get there (never before the hotel's 15:00): after the last stop and the ride back, or,
@@ -206,7 +219,7 @@ export const DayBlock = memo(function DayBlock({
                 rel="noopener noreferrer"
                 title={routeInfo.truncated ? `Walking order (first 9 stops; ${routeInfo.truncated} omitted by Google Maps). Google Maps cannot draw transit with waypoints.` : 'Walking order in Google Maps (Google Maps cannot draw transit with waypoints; tap a stop for transit)'}
               >
-                {routeInfo.truncated ? 'Google Maps (9 stops)' : 'Google Maps'}
+                {routeInfo.truncated ? 'Walking route (9 stops)' : 'Walking route'}
               </a>
             </>
           )}
@@ -220,11 +233,11 @@ export const DayBlock = memo(function DayBlock({
           {items.filter((it) => it.at < 0).map((it) => it.node)}
           {/* a move day: the ride to the new hotel comes first, then the bags are dropped and the day starts there */}
           {sim.pre && <>
-            <div className={`leg ${sim.pre.leg.walk ? 'walk' : ''}`}>leave <b>{toHM(sim.window.start)}</b> → <b>{toHM(sim.pre.at)}</b> · {sim.pre.leg.mode} {sim.pre.leg.min} min{sim.pre.leg.yen ? ` · ¥${sim.pre.leg.yen.toLocaleString()}` : ''} to {sim.pre.to.name}</div>
+            <div className={`leg ${sim.pre.leg.walk ? 'walk' : ''}`}>leave <b>{toHM(sim.window.start)}</b> → <b>{toHM(sim.pre.at)}</b> · {modeLabel(sim.pre.leg.mode)} {sim.pre.leg.min} min{sim.pre.leg.yen ? ` · ¥${sim.pre.leg.yen.toLocaleString()}` : ''} to {sim.pre.to.name}</div>
             <div className="stop bkg"><div className="t">{toHM(sim.pre.at)}</div><div><div className="n"><b>Drop your bags</b><small>{sim.pre.to.name} · check-in later</small></div></div><div /></div>
           </>}
           {items.filter((it) => it.at >= 0).map((it) => it.node)}
-          {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{sim.back.mode} {sim.back.min} min back to {ep.end?.name}, ~{clock(sim.backAt)}</div>}
+          {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{modeLabel(sim.back.mode)} {sim.back.min} min back to {ep.end?.name}, ~{clock(sim.backAt)}</div>}
           {afterBack}
         </div>
       ) : <div className="empty">{w.notHere === 'before' ? `Travel day: nothing to plan ${w.why}.` : w.notHere === 'after' ? 'After your flight home: nothing to plan.' : w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}
@@ -309,7 +322,7 @@ const StopRow = memo(function StopRow({
     <>
       {!r.leg.none && <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
         {j === 0 ? <>leave <b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
-        {r.leg.mode} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}
+        {modeLabel(r.leg.mode)} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}
       </div>}
       <div
         className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`}

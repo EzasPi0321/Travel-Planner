@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { DaySim, Row } from '../plan/schedule';
 import type { ISODate, LatLng } from '../types';
 import { toHM } from '../dates';
+import { modeLabel } from '../plan/geo';
 import { INav } from './icons';
 import { clock } from './DayBlock';
 
@@ -40,8 +41,8 @@ export function NextUp({ up, onDir, onShowDay }: { up: Up; onDir: (to: LatLng & 
   // while you are at a stop, what matters is the next one: when to leave and how to get there
   const then = up.kind === 'now' ? up.next : undefined;
   const go = then ?? row;
-  const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}, leave ${toHM(then.arrive - then.leg.min)} · ${then.leg.mode} ${then.leg.min} min` : `until ${clock(up.row.end)} · last stop today`)
-    : up.kind === 'next' ? `${toHM(up.row.start)}${up.row.leg.none ? '' : ` · ${up.row.leg.mode} ${up.row.leg.min} min`}`
+  const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}, leave ${toHM(then.arrive - then.leg.min)} · ${modeLabel(then.leg.mode)} ${then.leg.min} min` : `until ${clock(up.row.end)} · last stop today`)
+    : up.kind === 'next' ? `${toHM(up.row.start)}${up.row.leg.none ? '' : ` · ${modeLabel(up.row.leg.mode)} ${up.row.leg.min} min`}`
     : up.tomorrow ? `Next day starts with ${up.tomorrow.row.place.name} at ${toHM(up.tomorrow.row.start)}` : 'That was the last stop of the trip';
   return (
     <section className="next-up" aria-label="What's next">

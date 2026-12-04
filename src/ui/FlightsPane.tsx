@@ -68,7 +68,8 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
     const cur = b.who ?? members.map((m) => m.id);
     const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
     if (!next.length) return; // a flight has at least one person on it
-    onSetWho!(b.id, next.length === members.length ? undefined : members.map((m) => m.id).filter((x) => next.includes(x)));
+    // always the names, never "everyone": a friend who joins later is not put on a flight they did not book
+    onSetWho!(b.id, members.map((m) => m.id).filter((x) => next.includes(x)));
   };
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState<FlightForm>(() => emptyFlight(trip.start));

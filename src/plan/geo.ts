@@ -40,12 +40,27 @@ export const LONG_KM = 120;
 
 /** Walk when it is at least as fast as the train, or when it is short enough for the chosen weight. Never walk over 40 min. */
 export const WALK_UP_TO = [0, 15, 28] as const; // fastest, balanced, cheapest
-export interface Leg { walk: boolean; mode: 'walk' | 'train' | 'express' | 'shinkansen'; min: number; yen: number; km: number; none?: true }
+export interface Leg { walk: boolean; mode: 'walk' | 'train' | 'express' | 'shinkansen' | 'road'; min: number; yen: number; km: number; none?: true }
+
+/** Places with no train line: Okinawa and its islands (bar the Naha monorail), the lakes west of Kawaguchiko station,
+ *  and Kusatsu Onsen. A ride there is by bus, car or ferry, and has no rail fare. */
+const NO_RAIL: [number, number, number, number][] = [
+  [24.0, 27.9, 122.9, 129.0], // Okinawa, Kerama and the outer islands
+  [35.42, 35.56, 138.5, 138.755], // Fuji Five Lakes west of Kawaguchiko station: Saiko, Aokigahara, Narusawa, Oishi
+  [36.58, 36.66, 138.55, 138.64], // Kusatsu Onsen
+];
+const RAIL_IN_NO_RAIL: [number, number, number, number][] = [[26.19, 26.23, 127.64, 127.73]]; // Naha monorail
+const inBox = (p: LatLng, [s, n, w, e]: [number, number, number, number]) => p.lat >= s && p.lat <= n && p.lng >= w && p.lng <= e;
+export const offRail = (p: LatLng) => NO_RAIL.some((b) => inBox(p, b)) && !RAIL_IN_NO_RAIL.some((b) => inBox(p, b));
+/** What to call a ride in the plan: "train", "express", "shinkansen", "walk", or "bus, car or ferry" where there is no rail. */
+export const modeLabel = (m: Leg['mode']) => (m === 'road' ? 'bus, car or ferry' : m);
 /** The first leg of a day with no start location: the day begins at its first stop. */
 export const NO_LEG: Leg = { walk: true, mode: 'walk', min: 0, yen: 0, km: 0, none: true };
 export function leg(a: LatLng, b: LatLng, weight: 0 | 1 | 2, allTrain = false): Leg {
   const w = walkMin(a, b), t = trainMin(a, b), km = +streetKm(a, b).toFixed(2);
   if (!allTrain && w <= 40 && (w <= t || w <= WALK_UP_TO[weight])) return { walk: true, mode: 'walk', min: w, yen: 0, km };
+  // no train where both ends are off the rail network, or a short ride touches it (a bus from the station to the lake)
+  if ((offRail(a) && offRail(b)) || ((offRail(a) || offRail(b)) && km <= 60)) return { walk: false, mode: 'road', min: t, yen: 0, km };
   const mode = km > LONG_KM ? 'shinkansen' : km > 40 ? 'express' : 'train';
   return { walk: false, mode, min: t, yen: fare(a, b), km };
 }

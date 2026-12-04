@@ -109,6 +109,10 @@ export interface Row { place: Place; leg: Leg; arrive: number; start: number; en
 /** pre: on a move day, the ride to the new hotel first thing (drop the bags, then the day's stops) */
 export interface DaySim { date: ISODate; rows: Row[]; back: Leg | null; backAt: number; moveMin: number; yen: number; window: Window; ok: boolean; pre?: { leg: Leg; to: BasePoint; at: number } }
 
+/** A stop the traveller made for lunch: named "Lunch" ("Lunch", "Lunch · Kichijoji"). A place merely tagged as a food
+ *  stop (a morning market) is not one: it only counts as lunch when the day is at it around lunchtime. */
+export const isLunchStop = (p: Pick<Place, 'name'>) => /^lunch\b/i.test(p.name.trim());
+
 /** Lunch gets real time in the plan: 45 minutes between 11:30 and 14:00. */
 export const LUNCH_FROM = 11 * 60 + 30, LUNCH_TO = 14 * 60, LUNCH_MIN = 45;
 
@@ -128,7 +132,8 @@ export function placeLunch(arrive: number, start: number, p: Place, fixedToday: 
 /** Walk the day in order from `base` to `endBase`. Wait for opening time; a fixed ticket waits for its time. Problems are reported, never hidden.
  *  With no `base` the day starts at its first stop; with no `endBase` it ends at its last. */
 export function simulateDay(date: ISODate, places: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, allTrain = false, endBase: LatLng | null = base, via: BasePoint | null = null): DaySim {
-  let t = w.start, at: LatLng | null = base, moveMin = 0, yen = 0, lunched = false;
+  // a day with its own lunch stop eats there: no break of the planner's own on top
+  let t = w.start, at: LatLng | null = base, moveMin = 0, yen = 0, lunched = places.some(isLunchStop);
   const rows: Row[] = [];
   // a move day: ride to the new hotel first, drop the bags, and plan the stops from there
   let pre: DaySim['pre'];

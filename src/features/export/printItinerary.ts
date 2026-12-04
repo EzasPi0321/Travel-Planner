@@ -1,7 +1,7 @@
 import { fmtDay, toHM, toMin } from '../../dates';
 import { simulateTrip } from '../../plan/trip';
 import type { Leg } from '../../plan/geo';
-import type { Row } from '../../plan/schedule';
+import { LUNCH_MIN, type Row } from '../../plan/schedule';
 import type { Booking, BookingEvent, ISODate, Trip } from '../../types';
 import { whoOnFlight } from '../../plan/who';
 
@@ -21,6 +21,7 @@ const clock = (m: number) => toHM(((m % 1440) + 1440) % 1440);
 function legText(l: Leg): string {
   if (l.none || l.min <= 0) return '';
   if (l.walk) return `${l.min} min walk`;
+  if (l.mode === 'road') return `about ${l.min} min by bus, car or ferry`;
   if (l.mode === 'express' || l.mode === 'shinkansen') return `about ${l.min} min travel`;
   return `${l.min} min by train${l.yen ? ` · ${yen(l.yen)}` : ''}`;
 }
@@ -63,10 +64,13 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
     if (r.place.fee) info.push(`${yen(r.place.fee)} pp`);
     if (r.place.fixed && !book) info.push(`set time ${esc(r.place.fixed.time)}`);
     const leg = legText(r.leg);
+    const lunch = (from: number) => `<tr class=meal><td class=time>${clock(from)}–${clock(from + LUNCH_MIN)}</td><td class=name>Lunch break</td><td class=info></td></tr>`;
     return (leg ? `<tr class=leg><td></td><td colspan=2>↓ ${esc(leg)}</td></tr>` : '')
+      + (r.lunch === 'before' ? lunch(r.start - LUNCH_MIN) : '')
       + `<tr class="${book ? 'book' : meal ? 'meal' : ''}"><td class=time>${clock(r.start)}–${clock(r.end)}</td>`
       + `<td class=name>${book ? '<span class=tag>TO BOOK</span> ' : ''}${esc(book ? name.replace(BOOK, '') : name)}</td>`
-      + `<td class=info>${info.join(' · ')}</td></tr>`;
+      + `<td class=info>${info.join(' · ')}</td></tr>`
+      + (r.lunch === 'after' ? lunch(r.end) : '');
   };
 
   const days = sims.map((s, i) => {
@@ -138,8 +142,19 @@ ul { margin: 4pt 0; padding-left: 14pt; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 `;
 
-/** Opens the print dialog on the itinerary; the browser's "Save as PDF" writes the file. */
+/** Opens the itinerary as its own page and its print dialog there, where "Save as PDF" writes the file. A page of its own
+ *  also works on phones, which print the whole tab rather than a frame inside it, and keeps the itinerary open to share
+ *  or print again. If the browser blocks the new tab, it prints from a hidden frame instead. */
 export function printItinerary(trip: Trip, names: Record<string, string> = {}): void {
+  const html = itineraryHtml(trip, new Date(), names);
+  const tab = window.open('', '_blank');
+  if (tab) {
+    // print once the page has laid out; a phone browser that has no print dialog simply keeps the page open
+    tab.document.open();
+    tab.document.write(html.replace('</body>', '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},300)})</script></body>'));
+    tab.document.close();
+    return;
+  }
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -147,12 +162,10 @@ export function printItinerary(trip: Trip, names: Record<string, string> = {}): 
   const win = frame.contentWindow, doc = frame.contentDocument;
   if (!win || !doc) { frame.remove(); return; }
   doc.open();
-  doc.write(itineraryHtml(trip, new Date(), names));
+  doc.write(html);
   doc.close();
-  // The page title becomes the suggested file name in "Save as PDF".
-  const done = () => setTimeout(() => frame.remove(), 1000);
-  win.addEventListener('afterprint', done, { once: true });
+  win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 1000), { once: true });
   setTimeout(() => { win.focus(); win.print(); }, 50);
-  // Some browsers never fire afterprint inside a frame; clean up eventually anyway.
+  // some browsers never fire afterprint inside a frame; clean up eventually anyway
   setTimeout(() => frame.isConnected && frame.remove(), 120_000);
 }

@@ -10,7 +10,7 @@ import { emptyTrip, seedTrip } from './data/seed';
 import { offlineText, onHostComputer, servedByTripServer } from './hosted';
 import { NextUp, nextUp, useNow } from './ui/NextUp';
 import { fmtDay, tripDays } from './dates';
-import { ExpensesPane, FEATURES, formatTripItinerary, resetFeatures } from './features';
+import { ExpensesPane, FEATURES, plainTripItinerary, resetFeatures } from './features';
 import { GroupContext } from './features/talk/PlaceTalk';
 import { useSheetDrag } from './hooks/useSheetDrag';
 import { useTripMapData, dayColor } from './hooks/useTripMapData';
@@ -255,9 +255,11 @@ export function App() {
     update((t) => (t.before ? { ...t, ...t.before, planned: false, before: undefined, unplacedWhy: undefined } : t));
   }, [update]);
 
-  const onAddBookings = useCallback((bs: Booking[]) => {
+  const onAddBookings = useCallback((added0: Booking[]) => {
     setModal(null);
     const before = trip;
+    // in a group a new flight is for the people in it now; a friend who joins later is not put on it
+    const bs = groupMembers.length ? added0.map((b) => (b.kind === 'flight' && !b.who ? { ...b, who: groupMembers.map((m) => m.id) } : b)) : added0;
     const r = addBookings(trip, bs);
     let next = r.trip;
     const msgs: string[] = [];
@@ -275,7 +277,7 @@ export function App() {
     if (offerReplan) msgs.push('Re-plan the days around it?');
     setBanner({ text: msgs.join(' '), undo: r.stretched.length || added ? { before, after: next } : undefined, ...(offerReplan ? { replan: next.weight } : {}) });
     setTab('plan');
-  }, [trip, runPlan, update, sharedPlan]);
+  }, [trip, runPlan, update, sharedPlan, groupMembers]);
 
   const onDrop = useCallback((to: ISODate | 'wish', index?: number) => (e: DragEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -326,7 +328,16 @@ export function App() {
     setBanner({ text: `Removed ${b.title}.`, undo: { before, after: removeBooking(before, b.id) } });
   };
 
-  const onStart = useCallback((d: ISODate | 'all', at: string | null) => update((t) => setDayStart(t, d, at)), [update]);
+  /** one day's start, or every day's: "every day" replaces each day's own start, so it asks first and offers Undo */
+  const onStart = useCallback((d: ISODate | 'all', at: string | null) => {
+    if (d !== 'all') { update((t) => setDayStart(t, d, at)); return; }
+    const own = Object.keys(trip.dayStarts ?? {}).length;
+    const n = tripDays(trip.start, trip.end).length;
+    if (!window.confirm(`Start all ${n} days at ${at}?${own ? ` This replaces the start time you set on ${own === 1 ? '1 day' : `${own} days`}.` : ''}${group ? ' It changes the plan for everyone in the group.' : ''}`)) return;
+    const before = trip, after = setDayStart(trip, 'all', at);
+    update((t) => setDayStart(t, 'all', at));
+    setBanner({ text: `Every day now starts at ${at}.`, undo: { before, after } });
+  }, [trip, update, group]);
   const onDur = useCallback((id: string, min: number) => update((t) => ({ ...t, places: t.places.map((p) => (p.id === id ? { ...p, dur: min } : p)) })), [update]);
   /** swap two days' plans, with Undo */
   const onSwap = useCallback((a: ISODate, b: ISODate) => {
@@ -339,6 +350,12 @@ export function App() {
   }, [trip, update, byId]);
   const onLabel = useCallback((d: ISODate, label: string) => update((t) => setDayLabel(t, d, label)), [update]);
 
+  // the picked day's chip scrolls into the one-row day filter on phones
+  useEffect(() => {
+    const pill = document.querySelector<HTMLElement>('.hud-pill[aria-pressed="true"]');
+    const row = pill?.parentElement;
+    if (pill && row && row.scrollWidth > row.clientWidth) row.scrollTo({ left: pill.offsetLeft - row.clientWidth / 2 + pill.offsetWidth / 2, behavior: 'smooth' });
+  }, [focusDay]);
   const onToggleDay = useCallback((d: ISODate) => {
     setFocusDay((cur) => (cur === d ? null : d));
   }, []);
@@ -364,8 +381,8 @@ export function App() {
     setFocusDay(up.date);
   }, [up, showDay]);
 
-  const onCopyItinerary = useMemo(() => (formatTripItinerary ? async () => {
-    const text = formatTripItinerary!(trip);
+  const onCopyItinerary = useMemo(() => (plainTripItinerary ? async () => {
+    const text = plainTripItinerary!(trip);
     if (await copyTextFallback(text)) flash('Itinerary copied to clipboard');
     else if (navigator.share) { try { await navigator.share({ title: trip.name, text }); } catch { /* cancelled */ } }
     else flash('Could not copy — use Save (.md) instead');

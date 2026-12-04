@@ -82,6 +82,15 @@ export function formatTripItinerary(trip: Trip): string {
   return lines.join('\n');
 }
 
+/** The itinerary as plain text for a chat app or notes: no Markdown marks, no long route links. */
+export function plainTripItinerary(trip: Trip): string {
+  return formatTripItinerary(trip)
+    .split('\n')
+    .filter((l) => !/^\s*\[Open route in Google Maps\]\(/.test(l))
+    .map((l) => l.replace(/^#+ /, '').replace(/\*\*/g, '').replace(/^- /, '• ').replace(/^(\s*)_(.*)_$/, '$1$2'))
+    .join('\n');
+}
+
 export function downloadItinerary(trip: Trip): void {
   const text = formatTripItinerary(trip);
   const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
