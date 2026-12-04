@@ -13,6 +13,8 @@ export interface StoredTrip {
   shared?: SharedState;
   /** hash of each member's secret, so a change can only be sent as yourself */
   tokens?: Record<string, string>;
+  /** more secrets for a member, one per device the host reopened the trip on (from the host computer's trip list) */
+  deviceTokens?: Record<string, string[]>;
   /** restore points for a shared trip: the trip before changes, at most one per ten minutes */
   snapshots?: { at: string; version: number; trip: Trip }[];
 }

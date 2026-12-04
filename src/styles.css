@@ -984,3 +984,11 @@ input::placeholder, textarea::placeholder { color: var(--mute); opacity: 0.7; }
 
 /* swap a day's plan with another day */
 .day-swap { display: inline-flex; margin-left: -4px; color: var(--mute); }
+
+/* the trips the trip server keeps, on its own computer's start card */
+.saved-trips { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.saved-trip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.saved-trip small { display: block; color: var(--mute); font-size: 12px; }
+.saved-acts { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; }
+.file-btn { position: relative; cursor: pointer; }
+.file-btn input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }

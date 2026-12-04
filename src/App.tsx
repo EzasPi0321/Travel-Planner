@@ -20,7 +20,8 @@ import { applyPlan, autoPlan, LONG_WAIT } from './plan/autoplan';
 import { dayEndpoints, nightPlace } from './plan/schedule';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { useTrip } from './store';
-import { loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
+import { createSyncedTrip, joinSyncedTrip, loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
+import { hostOpenLink, hostTripLine, hostTrips, type HostTrip } from './collab/hostTrips';
 import type { Booking, ISODate, LatLng, Place, Trip } from './types';
 import { FlightsPane } from './ui/FlightsPane';
 import { BookingsPane } from './ui/BookingsPane';
@@ -78,6 +79,10 @@ export function App() {
   const [apiKey, setApiKey] = useState(loadKey);
   const [googleKey, setGoogleKey] = useState(loadGoogleKey);
   const [sync, setSync] = useState<SyncConfig | null>(loadSync);
+  /** the trip server could not take this trip's last change: it is only on this device until it can */
+  const [syncFailed, setSyncFailed] = useState(false);
+  /** on the trip server's own computer: every trip it keeps, so one is never stuck in a browser or an old address */
+  const [savedTrips, setSavedTrips] = useState<HostTrip[]>([]);
   const [planKey, setPlanKey] = useState(0);
   const [resets, setResets] = useState(0);
   const [hotelFinderOpen, setHotelFinderOpen] = useState(false);
@@ -189,15 +194,42 @@ export function App() {
     if (pullingRef.current) { pullingRef.current = false; return; }
     const timer = window.setTimeout(() => {
       pushSyncedTrip(sync, trip).then((remote) => {
+        setSyncFailed(false);
         if (remote.trip.bookings.length > trip.bookings.length) {
           pullingRef.current = true;
           update(() => remote.trip);
           flash('Synced forwarded booking from email');
         }
-      }).catch(() => { /* offline or server unreachable; local storage keeps everything */ });
+      }).catch(() => setSyncFailed(true)); // offline or server unreachable: this device keeps everything, and says so
     }, 500);
     return () => window.clearTimeout(timer);
   }, [sync, trip, update, flash, group]);
+
+  // Served by a trip server, a trip of your own gets a copy there as soon as it has anything in it, and every change
+  // after that is sent too (above). So the trip survives a new share-link address, another browser or a cleared one.
+  const startingCopy = useRef(false);
+  useEffect(() => {
+    if (!servedByTripServer() || group || sync || startingCopy.current || previewingJoin) return;
+    if (!trip.places.length && !trip.bookings.length) return;
+    startingCopy.current = true;
+    createSyncedTrip(window.location.origin, trip)
+      .then((r) => { setSync({ serverUrl: window.location.origin, tripId: r.id, inboundEmail: r.inboundEmail }); setSyncFailed(false); })
+      .catch(() => setSyncFailed(true))
+      .finally(() => { startingCopy.current = false; });
+  }, [trip, group, sync, previewingJoin]);
+
+  useEffect(() => {
+    if (servedByTripServer() && onHostComputer() && !group) void hostTrips().then(setSavedTrips);
+  }, [group]);
+  const openSaved = useCallback(async (t: HostTrip, memberId?: string) => {
+    try {
+      if (t.kind === 'group' && memberId) { window.location.assign(await hostOpenLink(t.code, memberId)); return; }
+      const r = await joinSyncedTrip(window.location.origin, t.code);
+      setSync({ serverUrl: window.location.origin, tripId: r.id, inboundEmail: r.inboundEmail });
+      update(() => r.trip);
+      flash(`Opened ${r.trip.name}`);
+    } catch (e) { flash((e as Error).message); }
+  }, [update, flash]);
 
   const runPlan = useCallback((weight: 0 | 1 | 2, t: Trip = trip) => {
     const r = autoPlan(t, weight);
@@ -433,7 +465,13 @@ export function App() {
                       onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
                     <button type="button" className="btn" onClick={() => setModal({ kind: 'add', picked: null })}>Add places</button>
                   </span>
+                  {savedTrips.length > 0 && <SavedTrips trips={savedTrips} onOpen={openSaved} />}
                 </span>
+              </div>
+            )}
+            {!group && sync && syncFailed && !previewingJoin && (
+              <div className="banner" role="status">
+                <span>Not saved to the trip server yet: your changes are on this device only, and are sent when the server is back. Keep a backup in Settings to be safe.</span>
               </div>
             )}
             {servedByTripServer() && !onHostComputer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
@@ -691,5 +729,24 @@ export function App() {
         </Suspense>
       </div>
     </GroupContext.Provider>
+  );
+}
+
+/** On the trip server's own computer: the trips it keeps, to open here. A shared trip opens as one of its people. */
+function SavedTrips({ trips, onOpen }: { trips: HostTrip[]; onOpen: (t: HostTrip, memberId?: string) => void }) {
+  return (
+    <span className="saved-trips">
+      <b>Or open a trip saved on this computer</b>
+      {trips.map((t) => (
+        <span key={t.code} className="saved-trip">
+          <span><b>{t.name}</b><small>{hostTripLine(t)}</small></span>
+          <span className="saved-acts">
+            {t.kind === 'solo'
+              ? <button type="button" className="linkbtn" onClick={() => onOpen(t)}>Open</button>
+              : t.members.map((m) => <button key={m.id} type="button" className="linkbtn" onClick={() => onOpen(t, m.id)}>Open as {m.name}</button>)}
+          </span>
+        </span>
+      ))}
+    </span>
   );
 }

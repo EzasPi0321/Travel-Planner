@@ -110,6 +110,20 @@ function validMember(m: unknown): m is Member {
 }
 
 const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
+/** Does this secret speak for this member: their first device's, or one the host made for another device. */
+const tokenFits = (rec: Pick<StoredTrip, 'deviceTokens'>, tokens: Record<string, string>, id: string, token: string) =>
+  !!token && (hashToken(token) === tokens[id] || !!rec.deviceTokens?.[id]?.includes(hashToken(token)));
+
+/** A request from the trip server's own computer, typed into its own browser: never one that came through the tunnel
+ *  (cloudflared connects from this computer too, but adds its headers and keeps the public host name), a proxy or Wi-Fi. */
+export function fromHostComputer(req: Pick<IncomingMessage, 'headers' | 'socket'>): boolean {
+  const ip = req.socket.remoteAddress ?? '';
+  const loop = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  const host = String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+  const localName = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  const proxied = ['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'x-forwarded-host', 'fly-client-ip', 'x-real-ip', 'forwarded'].some((h) => h in req.headers);
+  return loop && localName && !proxied;
+}
 /** a secret for one member of one trip: the server keeps only its hash, the member's device keeps the secret */
 const issueToken = () => randomBytes(24).toString('base64url');
 const SNAPSHOT_EVERY_MS = 10 * 60 * 1000;
@@ -130,7 +144,8 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
   const memberOf = (rec: StoredTrip, token: string) => {
     if (!token) return null;
     const h = hashToken(token);
-    const id = Object.entries(rec.tokens ?? {}).find(([, v]) => v === h)?.[0] ?? null;
+    const id = Object.entries(rec.tokens ?? {}).find(([, v]) => v === h)?.[0]
+      ?? Object.entries(rec.deviceTokens ?? {}).find(([, v]) => v.includes(h))?.[0] ?? null;
     return id && !rec.shared?.removed?.includes(id) ? id : null;
   };
   return async (req: IncomingMessage, res: ServerResponse) => {
@@ -141,6 +156,33 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
     try {
       if (req.method === 'GET' && path === '/api/health') {
         return json(res, 200, { ok: true, emailDomain: emailDomain ?? null, lanUrls, publicUrl: publicUrl ?? null });
+      }
+
+      // ---- the host's own computer: every trip this server keeps, so a trip is never stuck in one browser ----
+      if (path === '/api/host/trips' || path.startsWith('/api/host/trips/')) {
+        if (!fromHostComputer(req)) return json(res, 403, { error: 'Only the computer running the trip server can list its trips. Open http://localhost:8787 there.' });
+        if (req.method === 'GET' && path === '/api/host/trips') {
+          const trips = store.all().map((r) => {
+            const t = r.shared?.trip ?? r.trip;
+            const members = r.shared ? r.shared.members.filter((m) => m.id !== EMAIL_MEMBER.id && !r.shared!.removed?.includes(m.id)).map((m) => ({ id: m.id, name: m.name })) : [];
+            return { code: r.id, kind: r.shared ? 'group' : 'solo', name: t.name, start: t.start, end: t.end, places: t.places.length, bookings: t.bookings.length, updatedAt: r.updatedAt, members };
+          }).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
+          return json(res, 200, { trips });
+        }
+        // reopen a group trip as one of its members on this browser: a new secret for this device, the member's others still work
+        const open = /^\/api\/host\/trips\/([a-z0-9]{4,24})\/open$/i.exec(path);
+        if (req.method === 'POST' && open) {
+          const rec = store.get(open[1].toLowerCase());
+          if (!rec?.shared) return json(res, 404, { error: 'No group trip with that code' });
+          const body = JSON.parse(await readBody(req) || '{}') as { memberId?: string };
+          const m = rec.shared.members.find((x) => x.id === body.memberId && x.id !== EMAIL_MEMBER.id);
+          if (!m || rec.shared.removed?.includes(m.id)) return json(res, 404, { error: 'That person is not in this trip' });
+          const token = issueToken();
+          const deviceTokens = { ...(rec.deviceTokens ?? {}), [m.id]: [...(rec.deviceTokens?.[m.id] ?? []), hashToken(token)].slice(-8) };
+          store.set({ ...rec, deviceTokens });
+          return json(res, 200, { code: rec.id, memberId: m.id, token });
+        }
+        return json(res, 404, { error: 'Not found' });
       }
 
       // ---- shared trips: a change log applied in arrival order ----
@@ -230,18 +272,19 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
               // a member from before tokens existed: the first device that speaks for them gets one
               issued = token || issueToken();
               tokens[e.author] = hashToken(issued);
-            } else if (!token || hashToken(token) !== want) { rejected.push(e.id); continue; }
+            } else if (!tokenFits(rec, tokens, e.author, token)) { rejected.push(e.id); continue; }
             accepted.push({ ...e, at: now } as Envelope);
           }
           let shared = applyAll(rec.shared, accepted);
           // a removed member's secret is forgotten, so nothing they send is accepted again
-          for (const id of shared.removed ?? []) delete tokens[id];
+          const deviceTokens = { ...(rec.deviceTokens ?? {}) };
+          for (const id of shared.removed ?? []) { delete tokens[id]; delete deviceTokens[id]; }
           // restore points: the trip as it was, at most every ten minutes, the last thirty kept in the data file
           const snaps = rec.snapshots ?? [];
           const lastSnap = snaps[snaps.length - 1];
           const snapshots = shared.version !== rec.shared.version && (!lastSnap || Date.parse(now) - Date.parse(lastSnap.at) > SNAPSHOT_EVERY_MS)
             ? [...snaps, { at: now, version: rec.shared.version, trip: rec.shared.trip }].slice(-SNAPSHOTS_KEPT) : snaps;
-          store.set({ ...rec, shared, trip: shared.trip, tokens, snapshots, updatedAt: now });
+          store.set({ ...rec, shared, trip: shared.trip, tokens, ...(Object.keys(deviceTokens).length ? { deviceTokens } : {}), snapshots, updatedAt: now });
           shared = store.get(code)!.shared!;
           return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: shared, rejected, ...(issued ? { token: issued } : {}) });
         }

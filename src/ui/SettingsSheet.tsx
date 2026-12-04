@@ -4,6 +4,7 @@ import { Sheet } from './Sheet';
 import { Spinner } from './icons';
 import { useDelayedBusy } from './motion';
 import { AI_MODEL } from '../import/model';
+import { backupName, backupOf, readBackup } from '../collab/hostTrips';
 import { createSyncedTrip, joinSyncedTrip, pullSyncedTrip, saveSync, type SyncConfig } from '../sync';
 
 const KEY = 'travel-planner.anthropic-key';
@@ -45,6 +46,23 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
   const [syncMsg, setSyncMsg] = useState('');
   const [syncBusy, setSyncBusy] = useState(false);
   const showSyncSpin = useDelayedBusy(syncBusy);
+  const [backupMsg, setBackupMsg] = useState('');
+  const saveBackup = () => {
+    const blob = new Blob([JSON.stringify(backupOf(trip), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = backupName(trip);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setBackupMsg(`Saved ${a.download}.`);
+  };
+  const loadBackup = async (f: File) => {
+    const r = readBackup(await f.text());
+    if ('error' in r) { setBackupMsg(r.error); return; }
+    const when = r.savedAt ? ` (saved ${new Date(r.savedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })})` : '';
+    if (!window.confirm(`Replace "${trip.name}" with the backup "${r.trip.name}"${when}? ${r.trip.places.length} places, ${r.trip.bookings.length} bookings.${groupServer ? ' This changes the trip for everyone in the group.' : ''}`)) return;
+    onTrip(() => r.trip);
+    setBackupMsg(`Loaded "${r.trip.name}".`);
+  };
 
   useEffect(() => {
     if (!gSaved) return;
@@ -143,7 +161,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
           </>
         )}
         {syncMsg && <p className="note">{syncMsg}</p>}
-        <p className="note">Run <code>npm run server</code> to sync your devices. To plan with friends, use Share instead.</p>
+        <p className="note">Opened from the trip server (<code>npm run anywhere</code>), your trip is saved there by itself: its trip code opens it on any device or address. To plan with friends, use Share instead.</p>
         </>)}
 
         <h2>Claude AI</h2>
@@ -156,6 +174,14 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
           </div>
         )}
         <p className="note">Optional ({AI_MODEL}). Sent only to Anthropic for email import and hotel picks.</p>
+
+        <h2>Backup</h2>
+        <div className="samples">
+          <button type="button" className="ghost" onClick={saveBackup}>Save a backup</button>
+          <label className="ghost file-btn">Load a backup<input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadBackup(f); }} /></label>
+        </div>
+        {backupMsg && <p className="note" role="status">{backupMsg}</p>}
+        <p className="note">A file with the whole trip: places, days, bookings and notes. Load it in any browser or at any address to carry on.{groupServer ? ' Loading one here replaces the trip for everyone in the group.' : ''}</p>
 
         <h2>Reset</h2>
         {confirm ? (
