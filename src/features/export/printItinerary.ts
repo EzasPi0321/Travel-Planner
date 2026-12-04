@@ -3,6 +3,7 @@ import { simulateTrip } from '../../plan/trip';
 import type { Leg } from '../../plan/geo';
 import type { Row } from '../../plan/schedule';
 import type { Booking, BookingEvent, ISODate, Trip } from '../../types';
+import { whoOnFlight } from '../../plan/who';
 
 // A printable itinerary to share: at a glance, what is still to book, then each day's stops with times and how to get
 // between them. It is one self-contained HTML page; printItinerary opens the browser's print dialog on it, where
@@ -24,13 +25,14 @@ function legText(l: Leg): string {
   return `${l.min} min by train${l.yen ? ` · ${yen(l.yen)}` : ''}`;
 }
 
-const eventText = (e: BookingEvent, b: Booking) =>
-  e.type === 'depart' ? `✈ Fly out · ${e.where}`
-    : e.type === 'arrive' ? `✈ Land · ${e.where}`
-      : `${e.type === 'checkin' ? 'Check in' : 'Check out'} · ${b.title}`;
+const eventText = (e: BookingEvent, b: Booking, who: string | null) =>
+  e.type === 'depart' || e.type === 'arrive' ? `✈ ${e.type === 'depart' ? 'Fly out' : 'Land'} · ${e.where}${who ? ` · ${who}` : ''}`
+    : `${e.type === 'checkin' ? 'Check in' : 'Check out'} · ${b.title}`;
 
-/** The itinerary as a complete HTML document, ready to print. `today` is the export date shown in the header. */
-export function itineraryHtml(trip: Trip, today: Date = new Date()): string {
+/** The itinerary as a complete HTML document, ready to print. `today` is the export date shown in the header; `names`
+ *  (member id to name) in a group trip says who is on each flight. */
+export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Record<string, string> = {}): string {
+  const who = (b: Booking) => (b.kind === 'flight' ? whoOnFlight(b, names) : null);
   const sims = simulateTrip(trip);
   const events = new Map<ISODate, { e: BookingEvent; b: Booking }[]>();
   for (const b of trip.bookings) for (const e of b.events) events.set(e.date, [...(events.get(e.date) ?? []), { e, b }]);
@@ -51,7 +53,7 @@ export function itineraryHtml(trip: Trip, today: Date = new Date()): string {
   const toBook = sims.flatMap((s, i) => s.rows.filter((r) => isBook(r.place.name)).map((r) =>
     `<tr><td class=box></td><td class=n>${i + 1}</td><td class=dt>${esc(fmtDay(s.date))}</td><td>${esc(r.place.name.replace(BOOK, ''))}</td></tr>`)).join('');
   const booked = trip.bookings.map((b) =>
-    `<li><b>${esc(b.title)}</b>${b.ref ? ` ${esc(b.ref)}` : ''}${b.detail ? ` <span class=muted>${esc(b.detail)}</span>` : ''}</li>`).join('');
+    `<li><b>${esc(b.title)}</b>${b.ref ? ` ${esc(b.ref)}` : ''}${b.detail ? ` <span class=muted>${esc(b.detail)}</span>` : ''}${who(b) ? ` · ${esc(who(b)!)}` : ''}</li>`).join('');
 
   const stopRow = (r: Row) => {
     const name = r.place.name;
@@ -74,7 +76,7 @@ export function itineraryHtml(trip: Trip, today: Date = new Date()): string {
     let si = 0;
     for (const { e, b } of evs) {
       while (si < s.rows.length && s.rows[si].start <= toMin(e.time)) rows.push(stopRow(s.rows[si++]));
-      rows.push(`<tr class=event><td class=time>${esc(e.time)}</td><td colspan=2>${esc(eventText(e, b))}</td></tr>`);
+      rows.push(`<tr class=event><td class=time>${esc(e.time)}</td><td colspan=2>${esc(eventText(e, b, who(b)))}</td></tr>`);
     }
     while (si < s.rows.length) rows.push(stopRow(s.rows[si++]));
     if (!rows.length) rows.push('<tr><td class=time></td><td colspan=2 class=muted>Nothing planned</td></tr>');
@@ -137,7 +139,7 @@ ul { margin: 4pt 0; padding-left: 14pt; }
 `;
 
 /** Opens the print dialog on the itinerary; the browser's "Save as PDF" writes the file. */
-export function printItinerary(trip: Trip): void {
+export function printItinerary(trip: Trip, names: Record<string, string> = {}): void {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -145,7 +147,7 @@ export function printItinerary(trip: Trip): void {
   const win = frame.contentWindow, doc = frame.contentDocument;
   if (!win || !doc) { frame.remove(); return; }
   doc.open();
-  doc.write(itineraryHtml(trip));
+  doc.write(itineraryHtml(trip, new Date(), names));
   doc.close();
   // The page title becomes the suggested file name in "Save as PDF".
   const done = () => setTimeout(() => frame.remove(), 1000);

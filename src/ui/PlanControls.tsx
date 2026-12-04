@@ -1,7 +1,8 @@
-import { memo, useState } from 'react';
+import { memo, useContext, useState } from 'react';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { dur } from '../dates';
 import { downloadIcs, downloadItinerary, printItinerary } from '../features';
+import { GroupContext } from '../features/talk/PlaceTalk';
 import { summarize } from '../plan/trip';
 import type { Trip } from '../types';
 import { IPlus } from './icons';
@@ -26,6 +27,7 @@ export const PlanControls = memo(function PlanControls({
   onCopyItinerary,
 }: PlanControlsProps) {
   const count = trip.places.length;
+  const members = useContext(GroupContext)?.group.state.members;
   const hasStops = Object.values(trip.days).some((d) => d.length > 0);
   // On a small or sideways phone the totals and export links would push every stop off the first screen: fold them
   // into one line there, open on bigger screens.
@@ -70,7 +72,7 @@ export const PlanControls = memo(function PlanControls({
           {downloadIcs && <button className="linkbtn" onClick={() => downloadIcs?.(trip)}>Calendar (.ics)</button>}
           {onCopyItinerary && <>{downloadIcs ? ' · ' : ''}<button className="linkbtn" onClick={onCopyItinerary}>Copy itinerary</button></>}
           {downloadItinerary && <>{(downloadIcs || onCopyItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => downloadItinerary?.(trip)}>Save (.md)</button></>}
-          {printItinerary && <>{(downloadIcs || onCopyItinerary || downloadItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => printItinerary?.(trip)} title="Opens the print dialog: choose Save as PDF">Save (.pdf)</button></>}
+          {printItinerary && <>{(downloadIcs || onCopyItinerary || downloadItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => printItinerary?.(trip, Object.fromEntries((members ?? []).map((m) => [m.id, m.name])))} title="Opens the print dialog: choose Save as PDF">Save (.pdf)</button></>}
         </div>
       )}
       </details>

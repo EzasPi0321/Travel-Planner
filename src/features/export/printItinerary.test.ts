@@ -37,6 +37,16 @@ describe('printable itinerary', () => {
     expect(html).toContain('Kyoto &amp; co');
   });
 
+  it('says who is on each flight in a group trip', () => {
+    const t = planned();
+    const day = Object.keys(t.days)[0];
+    const flight = { id: 'f1', kind: 'flight' as const, title: 'SYD → HND', who: ['m2'], events: [{ type: 'arrive' as const, date: day, time: '07:00', where: 'Haneda (HND)' }] };
+    const html = itineraryHtml({ ...t, bookings: [...t.bookings, flight] }, new Date(), { m1: 'Daniel', m2: 'Sami' });
+    expect(html).toContain('✈ Land · Haneda (HND) · Sami');
+    expect(html).toMatch(/SYD → HND<\/b>.* · Sami<\/li>/);
+    expect(itineraryHtml({ ...t, bookings: [...t.bookings, flight] })).not.toContain('· Sami');
+  });
+
   it('leaves out the checklist when nothing is marked to book', () => {
     expect(itineraryHtml(planned())).not.toContain('Still to book');
   });

@@ -8,6 +8,7 @@ import { localEvents } from '../import/toBookings';
 import { dayEndpoints, dayStartOf, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
 import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
+import { whoOnFlight } from '../plan/who';
 import { IMove, INav, ISwap } from './icons';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
@@ -113,6 +114,8 @@ export const DayBlock = memo(function DayBlock({
   // - check-in is when you get there (never before the hotel's 15:00): after the last stop and the ride back, or,
   //   on a landing day with no stops, once you are in from the airport.
   const afterBack: ReactNode[] = [];
+  const group = useContext(GroupContext)?.group;
+  const names = Object.fromEntries((group?.state.members ?? []).map((m) => [m.id, m.name]));
   const first = sim.rows[0];
   const leaveAt = first ? first.arrive - first.leg.min : null;
   events.forEach(({ b, e }, k) => {
@@ -129,7 +132,7 @@ export const DayBlock = memo(function DayBlock({
       <div key={`e${k}`} className="stop bkg">
         <div className="t">{clock(at)}</div>
         <div>
-          <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}{note}</small></div>
+          <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}{note}{b.kind === 'flight' && whoOnFlight(b, names) ? ` · ${whoOnFlight(b, names)}` : ''}</small></div>
           <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
         </div>
         {/* no directions to an airport abroad (Sydney): only to places in Japan */}
@@ -145,7 +148,6 @@ export const DayBlock = memo(function DayBlock({
   });
   items.sort((a, b) => a.at - b.at);
   const w = sim.window;
-  const group = useContext(GroupContext)?.group;
   const nameOf = (id: string) => group?.state.members.find((m) => m.id === id)?.name ?? 'Someone';
   const ep = dayEndpoints(trip, sim.date);
   const movedHotel = !!ep.start && !!ep.end && ep.start.name !== ep.end.name;
