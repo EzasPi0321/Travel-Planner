@@ -64,6 +64,17 @@ function shapeRailPath(pts: LatLng[], laneOffset = 0): LatLng[] {
   return out;
 }
 
+const MAX_DETOUR = 1.6;
+
+function pathLength(pts: LatLng[]): number {
+  let sum = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    sum += Math.hypot((a.lng - b.lng) * Math.cos(((a.lat + b.lat) * Math.PI) / 360), a.lat - b.lat);
+  }
+  return sum;
+}
+
 /** Synchronous geometry using cached OSRM walks or offline Japan station-to-station rail graph. */
 export function resolveLegGeometry(from: LatLng, to: LatLng, walk: boolean, laneOffset = 0): LegGeometry {
   if (walk) {
@@ -71,7 +82,8 @@ export function resolveLegGeometry(from: LatLng, to: LatLng, walk: boolean, lane
     return { points: hit ?? [from, to], connectors: [], stations: [] };
   }
   const rail = findRailPath(from, to);
-  if (rail && rail.railPoints.length >= 2) {
+  // A path far longer than the straight line means the graph lacks the real link (a bus, or a line not in it): draw a plain curve rather than a detour.
+  if (rail && rail.railPoints.length >= 2 && pathLength([from, ...rail.railPoints, to]) <= MAX_DETOUR * pathLength([from, to]) + 0.01) {
     const shaped = shapeRailPath(rail.railPoints, laneOffset);
     const first = shaped[0];
     const last = shaped[shaped.length - 1];

@@ -39,6 +39,8 @@ export const STATIONS: Station[] = [
   { id: 'monzen', name: 'Monzen-Nakacho', lat: 35.6720, lng: 139.7959 },
   { id: 'maihama', name: 'Maihama', lat: 35.6361, lng: 139.8837 },
   { id: 'mitaka', name: 'Mitaka', lat: 35.7027, lng: 139.5610 },
+  { id: 'kichijoji', name: 'Kichijoji', lat: 35.7031, lng: 139.5797 },
+  { id: 'nakano', name: 'Nakano', lat: 35.7057, lng: 139.6657 },
 
   // Kanto day trips & Shinkansen corridor
   { id: 'shin-yokohama', name: 'Shin-Yokohama', lat: 35.5074, lng: 139.6176 },
@@ -49,6 +51,12 @@ export const STATIONS: Station[] = [
   { id: 'kawaguchiko', name: 'Kawaguchiko', lat: 35.4981, lng: 138.7688 },
   { id: 'nikko', name: 'Tobu-Nikko', lat: 36.7478, lng: 139.6203 },
   { id: 'utsunomiya', name: 'Utsunomiya', lat: 36.5591, lng: 139.8984 },
+  { id: 'takasaki', name: 'Takasaki', lat: 36.3228, lng: 139.0127 },
+  { id: 'karuizawa', name: 'Karuizawa', lat: 36.3428, lng: 138.6350 },
+  { id: 'naganohara', name: 'Naganohara-Kusatsuguchi', lat: 36.5517, lng: 138.6378 },
+  { id: 'mishima', name: 'Mishima', lat: 35.1263, lng: 138.9110 },
+  { id: 'shizuoka', name: 'Shizuoka', lat: 34.9719, lng: 138.3889 },
+  { id: 'hamamatsu', name: 'Hamamatsu', lat: 34.7038, lng: 137.7350 },
 
   // Tokaido / Hokuriku / Sanyo Shinkansen & Kansai
   { id: 'nagoya', name: 'Nagoya', lat: 35.1709, lng: 136.8815 },
@@ -59,6 +67,8 @@ export const STATIONS: Station[] = [
   { id: 'shin-osaka', name: 'Shin-Osaka', lat: 34.7335, lng: 135.5003 },
   { id: 'osaka', name: 'Osaka', lat: 34.7025, lng: 135.4959 },
   { id: 'namba', name: 'Namba', lat: 34.6660, lng: 135.5005 },
+  { id: 'morinomiya', name: 'Morinomiya', lat: 34.6806, lng: 135.5330 },
+  { id: 'tennoji', name: 'Tennoji', lat: 34.6466, lng: 135.5133 },
   { id: 'nara', name: 'Nara', lat: 34.6808, lng: 135.8194 },
   { id: 'hiroshima', name: 'Hiroshima', lat: 34.3977, lng: 132.4757 },
   { id: 'miyajima', name: 'Miyajimaguchi', lat: 34.3125, lng: 132.3033 },
@@ -82,16 +92,19 @@ const EDGES: [string, string][] = [
   ['tokyo', 'kanda'], ['kanda', 'ochanomizu'], ['ochanomizu', 'iidabashi'], ['iidabashi', 'ichigaya'], ['ichigaya', 'yotsuya'], ['yotsuya', 'shinjuku'],
   ['kanda', 'akihabara'],
   ['ueno', 'asakusa'], ['asakusa', 'oshiage'], ['akihabara', 'asakusa'],
-  ['tokyo', 'maihama'], ['toyosu', 'maihama'], ['shinjuku', 'mitaka'],
+  ['tokyo', 'maihama'], ['toyosu', 'maihama'],
+  // Chuo line west
+  ['shinjuku', 'nakano'], ['nakano', 'kichijoji'], ['kichijoji', 'mitaka'],
   // Kanto regional & Shinkansen
   ['tokyo', 'shinagawa'], ['shinagawa', 'shin-yokohama'], ['shinagawa', 'yokohama'],
   ['yokohama', 'kamakura'], ['shin-yokohama', 'odawara'], ['odawara', 'hakone'],
-  ['shinjuku', 'kawaguchiko'], ['ueno', 'utsunomiya'], ['utsunomiya', 'nikko'], ['asakusa', 'nikko'],
+  ['shinjuku', 'kawaguchiko'], ['mishima', 'kawaguchiko'], ['ueno', 'utsunomiya'],
+  ['ueno', 'takasaki'], ['takasaki', 'naganohara'], ['takasaki', 'karuizawa'], ['utsunomiya', 'nikko'], ['asakusa', 'nikko'],
   // Tokaido / Sanyo / Hokuriku Shinkansen & Kansai
-  ['odawara', 'nagoya'], ['nagoya', 'kyoto'], ['nagoya', 'takayama'], ['takayama', 'kanazawa'],
+  ['odawara', 'mishima'], ['mishima', 'shizuoka'], ['shizuoka', 'hamamatsu'], ['hamamatsu', 'nagoya'], ['nagoya', 'kyoto'], ['nagoya', 'takayama'], ['takayama', 'kanazawa'],
   ['tokyo', 'kanazawa'], ['kyoto', 'kawaramachi'], ['kyoto', 'inari'], ['kyoto', 'arashiyama'],
   ['kyoto', 'shin-osaka'], ['kyoto', 'nara'], ['shin-osaka', 'osaka'], ['osaka', 'namba'],
-  ['namba', 'nara'], ['shin-osaka', 'hiroshima'], ['hiroshima', 'miyajima'], ['hiroshima', 'fukuoka'],
+  ['namba', 'nara'], ['osaka', 'morinomiya'], ['morinomiya', 'tennoji'], ['tennoji', 'namba'], ['shin-osaka', 'hiroshima'], ['hiroshima', 'miyajima'], ['hiroshima', 'fukuoka'],
   ['tokyo', 'sapporo'],
 ];
 

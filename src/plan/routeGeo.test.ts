@@ -17,6 +17,26 @@ describe('railGraph and routeGeo', () => {
     expect(geo.points.length).toBeGreaterThanOrEqual(4);
   });
 
+  it('takes the Mishima bus straight up to Kawaguchiko, not round through Tokyo', () => {
+    const geo = resolveLegGeometry({ lat: 35.1265, lng: 138.911 }, { lat: 35.4988, lng: 138.7686 }, false);
+    expect(geo.stations.map((s) => s.id)).toEqual(['mishima', 'kawaguchiko']);
+  });
+
+  it('runs Kyoto to Mishima along the Tokaido line, not through Hakone', () => {
+    const geo = resolveLegGeometry({ lat: 34.9858, lng: 135.7588 }, { lat: 35.1265, lng: 138.911 }, false);
+    const ids = geo.stations.map((s) => s.id);
+    expect(ids[0]).toBe('kyoto');
+    expect(ids[ids.length - 1]).toBe('mishima');
+    expect(ids).not.toContain('hakone');
+  });
+
+  it('draws a plain curve when the only rail path is a long detour', () => {
+    // Odawara to Kamakura: the graph only links them through Yokohama
+    const geo = resolveLegGeometry({ lat: 35.2562, lng: 139.1556 }, { lat: 35.319, lng: 139.5504 }, false);
+    expect(geo.stations).toEqual([]);
+    expect(geo.points.length).toBeGreaterThan(2);
+  });
+
   it('interpolates smoothly along a multi-point route polyline', () => {
     const pts = [
       { lat: 35.0, lng: 139.0 },
