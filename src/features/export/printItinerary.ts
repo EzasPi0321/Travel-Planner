@@ -1,0 +1,156 @@
+import { fmtDay, toHM, toMin } from '../../dates';
+import { simulateTrip } from '../../plan/trip';
+import type { Leg } from '../../plan/geo';
+import type { Row } from '../../plan/schedule';
+import type { Booking, BookingEvent, ISODate, Trip } from '../../types';
+
+// A printable itinerary to share: at a glance, what is still to book, then each day's stops with times and how to get
+// between them. It is one self-contained HTML page; printItinerary opens the browser's print dialog on it, where
+// "Save as PDF" makes the file.
+
+const BOOK = /^to book\b\s*[·:-]?\s*/i;
+const MEALS = new Set(['breakfast', 'lunch', 'dinner']);
+const isBook = (name: string) => BOOK.test(name);
+const isMeal = (name: string) => MEALS.has(name.trim().toLowerCase());
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const yen = (n: number) => `¥${n.toLocaleString('en-AU')}`;
+const clock = (m: number) => toHM(((m % 1440) + 1440) % 1440);
+
+function legText(l: Leg): string {
+  if (l.none || l.min <= 0) return '';
+  if (l.walk) return `${l.min} min walk`;
+  if (l.mode === 'express' || l.mode === 'shinkansen') return `about ${l.min} min travel`;
+  return `${l.min} min by train${l.yen ? ` · ${yen(l.yen)}` : ''}`;
+}
+
+const eventText = (e: BookingEvent, b: Booking) =>
+  e.type === 'depart' ? `✈ Fly out · ${e.where}`
+    : e.type === 'arrive' ? `✈ Land · ${e.where}`
+      : `${e.type === 'checkin' ? 'Check in' : 'Check out'} · ${b.title}`;
+
+/** The itinerary as a complete HTML document, ready to print. `today` is the export date shown in the header. */
+export function itineraryHtml(trip: Trip, today: Date = new Date()): string {
+  const sims = simulateTrip(trip);
+  const events = new Map<ISODate, { e: BookingEvent; b: Booking }[]>();
+  for (const b of trip.bookings) for (const e of b.events) events.set(e.date, [...(events.get(e.date) ?? []), { e, b }]);
+  const label = (d: ISODate) => trip.dayLabels?.[d]?.trim() || '';
+
+  const glance = sims.map((s, i) => {
+    let picks = s.rows.map((r) => r.place.name).filter((n) => !isBook(n) && !isMeal(n));
+    if (!picks.length) {
+      picks = (events.get(s.date) ?? []).filter(({ e }) => e.type === 'arrive' || e.type === 'depart')
+        .sort((x, y) => x.e.time.localeCompare(y.e.time)).slice(0, 2)
+        .map(({ e }) => `${e.type === 'depart' ? 'Fly' : 'Land'} ${e.time} · ${e.where}`);
+    }
+    const more = picks.length - 3;
+    return `<tr><td class=n>${i + 1}</td><td class=dt>${esc(fmtDay(s.date))}</td><td class=lb>${esc(label(s.date))}</td>`
+      + `<td>${esc(picks.slice(0, 3).join(' · '))}${more > 0 ? ` <span class=muted>+${more} more</span>` : ''}</td></tr>`;
+  }).join('');
+
+  const toBook = sims.flatMap((s, i) => s.rows.filter((r) => isBook(r.place.name)).map((r) =>
+    `<tr><td class=box></td><td class=n>${i + 1}</td><td class=dt>${esc(fmtDay(s.date))}</td><td>${esc(r.place.name.replace(BOOK, ''))}</td></tr>`)).join('');
+  const booked = trip.bookings.map((b) =>
+    `<li><b>${esc(b.title)}</b>${b.ref ? ` ${esc(b.ref)}` : ''}${b.detail ? ` <span class=muted>${esc(b.detail)}</span>` : ''}</li>`).join('');
+
+  const stopRow = (r: Row) => {
+    const name = r.place.name;
+    const book = isBook(name), meal = isMeal(name);
+    const info: string[] = [];
+    if (r.place.area && !meal) info.push(esc(r.place.area));
+    if (r.place.fee) info.push(`${yen(r.place.fee)} pp`);
+    if (r.place.fixed && !book) info.push(`set time ${esc(r.place.fixed.time)}`);
+    const leg = legText(r.leg);
+    return (leg ? `<tr class=leg><td></td><td colspan=2>↓ ${esc(leg)}</td></tr>` : '')
+      + `<tr class="${book ? 'book' : meal ? 'meal' : ''}"><td class=time>${clock(r.start)}–${clock(r.end)}</td>`
+      + `<td class=name>${book ? '<span class=tag>TO BOOK</span> ' : ''}${esc(book ? name.replace(BOOK, '') : name)}</td>`
+      + `<td class=info>${info.join(' · ')}</td></tr>`;
+  };
+
+  const days = sims.map((s, i) => {
+    // stops keep their planned order; flight and hotel times slot in by the clock
+    const evs = [...(events.get(s.date) ?? [])].sort((x, y) => x.e.time.localeCompare(y.e.time));
+    const rows: string[] = [];
+    let si = 0;
+    for (const { e, b } of evs) {
+      while (si < s.rows.length && s.rows[si].start <= toMin(e.time)) rows.push(stopRow(s.rows[si++]));
+      rows.push(`<tr class=event><td class=time>${esc(e.time)}</td><td colspan=2>${esc(eventText(e, b))}</td></tr>`);
+    }
+    while (si < s.rows.length) rows.push(stopRow(s.rows[si++]));
+    if (!rows.length) rows.push('<tr><td class=time></td><td colspan=2 class=muted>Nothing planned</td></tr>');
+    const title = `Day ${i + 1}${label(s.date) ? ` · ${esc(label(s.date))}` : ''}`;
+    return `<section class=day><h3><span>${title}</span><span class=date>${esc(fmtDay(s.date))}</span></h3><table class=stops>${rows.join('')}</table></section>`;
+  }).join('');
+
+  const wish = trip.wishlist.map((id) => trip.places.find((p) => p.id === id)?.name).filter(Boolean)
+    .map((n) => `<li>${esc(n!)}</li>`).join('');
+  const dayCount = sims.length;
+  const exported = today.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+  const fmtRange = (iso: ISODate, year: boolean) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(trip.name)} itinerary</title><style>${CSS}</style></head><body>
+<h1>${esc(trip.name)}</h1>
+<p class=sub>${fmtRange(trip.start, false)} – ${fmtRange(trip.end, true)} · ${trip.travellers} traveller${trip.travellers === 1 ? '' : 's'} · ${dayCount} day${dayCount === 1 ? '' : 's'}</p>
+<p class=note>Times are planning estimates from our trip planner (exported ${esc(exported)}). Opening hours, fares and travel times are typical values; check them when booking.${sims.some((s) => s.rows.some((r) => isMeal(r.place.name))) ? ' Lunch and Dinner are placeholders for places not picked yet.' : ''}</p>
+<h2>At a glance</h2>
+<table class=glance>${glance}</table>
+${toBook ? `<h2>Still to book</h2><table class=books>${toBook}</table>` : ''}
+${booked ? `<p class=note>Already booked:</p><ul>${booked}</ul>` : ''}
+${wish ? `<p class=note>Ideas not on a day yet:</p><ul>${wish}</ul>` : ''}
+<div class=days><h2>Day by day</h2>${days}</div>
+</body></html>`;
+}
+
+// Print styles for the exported document only; it is a separate page, not part of the app's themed UI.
+const CSS = `
+@page { size: A4; margin: 14mm 13mm 16mm; }
+* { box-sizing: border-box; }
+body { font-family: 'Segoe UI', system-ui, -apple-system, Arial, sans-serif; color: #1f2328; font-size: 9.6pt; line-height: 1.35; margin: 0; }
+h1 { font-size: 22pt; margin: 0 0 2pt; letter-spacing: -0.3pt; }
+h2 { font-size: 13pt; margin: 16pt 0 6pt; padding-bottom: 3pt; border-bottom: 1.5pt solid #1f2328; }
+p { margin: 0 0 4pt; }
+.sub { color: #57606a; font-size: 10.5pt; margin-bottom: 8pt; }
+.note { color: #57606a; font-size: 8.6pt; }
+.muted { color: #8b949e; }
+table { border-collapse: collapse; width: 100%; }
+.glance td, .books td { padding: 3pt 5pt; border-bottom: 0.5pt solid #d0d7de; vertical-align: top; }
+.glance td.n, .books td.n { width: 22pt; color: #57606a; text-align: right; }
+.glance td.dt, .books td.dt { width: 66pt; white-space: nowrap; }
+.glance td.lb { width: 120pt; font-weight: 600; }
+.books td.box { width: 14pt; }
+.books td.box::before { content: ''; display: inline-block; width: 8pt; height: 8pt; border: 0.8pt solid #57606a; border-radius: 1.5pt; margin-top: 2pt; }
+section.day { break-inside: avoid; margin: 0 0 10pt; }
+section.day h3 { display: flex; justify-content: space-between; font-size: 11pt; margin: 0 0 3pt; padding: 4pt 6pt; background: #f1f3f5; border-radius: 3pt; }
+section.day h3 .date { font-weight: 400; color: #57606a; }
+.stops td { padding: 2pt 5pt; vertical-align: top; }
+.stops td.time { width: 70pt; white-space: nowrap; font-variant-numeric: tabular-nums; color: #57606a; }
+.stops td.name { font-weight: 600; }
+.stops td.info { width: 175pt; color: #57606a; text-align: right; }
+.stops tr.leg td { color: #8b949e; font-size: 8pt; padding-top: 0; padding-bottom: 0; }
+.stops tr.meal td.name { font-weight: 400; color: #57606a; font-style: italic; }
+.stops tr.book td.name { color: #9a3412; }
+.stops tr.event td { color: #0b5394; }
+.tag { font-size: 7pt; font-weight: 700; color: #fff; background: #c2410c; border-radius: 2pt; padding: 0.5pt 3pt; vertical-align: 1pt; }
+.days { break-before: page; }
+ul { margin: 4pt 0; padding-left: 14pt; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+`;
+
+/** Opens the print dialog on the itinerary; the browser's "Save as PDF" writes the file. */
+export function printItinerary(trip: Trip): void {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(frame);
+  const win = frame.contentWindow, doc = frame.contentDocument;
+  if (!win || !doc) { frame.remove(); return; }
+  doc.open();
+  doc.write(itineraryHtml(trip));
+  doc.close();
+  // The page title becomes the suggested file name in "Save as PDF".
+  const done = () => setTimeout(() => frame.remove(), 1000);
+  win.addEventListener('afterprint', done, { once: true });
+  setTimeout(() => { win.focus(); win.print(); }, 50);
+  // Some browsers never fire afterprint inside a frame; clean up eventually anyway.
+  setTimeout(() => frame.isConnected && frame.remove(), 120_000);
+}

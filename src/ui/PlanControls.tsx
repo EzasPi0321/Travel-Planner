@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { dur } from '../dates';
-import { downloadIcs, downloadItinerary } from '../features';
+import { downloadIcs, downloadItinerary, printItinerary } from '../features';
 import { summarize } from '../plan/trip';
 import type { Trip } from '../types';
 import { IPlus } from './icons';
@@ -65,11 +65,12 @@ export const PlanControls = memo(function PlanControls({
           <div>Travel <b>{dur(summary.moveMin)}</b> in total{summary.walkMin && summary.transportMin ? `: ${dur(summary.transportMin)} on transport, ${dur(summary.walkMin)} walking` : summary.walkMin ? ', all walking' : ''}</div>
         </div>
       )}
-      {hasStops && (downloadIcs || onCopyItinerary || downloadItinerary) && (
+      {hasStops && (downloadIcs || onCopyItinerary || downloadItinerary || printItinerary) && (
         <div className="ledger-line">
           {downloadIcs && <button className="linkbtn" onClick={() => downloadIcs?.(trip)}>Calendar (.ics)</button>}
           {onCopyItinerary && <>{downloadIcs ? ' · ' : ''}<button className="linkbtn" onClick={onCopyItinerary}>Copy itinerary</button></>}
           {downloadItinerary && <>{(downloadIcs || onCopyItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => downloadItinerary?.(trip)}>Save (.md)</button></>}
+          {printItinerary && <>{(downloadIcs || onCopyItinerary || downloadItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => printItinerary?.(trip)} title="Opens the print dialog: choose Save as PDF">Save (.pdf)</button></>}
         </div>
       )}
       </details>

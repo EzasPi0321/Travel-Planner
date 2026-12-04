@@ -6,6 +6,7 @@ import { downloadIcs as Ics } from './calendar/ics';
 import { Checklist as Todos, clearTodos } from './checklist/Checklist';
 import { DatePoll as Poll } from './datepoll/DatePoll';
 import { googleMapsDayUrl as gmapsDayUrl, formatTripItinerary as fmtItinerary, downloadItinerary as dlItinerary } from './export/routeExport';
+import { printItinerary as printIt } from './export/printItinerary';
 import { suggestFromCatalogue as suggestCat, aiPlaceSuggestions as aiSuggest } from './suggest/placeSuggest';
 import { CityIdeas as Ideas } from './suggest/IdeasPanel';
 
@@ -18,6 +19,7 @@ export const FEATURES = {
   checklist: true, // "Before you go" checklist on the Bookings tab, shared in a group (src/features/checklist)
   datePoll: false, // off at the owner's request. "When can everyone go?" date availability poll in GroupSheet (src/features/datepoll)
   exportRoute: true, // Multi-stop Google Maps route & itinerary copy (src/features/export)
+  exportPdf: true, // Printable itinerary to save as PDF and share (src/features/export/printItinerary.ts)
   placeSuggest: true, // Curated + optional AI place suggestions in AddPlaceSheet (src/features/suggest)
   cityIdeas: true, // List cities, Claude suggests places for the trip dates; Not interested steers later ideas (src/features/suggest/cityIdeas.ts)
 } as const;
@@ -30,6 +32,7 @@ export const DatePoll = FEATURES.datePoll ? Poll : null;
 export const googleMapsDayUrl = FEATURES.exportRoute ? gmapsDayUrl : null;
 export const formatTripItinerary = FEATURES.exportRoute ? fmtItinerary : null;
 export const downloadItinerary = FEATURES.exportRoute ? dlItinerary : null;
+export const printItinerary = FEATURES.exportPdf ? printIt : null;
 export const suggestFromCatalogue = FEATURES.placeSuggest ? suggestCat : null;
 export const aiPlaceSuggestions = FEATURES.placeSuggest ? aiSuggest : null;
 export const CityIdeas = FEATURES.cityIdeas ? Ideas : null;
