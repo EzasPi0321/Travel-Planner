@@ -2,6 +2,8 @@
 import type { Trip } from '../../types';
 import { simulateTrip } from '../../plan/trip';
 import { localEvents } from '../../import/toBookings';
+import { LUNCH_MIN } from '../../plan/schedule';
+import { modeLabel } from '../../plan/geo';
 import { toHM, toMin } from '../../dates';
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
@@ -13,18 +15,26 @@ const fold = (line: string) => { const out: string[] = []; let s = line; while (
 export function tripToIcs(t: Trip, now = new Date()): string {
   const dtstamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const ev: string[] = [];
-  const add = (uid: string, date: string, start: number, end: number, title: string, where: string, note: string) => {
-    ev.push('BEGIN:VEVENT', `UID:${uid}@travel-planner`, `DTSTAMP:${dtstamp}`, `DTSTART;TZID=Asia/Tokyo:${stamp(date, start)}`, `DTEND;TZID=Asia/Tokyo:${stamp(date, end)}`,
+  // a time in Japan is Tokyo time; a flight event outside Japan (Sydney, a connection) is the clock time where it happens
+  const add = (uid: string, date: string, start: number, end: number, title: string, where: string, note: string, local = true) => {
+    const tz = local ? ';TZID=Asia/Tokyo' : '';
+    ev.push('BEGIN:VEVENT', `UID:${uid}@travel-planner`, `DTSTAMP:${dtstamp}`, `DTSTART${tz}:${stamp(date, start)}`, `DTEND${tz}:${stamp(date, end)}`,
       fold(`SUMMARY:${esc(title)}`), fold(`LOCATION:${esc(where)}`), fold(`DESCRIPTION:${esc(note)}`), 'END:VEVENT');
   };
   for (const d of simulateTrip(t)) for (const r of d.rows) {
+    const travel = r.leg.min > 0 ? `${r.leg.walk ? 'Walk' : modeLabel(r.leg.mode).replace(/^./, (c) => c.toUpperCase())} ${r.leg.min} min from the last stop (estimate). ` : '';
+    if (r.lunch === 'before') add(`${d.date}-${r.place.id}-lunch`, d.date, r.start - LUNCH_MIN, r.start, 'Lunch break', r.place.area ?? r.place.city ?? '', 'Planned by the app');
     add(`${d.date}-${r.place.id}`, d.date, r.start, r.end, r.place.name, `${r.place.lat},${r.place.lng}`,
-      `${r.leg.walk ? 'Walk' : 'Train'} ${r.leg.min} min from the last stop (estimate). Directions: https://www.google.com/maps/dir/?api=1&destination=${r.place.lat},${r.place.lng}&travelmode=transit`);
+      `${travel}Directions: https://www.google.com/maps/dir/?api=1&destination=${r.place.lat},${r.place.lng}&travelmode=transit`);
+    if (r.lunch === 'after') add(`${d.date}-${r.place.id}-lunch`, d.date, r.end, r.end + LUNCH_MIN, 'Lunch break', r.place.area ?? r.place.city ?? '', 'Planned by the app');
   }
-  for (const b of t.bookings) localEvents(b).forEach((e, i) => {
-    const m = toMin(e.time);
-    add(`${b.id}-${i}`, e.date, m, m + 30, `${b.kind === 'flight' ? 'Flight' : 'Hotel'}: ${e.where}`, e.where, b.ref ? `Reference ${b.ref}` : '');
-  });
+  for (const b of t.bookings) {
+    const local = new Set(localEvents(b));
+    b.events.forEach((e, i) => {
+      const m = toMin(e.time);
+      add(`${b.id}-${i}`, e.date, m, m + 30, `${b.kind === 'flight' ? 'Flight' : 'Hotel'}: ${e.where}`, e.where, b.ref ? `Reference ${b.ref}` : '', local.has(e));
+    });
+  }
   // Japan has no daylight saving, so one STANDARD block defines the zone every event names
   const tz = ['BEGIN:VTIMEZONE', 'TZID:Asia/Tokyo', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0900', 'TZOFFSETTO:+0900', 'TZNAME:JST', 'END:STANDARD', 'END:VTIMEZONE'];
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Travel Planner//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(t.name)}`, ...tz, ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';

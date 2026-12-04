@@ -521,6 +521,7 @@ h2:first-child { margin-top: 0; }
 .tag { font-size: 11.5px; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 1px 6px; color: var(--mute); background: var(--panel); }
 .tag.lock { border-color: rgba(17, 24, 39, 0.25); color: var(--ink); font-weight: 500; }
 .tag.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+.tag.bad { background: var(--err-bg); border-color: var(--err); color: var(--err); font-weight: 500; }
 .tag.meal { background: var(--paper); border-color: var(--border-ctrl); color: var(--accent); cursor: pointer; font-weight: 500; }
 .tag.fl { background: var(--accent-soft); border-color: rgba(29, 78, 216, 0.2); color: var(--accent); }
 .tag.ht { background: #ECFDF5; border-color: rgba(21, 128, 61, 0.22); color: var(--ok); }

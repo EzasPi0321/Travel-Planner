@@ -5,7 +5,7 @@ import { DOW, dur, fmtDay, hm, toHM, toMin, tripDays, weekday } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
-import { dayEndpoints, dayStartOf, LUNCH_MIN, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
+import { closeMin, dayEndpoints, dayStartOf, LUNCH_MIN, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
 import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
@@ -227,7 +227,7 @@ export const DayBlock = memo(function DayBlock({
       </h3>
       {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
       {ep.far && sim.rows.length > 0 && <div className="zone">{ep.move ? `Travel day: the train from ${ep.start?.name ?? 'your start point'} comes first. ` : ''}No hotel booked here yet, so {ep.move ? 'the day ends' : 'this day starts and ends'} at its {ep.move ? 'last stop' : 'own stops'}. Book one in Bookings to plan the rides to and from it.</div>}
-      {(w.why || movedHotel) && !w.notHere && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `free ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
+      {(w.why || movedHotel) && !w.notHere && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `${sim.rows.length ? 'Day runs' : 'Free'} ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
           {items.filter((it) => it.at < 0).map((it) => it.node)}
@@ -306,7 +306,11 @@ const StopRow = memo(function StopRow({
   const [dragging, setDragging] = useState(false);
   const tags: ReactNode[] = [];
   if (p.fixed) tags.push(<span key="f" className="meta-inline lock">Ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
-  r.problems.forEach((pr) => tags.push(<span key={pr} className="tag warn">{PROBLEM[pr]}</span>));
+  r.problems.forEach((pr) => {
+    // reached after closing is worse than running over it: say the doors are shut, and when
+    if (pr === 'too-late' && r.start >= closeMin(p)) tags.push(<span key={pr} className="tag bad">Closed by the time you arrive (closes {toHM(closeMin(p) % 1440)})</span>);
+    else tags.push(<span key={pr} className="tag warn">{pr === 'too-late' ? `Closes at ${toHM(closeMin(p) % 1440)}, before you finish` : PROBLEM[pr]}</span>);
+  });
   // "Open on Tue" only when nothing is wrong with the visit: next to a closing warning it contradicts it
   if (!r.problems.length && p.closedNote) tags.push(<span key="o" className="meta-inline">Open on {DOW[weekday(date)]}</span>);
   if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);

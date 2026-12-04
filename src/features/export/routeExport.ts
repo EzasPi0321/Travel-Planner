@@ -9,6 +9,8 @@ const labelFor = (p: { name?: string; area?: string; city?: string; lat: number;
 /** A time of day; past midnight it says so: "01:30 (+1)". */
 const clock = (m: number) => (m >= 1440 ? `${toHM(m - 1440)} (+1)` : toHM(m));
 
+const PLACEHOLDER = /^(lunch|dinner|breakfast)\b/i;
+
 /** Build a multi-stop Google Maps directions URL for a day's stops.
  *  Google Maps URL API does not support waypoints with travelmode=transit,
  *  so multi-stop routes use travelmode=walking (avoids toll-highway driving defaults). */
@@ -17,7 +19,9 @@ export function googleMapsDayUrl(
   start?: LatLng & { name?: string },
   end?: LatLng & { name?: string },
 ): { url: string; truncated: number } | null {
-  if (!places.length) return null;
+  // a "Lunch" or "Dinner" placeholder is no place Google can find; a day with under two real stops needs no route
+  places = places.filter((p) => !PLACEHOLDER.test(p.name.trim()));
+  if (places.length < 2) return null;
   const origin = start ?? places[0];
   const dest = end ?? places[places.length - 1];
   const middle = start && end
@@ -57,7 +61,8 @@ export function formatTripItinerary(trip: Trip): string {
   const days = tripDays(trip.start, trip.end);
   sims.forEach((sim, i) => {
     const dayLabel = days[i] ? fmtDay(days[i]) : sim.date;
-    lines.push('', `## Day ${i + 1} · ${dayLabel}`);
+    const name = trip.dayLabels?.[sim.date]?.trim();
+    lines.push('', `## Day ${i + 1}${name ? ` · ${name}` : ''} · ${dayLabel}`);
     if (!sim.rows.length && !trip.bookings.some((b) => b.events.some((e) => e.date === sim.date))) {
       lines.push('_Nothing planned yet_');
       return;
