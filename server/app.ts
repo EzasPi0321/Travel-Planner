@@ -122,7 +122,13 @@ export function fromHostComputer(req: Pick<IncomingMessage, 'headers' | 'socket'
   const host = String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
   const localName = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
   const proxied = ['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'x-forwarded-host', 'fly-client-ip', 'x-real-ip', 'forwarded'].some((h) => h in req.headers);
-  return loop && localName && !proxied;
+  // a page from another site open in the host's own browser sends its Origin: only the app's own pages, on this computer, may ask
+  const origin = req.headers.origin;
+  let ownPage = true;
+  if (origin !== undefined) {
+    try { ownPage = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(String(origin)).hostname.toLowerCase()); } catch { ownPage = false; }
+  }
+  return loop && localName && !proxied && ownPage;
 }
 /** a secret for one member of one trip: the server keeps only its hash, the member's device keeps the secret */
 const issueToken = () => randomBytes(24).toString('base64url');
@@ -254,6 +260,8 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
           const accepted: Envelope[] = [];
           const rejected: string[] = [];
           let issued: string | undefined;
+          // this device's secret no longer speaks for its member: the app should ask it to rejoin, not blame the change
+          let notSignedIn = false;
           for (const raw of Array.isArray(body.changes) ? body.changes.slice(0, 200) : []) {
             const e = checkEnvelope(raw);
             const rawId = typeof (raw as { id?: unknown })?.id === 'string' ? (raw as { id: string }).id : '';
@@ -272,7 +280,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
               // a member from before tokens existed: the first device that speaks for them gets one
               issued = token || issueToken();
               tokens[e.author] = hashToken(issued);
-            } else if (!tokenFits(rec, tokens, e.author, token)) { rejected.push(e.id); continue; }
+            } else if (!tokenFits(rec, tokens, e.author, token)) { rejected.push(e.id); notSignedIn = true; continue; }
             accepted.push({ ...e, at: now } as Envelope);
           }
           let shared = applyAll(rec.shared, accepted);
@@ -286,7 +294,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
             ? [...snaps, { at: now, version: rec.shared.version, trip: rec.shared.trip }].slice(-SNAPSHOTS_KEPT) : snaps;
           store.set({ ...rec, shared, trip: shared.trip, tokens, ...(Object.keys(deviceTokens).length ? { deviceTokens } : {}), snapshots, updatedAt: now });
           shared = store.get(code)!.shared!;
-          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: shared, rejected, ...(issued ? { token: issued } : {}) });
+          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: shared, rejected, ...(notSignedIn ? { notSignedIn } : {}), ...(issued ? { token: issued } : {}) });
         }
       }
 

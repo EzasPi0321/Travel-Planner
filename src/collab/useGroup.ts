@@ -189,7 +189,7 @@ export function useGroup(local: Local) {
     sending.current = true;
     try {
       const token = session.token ?? tokenFor(code);
-      const r = await call<{ state: SharedState; inboundEmail?: string; rejected?: string[]; token?: string }>(`${norm(session.serverUrl)}/api/shared/${code}/changes`, { method: 'POST', body: JSON.stringify({ changes: p }), headers: token ? { 'x-member-token': token } : {} });
+      const r = await call<{ state: SharedState; inboundEmail?: string; rejected?: string[]; token?: string; notSignedIn?: boolean }>(`${norm(session.serverUrl)}/api/shared/${code}/changes`, { method: 'POST', body: JSON.stringify({ changes: p }), headers: token ? { 'x-member-token': token } : {} });
       if (sessionRef.current?.code !== code) return;
       if (r.token) { keepToken(code, r.token); const s2 = { ...session, token: r.token }; write(SESSION_KEY, s2); setSession(s2); }
       // a change the server refused will never apply: drop it rather than resend it forever
@@ -197,7 +197,10 @@ export function useGroup(local: Local) {
         const lost = p.filter((e) => r.rejected!.includes(e.id));
         setPending((q) => q.filter((e) => !r.rejected!.includes(e.id)));
         if (lost.length && !r.state.removed?.includes(meRef.current?.id ?? '')) {
-          setRefused((x) => ({ n: (x?.n ?? 0) + 1, text: refusedText(lost) }));
+          const who = meRef.current?.name;
+          setRefused((x) => ({ n: (x?.n ?? 0) + 1, text: r.notSignedIn
+            ? `This device is no longer signed in to ${r.state.trip.name}, so ${lost.length > 1 ? `${lost.length} changes were` : 'your change was'} not saved. Open your invite link again${who ? ` to rejoin as ${who}` : ''}.`
+            : refusedText(lost) }));
         }
       }
       accept(code, r.state);

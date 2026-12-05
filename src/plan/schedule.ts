@@ -129,10 +129,29 @@ export function placeLunch(arrive: number, start: number, p: Place, fixedToday: 
   return { start, end, lunched: start >= LUNCH_TO };
 }
 
+/** How long a "TO BOOK" journey takes, from the note's own words in brackets: "(~10:00, 2h30, reserve seats)" is 150
+ *  minutes, "(9:00, 50 min)" is 50. A note with no length there keeps the stop's own. */
+export function bookedRideMin(name: string): number | null {
+  if (!/^\s*to book\b/i.test(name)) return null;
+  const inside = /\(([^)]*)\)/.exec(name)?.[1] ?? '';
+  const hm = /(?:^|[\s,~])(\d{1,2})\s*h(?:\s*(\d{1,2}))?(?![\d:])/i.exec(inside);
+  if (hm) return +hm[1] * 60 + (hm[2] ? +hm[2] : 0);
+  const m = /(?:^|[\s,~])(\d{1,3})\s*min\b/i.exec(inside);
+  return m ? +m[1] : null;
+}
+const LOCAL_HOP_MAX = 30;
+/** The stop as the day runs it: a booked journey lasts as long as its note says, never less than the stop's own time. */
+const asRun = (p: Place): Place => {
+  const ride = bookedRideMin(p.name);
+  return ride && ride > p.dur ? { ...p, dur: ride } : p;
+};
+
 /** Walk the day in order from `base` to `endBase`. Wait for opening time; a fixed ticket waits for its time. Problems are reported, never hidden.
  *  With no `base` the day starts at its first stop; with no `endBase` it ends at its last. */
 export function simulateDay(date: ISODate, places: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, allTrain = false, endBase: LatLng | null = base, via: BasePoint | null = null): DaySim {
   // a day with its own lunch stop eats there: no break of the planner's own on top
+  const original = new Map(places.map((p) => [p.id, p.dur]));
+  places = places.map(asRun);
   let t = w.start, at: LatLng | null = base, moveMin = 0, yen = 0, lunched = places.some(isLunchStop);
   const rows: Row[] = [];
   // a move day: ride to the new hotel first, drop the bags, and plan the stops from there
@@ -142,8 +161,15 @@ export function simulateDay(date: ISODate, places: Place[], base: LatLng | null,
     t += l.min; moveMin += l.min; yen += l.yen; at = via;
     pre = { leg: l, to: via, at: t };
   }
+  // a booked ride that runs longer than its stop already covers that much of the way to the next stop: the stop sits
+  // where the ride leaves, so the leg from there would count the same journey twice
+  let rideCredit = 0;
   for (const p of places) {
-    const l = at ? leg(at, p, weight, allTrain) : NO_LEG;
+    const raw = at ? leg(at, p, weight, allTrain) : NO_LEG;
+    // what is left after the ride is the hop from where it lands (a bus, a walk from the pier): never more than half an hour
+    const l = rideCredit ? { ...raw, min: Math.min(LOCAL_HOP_MAX, Math.max(0, raw.min - rideCredit)) } : raw;
+    const own = original.get(p.id);
+    rideCredit = own && p.dur > own ? p.dur - own : 0;
     let arrive = t + l.min;
     const isFixedToday = !!(p.fixed && p.fixed.date === date);
     let start = isFixedToday ? Math.max(arrive, toMin(p.fixed!.time)) : Math.max(arrive, openMin(p));

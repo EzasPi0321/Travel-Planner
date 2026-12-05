@@ -4,8 +4,8 @@ import { whoOnFlight } from './who';
 const names = { a: 'Daniel', b: 'Sami', c: 'Alex' };
 
 describe('who is on a flight', () => {
-  it('says Everyone when nobody is picked out, or all are', () => {
-    expect(whoOnFlight({}, names)).toBe('Everyone');
+  it('says Everyone when all are on it, and claims nobody when no list was saved', () => {
+    expect(whoOnFlight({}, names)).toBeNull();
     expect(whoOnFlight({ who: ['c', 'a', 'b'] }, names)).toBe('Everyone');
   });
   it('names the people on it, in group order', () => {

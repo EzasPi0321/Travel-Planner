@@ -880,6 +880,7 @@ h2:first-child { margin-top: 0; }
 .avatar { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 600; line-height: 1; flex: none; box-shadow: 0 0 0 2px var(--paper); letter-spacing: 0.02em; }
 .stack { display: inline-flex; align-items: center; }
 .stack .avatar + .avatar { margin-left: -7px; }
+.stack .stack-more { margin-left: var(--spacing-1, 4px); font-size: var(--font-size-xs, 0.75rem); font-weight: 600; color: var(--mute); }
 .group-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; transition: border-color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
 .group-btn svg { width: 16px; height: 16px; }
 .group-btn.on { padding: 3px 6px; }

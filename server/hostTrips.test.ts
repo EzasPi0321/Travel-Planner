@@ -24,6 +24,10 @@ describe('trips on the host computer', () => {
     expect(fromHostComputer(req('127.0.0.1', { host: 'localhost:8787', 'cf-connecting-ip': '1.2.3.4' }))).toBe(false);
     expect(fromHostComputer(req('127.0.0.1', { host: 'localhost:8787', 'x-forwarded-for': '1.2.3.4' }))).toBe(false);
     expect(fromHostComputer(req('192.168.0.20', { host: 'localhost:8787' }))).toBe(false);
+    // another site's page open in the host's browser
+    expect(fromHostComputer(req('127.0.0.1', { host: 'localhost:8787', origin: 'https://evil.example' }))).toBe(false);
+    expect(fromHostComputer(req('127.0.0.1', { host: 'localhost:8787', origin: 'http://localhost:8787' }))).toBe(true);
+    expect(fromHostComputer(req('127.0.0.1', { host: 'localhost:8787', origin: 'null' }))).toBe(false);
   });
 
   it('HT2 the list has solo and group trips; reopening a group trip gives a new secret that works, and the old one still does', async () => {

@@ -440,7 +440,11 @@ export function App() {
               {FEATURES.group && (
                 <button className={`group-btn ${group ? 'on' : ''}`} onClick={() => setModal({ kind: 'group' })} aria-label={group ? `Group trip with ${groupMembers.length} ${groupMembers.length === 1 ? 'person' : 'people'}` : 'Share this trip: plan with friends'}>
                   {group ? (
-                    <span className="stack">{groupMembers.slice(0, 4).map((m) => <Avatar key={m.id} m={m} size={24} me={m.id === group.me.id} />)}</span>
+                    <span className="stack">
+                      {/* you are always in the stack, so someone who just joined sees themself; the rest past four is a count */}
+                      {[...groupMembers.filter((m) => m.id === group.me.id), ...groupMembers.filter((m) => m.id !== group.me.id)].slice(0, 4).map((m) => <Avatar key={m.id} m={m} size={24} me={m.id === group.me.id} />)}
+                      {groupMembers.length > 4 && <small className="stack-more">+{groupMembers.length - 4}</small>}
+                    </span>
                   ) : <><IUsers /><span>Share</span></>}
                   {group && !group.online && <span className="offline-dot" aria-hidden />}
                 </button>
@@ -775,7 +779,17 @@ function SavedTrips({ trips, onOpen }: { trips: HostTrip[]; onOpen: (t: HostTrip
           <span className="saved-acts">
             {t.kind === 'solo'
               ? <button type="button" className="linkbtn" onClick={() => onOpen(t)}>Open</button>
-              : t.members.map((m) => <button key={m.id} type="button" className="linkbtn" onClick={() => onOpen(t, m.id)}>Open as {m.name}</button>)}
+              : t.members.slice(0, 1).map((m) => <button key={m.id} type="button" className="linkbtn" onClick={() => onOpen(t, m.id)}>Open as {m.name}</button>)}
+            {t.kind !== 'solo' && t.members.length > 1 && (
+              // anyone at this computer could otherwise speak for a friend with one tap: the other people sit behind a confirm
+              <select className="linkbtn" aria-label={`Open ${t.name} as someone else`} value="" onChange={(e) => {
+                const m = t.members.find((x) => x.id === e.target.value);
+                if (m && window.confirm(`Open ${t.name} as ${m.name}? Your votes, comments and changes will show as ${m.name}'s.`)) onOpen(t, m.id);
+              }}>
+                <option value="">Someone else…</option>
+                {t.members.slice(1).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            )}
           </span>
         </span>
       ))}

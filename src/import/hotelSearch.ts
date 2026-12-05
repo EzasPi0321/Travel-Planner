@@ -51,6 +51,9 @@ function inferCity(p: Place): string {
 
 const byPlaceId = (trip: Trip) => new Map(trip.places.map((p) => [p.id, p]));
 
+/** A stop that is the journey out of town: a flight, or a train or ferry to another place. */
+const LEAVES = /\b(fly|flight|shinkansen|train|ferry|express)\b.*→|→.*\b(fly|flight)\b/i;
+
 /** A night spent on a plane: a flight leaves that day and lands on a later one. */
 function overnightFlight(trip: Trip, date: ISODate): boolean {
   return trip.bookings.some((b) => b.kind === 'flight' && b.events.some((d) => d.type === 'depart' && d.date === date
@@ -67,9 +70,13 @@ function plannedStays(trip: Trip): HotelSuggestion[] {
   if (!nights.some((d) => (trip.days[d] ?? []).length)) return [];
   const runs: { city: string; from: ISODate; to: ISODate; ps: Place[] }[] = [];
   let last: string | null = null;
+  const stopsOn = (d: ISODate) => (trip.days[d] ?? []).map((id) => ids.get(id)).filter((p): p is Place => !!p);
   for (const d of nights) {
-    const ps = (trip.days[d] ?? []).map((id) => ids.get(id)).filter((p): p is Place => !!p);
-    const city: string | null = ps.length ? inferCity(ps[ps.length - 1]) : last;
+    const ps = stopsOn(d);
+    // a day that ends on a flight or train to somewhere else ("Flight Naha → Kansai") sleeps where the next day starts
+    const lastStop = ps[ps.length - 1];
+    const next = lastStop && LEAVES.test(lastStop.name) ? stopsOn(addDays(d, 1))[0] : undefined;
+    const city: string | null = next ? inferCity(next) : ps.length ? inferCity(ps[ps.length - 1]) : last;
     last = city;
     if (!city || overnightFlight(trip, d)) continue;
     const run = runs[runs.length - 1];
