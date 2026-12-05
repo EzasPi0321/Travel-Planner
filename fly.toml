@@ -1,6 +1,6 @@
 # Fly.io: the trip server in Tokyo, always on, with the trip kept on a 1 GB disk. Steps: docs/HOSTING.md
 # Change "app" to a name of your own: it becomes the address, https://<app>.fly.dev
-app = "travel-planner"
+app = "dan-japan-trip"
 primary_region = "nrt"
 
 [build]
