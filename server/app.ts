@@ -11,6 +11,7 @@ import { checkEnvelope } from '../src/collab/schema';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize as normPath, resolve as resolvePath, sep } from 'node:path';
+import { createFoodSearch } from './food';
 
 export interface ServerOptions {
   store: TripStore;
@@ -29,6 +30,8 @@ export interface ServerOptions {
   publicUrl?: string;
   /** the host's Google Maps browser key, handed to group members; restrict it to the app's address in Google Cloud */
   googleMapsKey?: string;
+  /** stands in for Google in tests; the food search uses googleMapsKey on the server and never sends it to a browser */
+  fetchImpl?: typeof fetch;
 }
 
 function json(res: ServerResponse, status: number, body: unknown) {
@@ -46,15 +49,17 @@ function json(res: ServerResponse, status: number, body: unknown) {
 const MAX_TRIPS = 500;
 const STALE_TRIP_MS = 30 * 24 * 3600_000;
 const buckets = new Map<string, { count: number; resetAt: number }>();
-function rateOk(req: IncomingMessage, key: string, max: number, windowMs: number): boolean {
+function clientIp(req: IncomingMessage): string {
   const flyIp = process.env.FLY_APP_NAME ? req.headers['fly-client-ip'] : undefined;
   const behindProxy = process.env.TRUST_PROXY === '1' || !!process.env.RAILWAY_ENVIRONMENT || !!process.env.RAILWAY_PUBLIC_DOMAIN;
-  const rawIp = typeof flyIp === 'string' && flyIp.trim()
+  return typeof flyIp === 'string' && flyIp.trim()
     ? flyIp.trim()
     : (behindProxy && typeof req.headers['x-forwarded-for'] === 'string'
       ? req.headers['x-forwarded-for'].split(',').pop()?.trim()
       : req.socket.remoteAddress) ?? 'local';
-  const k = `${key}:${rawIp}`;
+}
+function rateOk(req: IncomingMessage, key: string, max: number, windowMs: number): boolean {
+  const k = `${key}:${clientIp(req)}`;
   const now = Date.now();
   const cur = buckets.get(k);
   if (!cur || now > cur.resetAt) {
@@ -138,7 +143,8 @@ const SNAPSHOTS_KEPT = 30;
 /** The only model and the largest answer a member's Claude request may ask for, and how many each member may send. */
 export const CLAUDE_RELAY = { model: AI_MODEL, maxTokens: 16000, perMemberPerHour: 40, perTripPerDay: 300, betas: ['server-side-fallback-2026-07-01'] };
 
-export function createHandler({ store, emailDomain, aiRead, inboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey, publicUrl }: ServerOptions) {
+export function createHandler({ store, emailDomain, aiRead, inboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey, publicUrl, fetchImpl }: ServerOptions) {
+  const foodSearch = createFoodSearch({ key: googleMapsKey, fetchImpl });
   const relayCounts = new Map<string, { count: number; resetAt: number }>();
   const relayOk = (k: string, max: number, ms: number) => {
     const now = Date.now(); const cur = relayCounts.get(k);
@@ -162,6 +168,12 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
     try {
       if (req.method === 'GET' && path === '/api/health') {
         return json(res, 200, { ok: true, emailDomain: emailDomain ?? null, lanUrls, publicUrl: publicUrl ?? null });
+      }
+
+      // ---- restaurants near a stop, with Google ratings: the key stays here, results are cached and capped ----
+      if (req.method === 'GET' && path === '/api/food/nearby') {
+        const r = await foodSearch(url.searchParams, clientIp(req));
+        return json(res, r.status, r.body);
       }
 
       // ---- the host's own computer: every trip this server keeps, so a trip is never stuck in one browser ----

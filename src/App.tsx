@@ -46,7 +46,7 @@ const FoodSheet = FEATURES.food ? lazy(() => import('./features/food/FoodSheet')
 
 type Modal =
   | { kind: 'import' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
-  | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string } } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number }
+  | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string } } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number; date?: ISODate }
   | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | null;
 
 export function App() {
@@ -407,7 +407,7 @@ export function App() {
   }, [trip.planned, trip.days, sharedPlan, askReplan, update]);
 
   const onAddPlaceOpen = useCallback(() => setModal({ kind: 'add', picked: null }), []);
-  const onFood = useCallback((place: Place, meal: 'lunch' | 'dinner', at: number) => setModal({ kind: 'food', place, meal, at }), []);
+  const onFood = useCallback((place: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => setModal({ kind: 'food', place, meal, at, date }), []);
   /** one Directions handler per day, kept between renders so tapping a day chip redraws only the days that change */
   const dayDir = useMemo(() => Object.fromEntries(sims.map((x) => [x.date, (to: LatLng & { name: string }) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTrip, x.date).start ?? undefined })])), [sims, viewTrip]);
   const onDirWish = useCallback((to: LatLng & { name: string }) => setModal({ kind: 'dir', to }), []);
@@ -707,7 +707,7 @@ export function App() {
             />
           )}
           {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.base ?? trip.base} onClose={() => setModal(null)} />}
-          {shownModal?.kind === 'food' && FoodSheet && <FoodSheet open={modal?.kind === 'food'} place={shownModal.place} meal={shownModal.meal} at={shownModal.at} onClose={() => setModal(null)} />}
+          {shownModal?.kind === 'food' && FoodSheet && <FoodSheet open={modal?.kind === 'food'} place={shownModal.place} meal={shownModal.meal} at={shownModal.at} date={shownModal.date} onClose={() => setModal(null)} />}
           {shownModal?.kind === 'group' && (
             <GroupSheet
               open={modal?.kind === 'group'}

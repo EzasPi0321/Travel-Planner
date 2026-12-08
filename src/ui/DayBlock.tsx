@@ -44,7 +44,7 @@ export interface DayProps {
   onDragFinish: () => void;
   onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit') => void;
   onDir: (to: LatLng & { name: string }) => void;
-  onFood: (p: Place, meal: 'lunch' | 'dinner', at: number) => void;
+  onFood: (p: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => void;
   /** name a day ("Kyoto"); blank clears it */
   onLabel?: (d: ISODate, label: string) => void;
   /** when a day starts ("07:30"), for one day or 'all'; null goes back to the usual */
@@ -316,7 +316,7 @@ const StopRow = memo(function StopRow({
   if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
   if (meal && FEATURES.food) {
     tags.push(
-      <button key="m" className="tag meal" onClick={() => onFood(p, meal, meal === 'lunch' ? Math.max(r.end, 11 * 60 + 30) : Math.max(r.end, 18 * 60))}>
+      <button key="m" className="tag meal" onClick={() => onFood(p, meal, meal === 'lunch' ? Math.max(r.end, 11 * 60 + 30) : Math.max(r.end, 18 * 60), date)}>
         {meal === 'lunch' ? 'Lunch nearby' : 'Dinner nearby'}
       </button>,
     );

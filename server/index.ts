@@ -36,6 +36,7 @@ const server = createServer(createHandler({
   publicUrl,
   // shared with members of a group trip, so friends do not need their own
   claudeKey: anthropicKey,
+  // also used here on the server for GET /api/food/nearby (Places API (New) Nearby Search), cached and capped
   googleMapsKey: process.env.GOOGLE_MAPS_KEY || undefined,
 }));
 
@@ -44,6 +45,7 @@ server.listen(port, host, () => {
   for (const u of lanUrls) console.log(`Friends on the same Wi-Fi open: ${u}`);
   if (publicUrl) console.log(`Friends anywhere open: ${publicUrl}  (share links use this address)`);
   console.log(`Shared with group members: Claude key ${anthropicKey ? 'yes' : 'no (set ANTHROPIC_API_KEY in .env)'}, Google Maps key ${process.env.GOOGLE_MAPS_KEY ? 'yes' : 'no (set GOOGLE_MAPS_KEY in .env)'}`);
+  console.log(`Food near a stop: ${process.env.GOOGLE_MAPS_KEY ? 'real Google ratings' : 'sample cards only (no GOOGLE_MAPS_KEY)'}`);
   if (!inboundSecret) console.log("No INBOUND_SECRET set: anyone who knows a trip's forwarding address can add bookings to it.");
   console.log(emailDomain ? `Forwarding domain: *@${emailDomain} (POST /api/inbound)` : 'No EMAIL_DOMAIN set: no forwarding addresses are shown (paste confirmation emails instead).');
 });

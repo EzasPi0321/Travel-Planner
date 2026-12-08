@@ -11,7 +11,7 @@ import { suggestFromCatalogue as suggestCat, aiPlaceSuggestions as aiSuggest } f
 import { CityIdeas as Ideas } from './suggest/IdeasPanel';
 
 export const FEATURES = {
-  food: true, // food near a stop, sample ratings
+  food: true, // food near a stop, Google ratings from the trip server
   expenses: true, // Money tab: shared costs in yen, AUD or USD, settle up
   calendar: true, // Add to calendar: the plan as an .ics file
   group: true, // Plan with friends: share link, profiles, change log sync (src/collab)
