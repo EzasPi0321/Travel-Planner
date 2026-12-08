@@ -60,7 +60,8 @@ describe('GET /api/food/nearby', () => {
       expect(h['X-Goog-FieldMask']).toBe(FOOD_FIELD_MASK);
       expect(FOOD_FIELD_MASK).not.toMatch(/places\.\*|reviews|photos|editorialSummary/);
       const sent = JSON.parse(String(init!.body));
-      expect(sent.includedTypes).toEqual(['restaurant']);
+      expect(sent.includedPrimaryTypes).toContain('restaurant');
+      expect(sent.includedTypes).toBeUndefined();
       expect(sent.locationRestriction.circle.radius).toBe(FOOD_LIMITS.radiusM);
 
       const byId = Object.fromEntries(r.body.places.map((p: { id: string }) => [p.id, p]));

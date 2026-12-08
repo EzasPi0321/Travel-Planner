@@ -11,6 +11,12 @@ export const FOOD_FIELD_MASK = [
   'places.priceLevel', 'places.priceRange', 'places.googleMapsUri', 'places.regularOpeningHours.periods',
 ].join(',');
 
+/** Places whose main business is food: a hotel or department store with a restaurant inside is left out. */
+export const FOOD_TYPES = [
+  'restaurant', 'japanese_restaurant', 'ramen_restaurant', 'sushi_restaurant', 'seafood_restaurant', 'barbecue_restaurant',
+  'steak_house', 'chinese_restaurant', 'korean_restaurant', 'italian_restaurant', 'fast_food_restaurant', 'bar', 'cafe', 'coffee_shop', 'bakery',
+];
+
 export interface FoodPlace {
   id: string;
   name: string;
@@ -129,7 +135,7 @@ export function createFoodSearch({ key, fetchImpl = fetch, now = Date.now }: { k
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': FOOD_FIELD_MASK },
         body: JSON.stringify({
-          includedTypes: ['restaurant'], maxResultCount: 20, rankPreference: 'POPULARITY', languageCode: 'en', regionCode: 'JP',
+          includedPrimaryTypes: FOOD_TYPES, maxResultCount: 20, rankPreference: 'POPULARITY', languageCode: 'en', regionCode: 'JP',
           locationRestriction: { circle: { center: { latitude: +lat.toFixed(3), longitude: +lng.toFixed(3) }, radius: FOOD_LIMITS.radiusM } },
         }),
         signal: AbortSignal.timeout(8000),
