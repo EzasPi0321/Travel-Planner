@@ -118,9 +118,9 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
           </div>
           <div className="acts">
             {added.has(idea.place.id) ? <span className="note" style={{ paddingTop: 6 }}>Added</span> : <>
-              <button type="button" className="chip" aria-expanded={passing === idea.place.id} onClick={() => setPassing(passing === idea.place.id ? null : idea.place.id)}>Not interested</button>
+              <button type="button" className="chip" aria-label={`Not interested in ${idea.place.name}`} aria-expanded={passing === idea.place.id} onClick={() => setPassing(passing === idea.place.id ? null : idea.place.id)}>Not interested</button>
               <button type="button" className="chip" style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}
-                onClick={() => { onAdd({ ...idea.place }); setAdded((s) => new Set(s).add(idea.place.id)); }}>Add</button>
+                aria-label={`Add ${idea.place.name}`} onClick={() => { onAdd({ ...idea.place }); setAdded((s) => new Set(s).add(idea.place.id)); }}>Add</button>
             </>}
           </div>
         </div>

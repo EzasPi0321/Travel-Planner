@@ -149,10 +149,24 @@ const asRun = (p: Place): Place => {
 /** Walk the day in order from `base` to `endBase`. Wait for opening time; a fixed ticket waits for its time. Problems are reported, never hidden.
  *  With no `base` the day starts at its first stop; with no `endBase` it ends at its last. */
 export function simulateDay(date: ISODate, places: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, allTrain = false, endBase: LatLng | null = base, via: BasePoint | null = null): DaySim {
+  const sim = walkDay(date, places, base, w, weight, allTrain, endBase, via, 0);
+  if (base || via) return sim;
+  // no hotel to leave from: nothing makes the day start early, so start it later rather than wait at a stop that
+  // opens later (an evening alley at 17:00), as long as the stops before it still fit their hours and no ticket moves
+  const k = sim.rows.findIndex((r) => r.wait > 0);
+  if (k <= 0 || sim.rows.slice(0, k).some((r) => r.place.fixed?.date === date)) return sim;
+  const later = walkDay(date, places, base, w, weight, allTrain, endBase, via, sim.rows[k].wait);
+  const issues = (d: DaySim) => d.rows.reduce((n, r) => n + r.problems.length, 0);
+  const waited = (d: DaySim) => d.rows.reduce((n, r) => n + r.wait, 0);
+  return issues(later) <= issues(sim) && waited(later) < waited(sim) ? later : sim;
+}
+
+/** One pass through the day, starting `delay` minutes after the window opens. */
+function walkDay(date: ISODate, places: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, allTrain: boolean, endBase: LatLng | null, via: BasePoint | null, delay: number): DaySim {
   // a day with its own lunch stop eats there: no break of the planner's own on top
   const original = new Map(places.map((p) => [p.id, p.dur]));
   places = places.map(asRun);
-  let t = w.start, at: LatLng | null = base, moveMin = 0, yen = 0, lunched = places.some(isLunchStop);
+  let t = w.start + delay, at: LatLng | null = base, moveMin = 0, yen = 0, lunched = places.some(isLunchStop);
   const rows: Row[] = [];
   // a move day: ride to the new hotel first, drop the bags, and plan the stops from there
   let pre: DaySim['pre'];
@@ -255,9 +269,11 @@ export function dayEndpoints(t: EndpointTrip, date: ISODate, places?: LatLng[], 
   // the first far day after days at home is the travel day: it starts with the Shinkansen from the start point
   const prev = prevPlaces ?? placesOn(t, addDays(date, -1));
   const move = far && !mostlyFar(prev, base!);
-  const fallback = far ? null : base;
+  // no hotel booked for a morning or a night: no ride is worked out to the first stop or back from the last one.
+  // The day starts at its first stop and ends at its last (the trip's start area is only a guess at where you sleep).
+  const fallback = null;
   const stays = hotelStays(t.bookings);
-  if (!stays.length) return { start: move ? base : fallback, end: fallback, ...(far ? { far: true as const } : {}), ...(move ? { move: true as const } : {}) };
+  if (!stays.length) return { start: null, end: null, ...(far ? { far: true as const } : {}) };
   const overnightPrev = stays.find((s) => s.checkin < date && date <= s.checkout);
   const checkingIn = stays.find((s) => s.checkin === date);
   const stayingTonight = stays.find((s) => s.checkin <= date && date < s.checkout);
@@ -265,13 +281,14 @@ export function dayEndpoints(t: EndpointTrip, date: ISODate, places?: LatLng[], 
   const startStay = overnightPrev ?? checkingIn;
   // checking in to the first hotel in another city: the night before was at the start point, so the day starts there
   const arriving = !overnightPrev && !!checkingIn && !!base && crowKm(checkingIn.pos, base) > FAR_KM;
-  const start: BasePoint | null = arriving ? base : startStay ? { name: startStay.name, ...startStay.pos } : move ? base : fallback;
+  const start: BasePoint | null = arriving ? fallback : startStay ? { name: startStay.name, ...startStay.pos } : fallback;
   // moving from one city's hotel to another's (or arriving from the start point): the day goes to the new hotel first
   const fromFar = checkingIn && overnightPrev && overnightPrev !== checkingIn && crowKm(overnightPrev.pos, checkingIn.pos) > FAR_KM;
-  const via: BasePoint | undefined = checkingIn && (arriving || fromFar) ? { name: checkingIn.name, ...checkingIn.pos } : undefined;
+  const via: BasePoint | undefined = checkingIn && fromFar ? { name: checkingIn.name, ...checkingIn.pos } : undefined;
   // after the last check-out there is no hotel to go back to: the day ends at its last stop
   const lastCheckout = !!overnightPrev && overnightPrev.checkout === date && !stayingTonight;
   const endStay = stayingTonight ?? (lastCheckout ? undefined : overnightPrev);
   const end: BasePoint | null = endStay ? { name: endStay.name, ...endStay.pos } : lastCheckout ? null : startStay ? start : fallback;
-  return { start, end, ...(far && !startStay ? { far: true as const } : {}), ...((move && !startStay) || arriving ? { move: true as const } : {}), ...(via ? { via } : {}) };
+  void move;
+  return { start, end, ...(far && !startStay ? { far: true as const } : {}), ...(via ? { via } : {}) };
 }

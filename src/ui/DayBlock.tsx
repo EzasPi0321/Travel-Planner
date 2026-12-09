@@ -48,7 +48,8 @@ export interface DayProps {
   onDragFinish: () => void;
   /** 'up' and 'down' move a stop one place earlier or later in its day: drag-and-drop does not work with a finger */
   onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down') => void;
-  onDir: (to: LatLng & { name: string }) => void;
+  /** directions to a place; `from` when the start is known (the last stop, for the ride back to the hotel) */
+  onDir: (to: LatLng & { name: string }, from?: LatLng & { name: string }) => void;
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => void;
   /** name a day ("Kyoto"); blank clears it */
   onLabel?: (d: ISODate, label: string) => void;
@@ -259,7 +260,7 @@ export const DayBlock = memo(function DayBlock({
           : <p className="day-note">{dayNote}</p>
       ) : null}
       {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
-      {ep.far && sim.rows.length > 0 && <div className="zone">{ep.move ? `Travel day: the train from ${ep.start?.name ?? 'your start point'} comes first. ` : ''}No hotel booked here yet, so {ep.move ? 'the day ends' : 'this day starts and ends'} at its {ep.move ? 'last stop' : 'own stops'}. Book one in Bookings to plan the rides to and from it.</div>}
+      {ep.far && sim.rows.length > 0 && <div className="zone">No hotel booked here yet, so this day starts at its first stop and ends at its last. Book one in Bookings to plan the rides to and from it.</div>}
       {(w.why || movedHotel) && !w.notHere && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `${sim.rows.length ? 'Day runs' : 'Free'} ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
@@ -270,7 +271,12 @@ export const DayBlock = memo(function DayBlock({
             <div className="stop bkg"><div className="t">{toHM(sim.pre.at)}</div><div><div className="n"><b>Drop your bags</b><small>{sim.pre.to.name} · check-in later</small></div></div><div /></div>
           </>}
           {items.filter((it) => it.at >= 0).map((it) => it.node)}
-          {sim.rows.length > 0 && sim.back && <div className={`leg ${sim.back.walk ? 'walk' : ''}`}>{modeLabel(sim.back.mode)} {sim.back.min} min back to {ep.end?.name}, ~{clock(sim.backAt)}</div>}
+          {sim.rows.length > 0 && sim.back && <div className={`leg back ${sim.back.walk ? 'walk' : ''}`}>
+            <span>{modeLabel(sim.back.mode)} {sim.back.min} min back to {ep.end?.name}, ~{clock(sim.backAt)}</span>
+            {ep.end && (() => { const last = sim.rows[sim.rows.length - 1].place; const end = ep.end; return (
+              <button type="button" className="linkbtn" onClick={() => onDir({ lat: end.lat, lng: end.lng, name: end.name }, { lat: last.lat, lng: last.lng, name: last.name })} aria-label={`Directions from ${last.name} back to ${end.name}`}>Directions</button>
+            ); })()}
+          </div>}
           {afterBack}
         </div>
       ) : <div className="empty">{w.notHere === 'before' ? `Travel day: nothing to plan ${w.why}.` : w.notHere === 'after' ? 'After your flight home: nothing to plan.' : w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}

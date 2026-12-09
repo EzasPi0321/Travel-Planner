@@ -178,9 +178,9 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
                   <div className="n">{h.name}<small>{h.subtitle}{h.open ? ` · ${h.open}–${h.close}` : ''}</small></div>
                   {addedHits.has(h.id) ? <span className="note" style={{ paddingTop: 6 }}>Added</span> : (
                   <div className="acts">
-                    <button className="chip" onClick={() => applyHit(h)}>Edit</button>
+                    <button className="chip" aria-label={`Edit ${h.name} before adding`} onClick={() => applyHit(h)}>Edit</button>
                     <button className="chip" style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}
-                      onClick={() => quickAdd({ id: newId('p'), name: h.name, city: h.city, area: h.area ?? h.subtitle.split(',')[0]?.trim(), lat: h.lat, lng: h.lng, dur: 60, open: h.open, close: h.close, custom: true }, h.id)}>Add</button>
+                      aria-label={`Add ${h.name}`} onClick={() => quickAdd({ id: newId('p'), name: h.name, city: h.city, area: h.area ?? h.subtitle.split(',')[0]?.trim(), lat: h.lat, lng: h.lng, dur: 60, open: h.open, close: h.close, custom: true }, h.id)}>Add</button>
                   </div>)}
                 </div>
               ))}
@@ -222,7 +222,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               {(aiSugs ?? curatedSugs).map((p) => (
                 <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
                   <div className="n">{p.name}<small>{aiSugs ? 'Claude pick · check hours · ' : ''}{placeLine(p)}</small></div>
-                  {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => quickAdd({ ...p })}>Add</button>}
+                  {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" aria-label={`Add ${p.name}`} onClick={() => quickAdd({ ...p })}>Add</button>}
                 </div>
               ))}
             </div>
@@ -232,7 +232,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
             {hits.map((p) => (
               <div key={p.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
                 <div className="n">{p.name}<small>{placeLine(p)}</small></div>
-                {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" onClick={() => quickAdd({ ...p })}>Add</button>}
+                {have.has(p.id) ? <span className="note" style={{ paddingTop: 6 }}>In trip</span> : <button className="chip" aria-label={`Add ${p.name}`} onClick={() => quickAdd({ ...p })}>Add</button>}
               </div>
             ))}
             {!q.trim() && otherCities.length > 0 && <p className="note">Type a city to see places in {otherCities.slice(0, 2).join(', ')}{otherCities.length > 2 ? ` and ${otherCities.length - 2} more cities` : ''}.</p>}

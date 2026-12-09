@@ -69,10 +69,10 @@ export const PlanControls = memo(function PlanControls({
       )}
       {hasStops && (downloadIcs || onCopyItinerary || downloadItinerary || printItinerary) && (
         <div className="ledger-line">
-          {downloadIcs && <button className="linkbtn" onClick={() => downloadIcs?.(trip)}>Calendar (.ics)</button>}
-          {onCopyItinerary && <>{downloadIcs ? ' · ' : ''}<button className="linkbtn" onClick={onCopyItinerary}>Copy itinerary</button></>}
-          {downloadItinerary && <>{(downloadIcs || onCopyItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => downloadItinerary?.(trip)}>Save (.md)</button></>}
-          {printItinerary && <>{(downloadIcs || onCopyItinerary || downloadItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => printItinerary?.(trip, Object.fromEntries((members ?? []).map((m) => [m.id, m.name])))} title="Opens the print dialog: choose Save as PDF">Save (.pdf)</button></>}
+          {downloadIcs && <button className="linkbtn" onClick={() => downloadIcs?.(trip)} title="Downloads a calendar file (.ics) your calendar app can open">Add to calendar</button>}
+          {onCopyItinerary && <>{downloadIcs ? ' · ' : ''}<button className="linkbtn" onClick={onCopyItinerary}>{canShare() ? 'Share itinerary' : 'Copy itinerary'}</button></>}
+          {downloadItinerary && <>{(downloadIcs || onCopyItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => downloadItinerary?.(trip)} title="Downloads the itinerary as a text file (.md)">Save as text</button></>}
+          {printItinerary && <>{(downloadIcs || onCopyItinerary || downloadItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => printItinerary?.(trip, Object.fromEntries((members ?? []).map((m) => [m.id, m.name])))} title="Opens the print dialog: choose Save as PDF">Save as PDF</button></>}
         </div>
       )}
       </details>
@@ -80,3 +80,6 @@ export const PlanControls = memo(function PlanControls({
     </div>
   );
 });
+
+/** On a phone the itinerary goes to the share sheet (Messages, WhatsApp, Notes); elsewhere it is copied. */
+export const canShare = () => typeof navigator !== 'undefined' && !!navigator.share && !!window.matchMedia?.('(pointer: coarse)').matches;

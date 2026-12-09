@@ -332,7 +332,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   };
   if (self) {
     return (
-      <Sheet open={open} eyebrow="Your other device" title={`Continue as ${self.name}`} onClose={onClose}
+      <Sheet open={open} eyebrow="Your personal link" title={`Continue as ${self.name}`} onClose={onClose}
         foot={<button className="btn" disabled={busy} onClick={() => go({ id: self.id, name: self.name, color: self.color })}>{busy ? 'Opening…' : `Continue as ${self.name}`}</button>}>
         <div className="pad">
           <div className="invite"><Avatar m={self} size={32} /><p style={{ margin: 0 }}>This device joins <b>{preview!.trip.name}</b> as you, {self.name}. Your votes and costs stay as one person.</p></div>

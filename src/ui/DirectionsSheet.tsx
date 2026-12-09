@@ -4,19 +4,30 @@ import { Sheet } from './Sheet';
 import { crowKm, leg, mapsLink } from '../plan/geo';
 import { ITrain, IWalk } from './icons';
 
-interface Props { open?: boolean; to: LatLng & { name: string }; base?: LatLng & { name: string }; onClose: () => void }
+interface Props {
+  open?: boolean;
+  to: LatLng & { name: string };
+  /** the hotel you start from that day */
+  base?: LatLng & { name: string };
+  /** the stop before this one that day (or the last stop, for the ride back to the hotel): where you will be */
+  prev?: LatLng & { name: string };
+  /** the ride back to the hotel at the end of the day: `prev` is the day's last stop */
+  isBack?: boolean;
+  onClose: () => void;
+}
+type From = { pos: LatLng; name: string; kind: 'prev' | 'hotel' | 'here' };
 
-/** From where you are now (when the browser allows it), else from where you stay. Estimates here; real steps in Google Maps. */
-export function DirectionsSheet({ open = true, to, base, onClose }: Props) {
+/** From the stop before (where you will be), the hotel, or where you are now. Estimates here; real steps in Google Maps. */
+export function DirectionsSheet({ open = true, to, base, prev, isBack, onClose }: Props) {
   // with no start location and no hotel, there is nothing to start from until the browser shares a location
-  const [from, setFrom] = useState<{ pos: LatLng; name: string; real: boolean } | null>(base ? { pos: base, name: base.name, real: false } : null);
+  const [from, setFrom] = useState<From | null>(prev ? { pos: prev, name: prev.name, kind: 'prev' } : base ? { pos: base, name: base.name, kind: 'hotel' } : null);
   const [msg, setMsg] = useState('');
   const locate = () => {
     if (!('geolocation' in navigator)) { setMsg('This browser cannot share your location.'); return; }
     setMsg('Finding you…');
     navigator.geolocation.getCurrentPosition(
-      (p) => { setFrom({ pos: { lat: p.coords.latitude, lng: p.coords.longitude }, name: 'Your location', real: true }); setMsg(''); },
-      () => setMsg(base ? 'Location is blocked, so this starts from where you stay. Google Maps can still use your location.' : 'Location is blocked. Google Maps can still use your location.'),
+      (p) => { setFrom({ pos: { lat: p.coords.latitude, lng: p.coords.longitude }, name: 'Your location', kind: 'here' }); setMsg(''); },
+      () => setMsg(from ? `Location is blocked, so this still starts from ${from.name}.` : 'Location is blocked. Google Maps can still use your location.'),
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
     );
   };
@@ -24,11 +35,15 @@ export function DirectionsSheet({ open = true, to, base, onClose }: Props) {
   const modes = from ? [0, 2].map((w) => leg(from.pos, to, w as 0 | 2)) : [];
   return (
     <Sheet open={open} eyebrow="Directions" title={`To ${to.name}`} onClose={onClose}
-      foot={<a className="btn wide" data-wide="true" style={{ textAlign: 'center', textDecoration: 'none' }} href={mapsLink(to)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>}>
+      foot={<a className="btn wide" data-wide="true" style={{ textAlign: 'center', textDecoration: 'none' }} href={mapsLink(to, 'transit', from && from.kind !== 'here' ? from.pos : undefined)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>}>
       <div className="pad">
         <div className="card-b" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ flex: 1 }}>{from ? <>From <b>{from.name}</b>{!from.real && <span className="note"> (hotel base)</span>}</> : 'No start location set'}</span>
-          {!from?.real && <button className="linkbtn" onClick={locate}>Use my location</button>}
+          <span style={{ flex: 1 }}>{from ? <>From <b>{from.name}</b>{from.kind === 'prev' && <span className="note">{isBack ? ' (last stop)' : ' (stop before)'}</span>}{from.kind === 'hotel' && <span className="note"> (hotel)</span>}</> : 'No start location set'}</span>
+        </div>
+        <div className="dir-from" role="group" aria-label="Start from">
+          {prev && from?.kind !== 'prev' && <button className="linkbtn" onClick={() => { setFrom({ pos: prev, name: prev.name, kind: 'prev' }); setMsg(''); }}>From {prev.name}</button>}
+          {base && !isBack && from?.kind !== 'hotel' && <button className="linkbtn" onClick={() => { setFrom({ pos: base, name: base.name, kind: 'hotel' }); setMsg(''); }}>From the hotel</button>}
+          {from?.kind !== 'here' && <button className="linkbtn" onClick={locate}>Use my location</button>}
         </div>
         {msg && <p className="note">{msg}</p>}
         {!from ? null : far ? <p className="note">You are {Math.round(crowKm(from.pos, to))} km away, too far for a city estimate. Google Maps will plan the whole trip.</p> : (

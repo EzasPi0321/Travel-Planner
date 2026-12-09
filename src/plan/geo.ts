@@ -70,7 +70,8 @@ export function leg(a: LatLng, b: LatLng, weight: 0 | 1 | 2, allTrain = false): 
 }
 
 /** Google Maps directions that start from the phone's own location (origin left out on purpose). */
-export function mapsLink(to: LatLng & { name?: string }, mode: 'transit' | 'walking' = 'transit'): string {
-  const q = new URLSearchParams({ api: '1', destination: `${to.lat},${to.lng}`, travelmode: mode });
+/** Google Maps directions. With no `from`, Google starts from where the phone is. */
+export function mapsLink(to: LatLng & { name?: string }, mode: 'transit' | 'walking' = 'transit', from?: LatLng): string {
+  const q = new URLSearchParams({ api: '1', ...(from ? { origin: `${from.lat},${from.lng}` } : {}), destination: `${to.lat},${to.lng}`, travelmode: mode });
   return `https://www.google.com/maps/dir/?${q.toString()}`;
 }

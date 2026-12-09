@@ -1042,3 +1042,10 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
   .side { padding-left: max(16px, env(safe-area-inset-left, 0px)); }
   .map-hud { right: max(8px, env(safe-area-inset-right, 0px)); }
 }
+
+/* the ride back to the hotel, with its Directions link */
+.leg.back { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.leg.back .linkbtn { font-size: 12px; position: relative; }
+@media (pointer: coarse) { .leg.back .linkbtn::after { content: ''; position: absolute; inset: -10px -6px; } }
+.dir-from { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+@media (pointer: coarse) { .dir-from .linkbtn { min-height: 36px; } }

@@ -31,7 +31,7 @@ import { IGear, INav, IUsers } from './ui/icons';
 import { MapErrorBoundary } from './ui/MapErrorBoundary';
 import { MapView } from './ui/MapView';
 import { Expander } from './ui/motion';
-import { PlanControls } from './ui/PlanControls';
+import { canShare, PlanControls } from './ui/PlanControls';
 import { loadGoogleKey, loadKey } from './ui/SettingsSheet';
 import { copyTextFallback } from './utils/clipboard';
 
@@ -46,7 +46,7 @@ const FoodSheet = FEATURES.food ? lazy(() => import('./features/food/FoodSheet')
 
 type Modal =
   | { kind: 'import' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
-  | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string } } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number; date?: ISODate }
+  | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string }; prev?: LatLng & { name: string }; day?: true; back?: true } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number; date?: ISODate }
   | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | null;
 
 export function App() {
@@ -330,7 +330,12 @@ export function App() {
       setBanner({ text: `Removed ${name}.`, undo: { before, after: removePlace(before, id) } });
       return;
     }
+    // a move from the menu lands somewhere off screen: say where it went, with Undo
+    const name = byId.get(id)?.name ?? 'Place';
+    const before = trip, after = movePlace(before, id, to);
     update((t) => movePlace(t, id, to));
+    const n = tripDays(before.start, before.end).indexOf(to as ISODate);
+    setBanner({ text: to === 'wish' ? `Moved ${name} to the wishlist.` : `Moved ${name} to Day ${n + 1}.`, undo: { before, after } });
   }, [update]);
 
   const flightCount = displayTrip.bookings.filter((b) => b.kind === 'flight').length;
@@ -427,9 +432,10 @@ export function App() {
 
   const onCopyItinerary = useMemo(() => (plainTripItinerary ? async () => {
     const text = plainTripItinerary!(trip);
+    if (canShare()) { try { await navigator.share({ title: trip.name, text }); return; } catch (e) { if ((e as Error)?.name === 'AbortError') return; } }
     if (await copyTextFallback(text)) flash('Itinerary copied to clipboard');
     else if (navigator.share) { try { await navigator.share({ title: trip.name, text }); } catch { /* cancelled */ } }
-    else flash('Could not copy — use Save (.md) instead');
+    else flash('Could not copy — use Save as text instead');
   } : undefined), [trip, flash]);
 
   const onWeight = useCallback((w: 0 | 1 | 2) => {
@@ -444,7 +450,18 @@ export function App() {
   const viewTripRef = useRef(viewTrip);
   viewTripRef.current = viewTrip;
   const dayDates = sims.map((x) => x.date).join(',');
-  const dayDir = useMemo(() => Object.fromEntries(dayDates.split(',').map((date) => [date, (to: LatLng & { name: string }) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTripRef.current, date).start ?? undefined })])), [dayDates]);
+  const simsRef = useRef(sims);
+  simsRef.current = sims;
+  const dayDir = useMemo(() => Object.fromEntries(dayDates.split(',').map((date) => [date, (to: LatLng & { name: string; id?: string }, from?: LatLng & { name: string }) => {
+    // the first stop starts from the hotel you woke up in that day; the ride back comes with its start (the last stop)
+    const base = dayEndpoints(viewTripRef.current, date).start ?? undefined;
+    if (from) { setModal({ kind: 'dir', to, base, prev: from, day: true, back: true }); return; }
+    // directions to a stop start from the stop before it that day, which is where you will be
+    const rows = simsRef.current.find((x) => x.date === date)?.rows ?? [];
+    const j = to.id ? rows.findIndex((r) => r.place.id === to.id) : -1;
+    const prev = j > 0 ? rows[j - 1].place : undefined;
+    setModal({ kind: 'dir', to, base, prev: prev ? { lat: prev.lat, lng: prev.lng, name: prev.name } : undefined, day: true });
+  }])), [dayDates]);
   /** what each day shows, as text: a day redraws only when its own text changes, not on every edit to the trip */
   // names by member id, the same object until someone joins, leaves or renames, so days don't redraw on every sync
   const namesKey = JSON.stringify((group?.state.members ?? []).map((m) => [m.id, m.name]));
@@ -470,7 +487,7 @@ export function App() {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <h1>{displayTrip.name}</h1>
                 <div className="title-meta">
-                  {viewTrip.travellers} traveller{viewTrip.travellers > 1 ? 's' : ''}, {days.length} day{days.length === 1 ? '' : 's'}
+                  {viewTrip.travellers} traveller{viewTrip.travellers > 1 ? 's' : ''}{group && groupMembers.length < viewTrip.travellers ? ` (${groupMembers.length} in the app)` : ''}, {days.length} day{days.length === 1 ? '' : 's'}
                   {hotelBookings.length === 1 ? `, ${hotelBookings[0].title}` : hotelBookings.length > 1 ? `, ${hotelBookings.length} hotels` : ''}
                   <button type="button" className="mobile-meta-toggle" aria-expanded={datesOpenMobile} onClick={() => setDatesOpenMobile(!datesOpenMobile)}>
                     {datesOpenMobile ? 'Hide dates' : `${fmtDay(displayTrip.start)} – ${fmtDay(displayTrip.end)} · ${(['Fastest', 'Balanced', 'Cheapest'] as const)[displayTrip.weight]}`}
@@ -534,7 +551,7 @@ export function App() {
             {servedByTripServer() && onHostComputer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
               <div className="banner start-card" role="note">
                 <span>
-                  <b>Start your trip.</b> Give it a name friends will recognise, set the dates above, then add places.
+                  <b>Start your trip.</b> Plan a Japan trip with friends: places by day, train times, bookings and shared costs. Give it a name friends will recognise, set the dates above, then add places.
                   <span className="start-row">
                     <input aria-label="Trip name" placeholder="Japan 2027" defaultValue={trip.name === 'My trip' ? '' : trip.name} maxLength={40}
                       onBlur={(e) => { const n = e.target.value.trim(); if (n && n !== trip.name) update((t) => ({ ...t, name: n })); }}
@@ -750,7 +767,7 @@ export function App() {
               onAdd={(p) => { update((t) => updatePlace(t, p)); setModal(null); flash(`${p.name} updated`); }}
             />
           )}
-          {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.base ?? trip.base} onClose={() => setModal(null)} />}
+          {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.day ? shownModal.base : shownModal.base ?? trip.base} prev={shownModal.prev} isBack={shownModal.back} onClose={() => setModal(null)} />}
           {shownModal?.kind === 'food' && FoodSheet && <FoodSheet open={modal?.kind === 'food'} place={shownModal.place} meal={shownModal.meal} at={shownModal.at} date={shownModal.date} onClose={() => setModal(null)} />}
           {shownModal?.kind === 'group' && (
             <GroupSheet

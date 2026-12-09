@@ -26,7 +26,7 @@ describe('two cities, no hotel yet', () => {
     expect(fare(tokyoStn, { lat: 35.7148, lng: 139.7967 })).toBe(210);
   });
 
-  it('TC2 each city gets consecutive days, the move day starts with the Shinkansen, no return day trips, every rule kept', () => {
+  it('TC2 each city gets consecutive days, no ride is worked out to or from a day with no hotel, every rule kept', () => {
     for (const w of [0, 1, 2] as const) {
       const t = tokyoKyoto();
       const r = autoPlan(t, w);
@@ -37,12 +37,12 @@ describe('two cities, no hotel yet', () => {
         .map((d) => (planned.days[d].map((id) => byId.get(id)!.city ?? 'Tokyo').filter((c) => c === 'Kyoto').length * 2 > planned.days[d].length ? 'Kyoto' : 'Tokyo'));
       // Tokyo days then Kyoto days, never back and forth
       expect(cityOfDay.join(','), `weight ${w}`).toMatch(/^(Tokyo,)*Tokyo(,Kyoto)+$|^(Kyoto,)*Kyoto(,Tokyo)+$/);
-      // exactly one Shinkansen: the ride to the other city, first thing on its first day (round 8: F3); no return day trips
+      // no hotel is booked, so no day has a ride in from the start area or back to it: each day starts at its first
+      // stop and ends at its last (owner's call, 9 Dec), and the cities never mix within a day, so no Shinkansen at all
       const sims = simulateTrip(planned, w);
-      const longLegs = sims.flatMap((d) => [...d.rows.map((x, i) => ({ l: x.leg, first: i === 0, date: d.date })), ...(d.back ? [{ l: d.back, first: false, date: d.date }] : [])]).filter((x) => x.l.mode === 'shinkansen');
-      expect(longLegs.length, `weight ${w}`).toBe(1);
-      expect(longLegs[0].first, `weight ${w}`).toBe(true);
-      expect(longLegs[0].l.yen, `weight ${w}`).toBeGreaterThan(12_000);
+      expect(sims.every((d) => d.back === null && !d.pre && (d.rows[0]?.leg.min ?? 0) === 0), `weight ${w}`).toBe(true);
+      const longLegs = sims.flatMap((d) => d.rows.map((x) => x.leg)).filter((l) => l.mode === 'shinkansen');
+      expect(longLegs.length, `weight ${w}`).toBe(0);
     }
   });
 
