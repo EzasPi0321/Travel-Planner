@@ -1118,3 +1118,19 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .next-up-late .chip { min-height: 44px; justify-content: center; font-size: 14px; font-variant-numeric: tabular-nums; touch-action: manipulation; }
 .next-up-late .next-up-left { background: var(--ink); border-color: var(--ink); color: var(--panel); font-weight: 600; }
 .next-up-ask { flex-basis: 100%; min-height: 44px; margin: -10px 0 -10px; text-align: left; font-size: 14px; touch-action: manipulation; }
+/* phones: the trip's title block folds away while a list is scrolled (App sets data-scrolled), giving the list ~74px */
+@media (pointer: coarse), (max-width: 820px) {
+  .side .head { max-height: 240px; overflow: hidden; transition: max-height 0.22s var(--ease-out), padding 0.22s var(--ease-out), opacity 0.16s ease; }
+  .side[data-scrolled] .head { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; pointer-events: none; }
+}
+@media (prefers-reduced-motion: reduce) { .side .head { transition: none; } }
+/* thumbs: the main tabs, the pace switch, Export, the trip dates and the Bookings field buttons reach 44px */
+@media (pointer: coarse) {
+  .trip-tabs .astryx-tab { min-height: 44px; }
+  .astryx-segmented-control-item { min-height: 44px; }
+  [aria-label="Export itinerary"] { min-width: 44px; min-height: 44px; }
+  .mobile-meta-toggle { position: relative; }
+  .mobile-meta-toggle::after { content: ''; position: absolute; inset: -12px -6px; }
+  .in-btn { min-height: 44px; min-width: 44px; }
+  .day-toggle { min-height: 36px; }
+}

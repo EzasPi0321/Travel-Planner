@@ -191,3 +191,11 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   - `?now=2027-03-15T11:40` in the address previews any day and time.
   - Phone sizing: the four answers are one row of 44px buttons with "I've left" solid; text is 14px; the countdown
     once late reads "Ticket 12:00 · leave now, there 12:06 (6 min late) · walk 8 min" so it fits two lines.
+- **Phone pass, 10 Dec:**
+  - The list started a quarter of the way down the screen: day chips, the sheet handle, the trip title block and the
+    tabs all stayed pinned. fixed: once a list is scrolled past ~100px the title block folds away (back near the top,
+    or on switching to a tab that is at its top); the list gains ~75px.
+  - Small targets, fixed to 44px on touch screens: the Plan/Flights/Bookings/Money tabs (were 32px), the pace switch
+    (24px), Export (28px), the trip dates button (19px, now an enlarged tap area), the Bookings Find/Add buttons
+    (30px); day headers are at least 36px.
+  - Checked, no change needed: every text box is 16px (no iPhone zoom on focus).

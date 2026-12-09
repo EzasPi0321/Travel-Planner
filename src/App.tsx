@@ -85,6 +85,25 @@ export function App() {
   const [picking, setPicking] = useState<{ edit?: Place; draft?: Partial<Place> } | null>(null);
 
   const { sideRef, setTall, onHandleDown, onHandleMove, onHandleEnd, onHandleClick } = useSheetDrag();
+  // phones: once a list is scrolled, the trip's title block folds away so the list gets that room; near the top it
+  // comes back. Set on the element (no redraw); the gap between 24 and 96 keeps it from flickering at one spot.
+  useEffect(() => {
+    const side = sideRef.current;
+    if (!side) return;
+    const onScroll = (e: Event) => {
+      const el = e.target as HTMLElement;
+      if (!el.classList?.contains('pane')) return;
+      if (el.scrollTop > 96) side.setAttribute('data-scrolled', '');
+      else if (el.scrollTop < 24) side.removeAttribute('data-scrolled');
+    };
+    side.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => side.removeEventListener('scroll', onScroll, { capture: true });
+  }, [sideRef]);
+  // another tab has its own scroll: show the title again when it opens near its top
+  useEffect(() => {
+    const side = sideRef.current, pane = side?.querySelector<HTMLElement>('.pane:not([hidden])');
+    if (side && (!pane || pane.scrollTop < 24)) side.removeAttribute('data-scrolled');
+  }, [sideRef, tab]);
 
   const [apiKey, setApiKey] = useState(loadKey);
   const [googleKey, setGoogleKey] = useState(loadGoogleKey);
