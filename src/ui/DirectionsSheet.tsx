@@ -35,7 +35,7 @@ export function DirectionsSheet({ open = true, to, base, prev, isBack, onClose }
   const far = from ? crowKm(from.pos, to) > 60 : false;
   const modes = from ? [0, 2].map((w) => leg(from.pos, to, w as 0 | 2)) : [];
   return (
-    <Sheet open={open} eyebrow="Directions" title={`To ${to.name}`} onClose={onClose}
+    <Sheet open={open} title={`Directions to ${to.name}`} onClose={onClose}
       foot={(() => {
         const start = from && from.kind !== 'here' ? from.pos : undefined;
         const google = mapsLink(to, 'transit', start);
@@ -63,12 +63,12 @@ export function DirectionsSheet({ open = true, to, base, prev, isBack, onClose }
               <div key={i} className="stop" style={{ gridTemplateColumns: '32px 1fr auto', alignItems: 'center' }}>
                 <span className="ic" style={{ background: m.walk ? 'var(--ok)' : 'var(--accent)' }}>{m.walk ? <IWalk /> : <ITrain />}</span>
                 <div className="n">{m.walk ? 'Walk' : m.mode === 'road' ? 'Bus, car or ferry' : m.mode === 'shinkansen' ? 'Shinkansen' : m.mode === 'express' ? 'Express train' : 'Train or subway'}<small>{m.km.toFixed(1)} km by street{m.walk ? '' : m.mode === 'train' ? ', includes 8 min station access' : m.mode === 'road' ? ', no train line here' : ', inter-city rail estimate'}</small></div>
-                <div style={{ textAlign: 'right' }}><b>{m.min} min</b><div className="note">{m.yen ? `~¥${m.yen.toLocaleString()}` : 'Free'}</div></div>
+                <div style={{ textAlign: 'right' }}><b className="num">{m.min} min</b><div className="note num">{m.yen ? `~¥${m.yen.toLocaleString()}` : 'Free'}</div></div>
               </div>
             ))}
           </div>
         )}
-        <p className="note" style={{ marginTop: 12 }}>Times and fares are estimates from distance, not timetables. Google Maps gives the real lines, platforms and departures.</p>
+        <p className="note" style={{ marginTop: 10 }}>Open Google Maps for live platforms and departures.</p>
       </div>
     </Sheet>
   );

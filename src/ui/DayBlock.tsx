@@ -138,8 +138,8 @@ export const DayBlock = memo(function DayBlock({
     const from = r.lunch === 'after' ? r.end : r.start - LUNCH_MIN;
     items.push({ at: r.lunch === 'after' ? r.end : from - 0.2, node: (
       <div key={`lunch-${r.place.id}`} className="stop bkg">
-        <div className="t">{clock(from)}</div>
-        <div><div className="n"><b>Lunch break</b><small>{LUNCH_MIN} min · {r.lunch === 'after' ? `near ${r.place.name}` : `before ${r.place.name}`}</small></div></div>
+        <div className="t num">{clock(from)}</div>
+        <div><div className="n"><b>Lunch break</b><small><span className="num">{LUNCH_MIN} min</span> · {r.lunch === 'after' ? `near ${r.place.name}` : `before ${r.place.name}`}</small></div></div>
         <div />
       </div>
     ) });
@@ -163,10 +163,10 @@ export const DayBlock = memo(function DayBlock({
     const note = isOut ? ` · by ${e.time}` : isIn ? ` · from ${e.time}${arriveEarly ? `. You arrive ~${clock(sim.backAt)}: most hotels keep your bags` : ''}` : '';
     const node = (
       <div key={`e${k}`} className="stop bkg">
-        <div className="t">{clock(at)}</div>
+        <div className="t num">{clock(at)}</div>
         <div>
           <div className="n"><b>{changeAt.has(e) ? 'Change planes' : EVENT_LABEL[e.type]}</b><small>{changeAt.has(e) ? changeText(changeAt.get(e)!) : e.where}{note}{b.kind === 'flight' && whoOnFlight(b, names) ? ` · ${whoOnFlight(b, names)}` : ''}</small></div>
-          <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
+          <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? <> · <span className="num">{b.ref}</span></> : ''}</span></div>
         </div>
         {/* no directions to an airport abroad (Sydney): only to places in Japan */}
         {(e.pos || b.kind === 'hotel') ? <div className="acts">
@@ -199,7 +199,7 @@ export const DayBlock = memo(function DayBlock({
     >
       <h3>
         <button type="button" className="day-toggle" aria-pressed={isDaySelected} onClick={() => onToggleDay(sim.date)} title={isDaySelected ? 'Show all days on map' : `Focus Day ${index + 1} on map`}>
-          <span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#9CA3AF' }} />
+          <span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#969188' }} />
           <span>Day {index + 1}{label && <> · <b className="day-label">{label}</b></>} · {fmtDay(sim.date)}</span>
         </button>
         {onLabel && (naming ? (
@@ -231,16 +231,16 @@ export const DayBlock = memo(function DayBlock({
         <span className="meta">
           {/* a landing day starts when you are in from the airport, not at a time you pick */}
           {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <><StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />{sim.rows.length ? ' · ' : ''}</>}
-          {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
-            {tr.total ? <><b>{dur(tr.total)} travel</b>{tr.transport && tr.walk ? ` (${dur(tr.transport)} transport · ${dur(tr.walk)} walk)` : tr.walk ? ' (all walking)' : ''}</> : 'No travel'}{sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
+          {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span className="num" title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
+            {tr.total ? <><b>{dur(tr.total)}</b> travel</> : 'No travel'}{sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
           {routes.length > 0 && (
             <>
               {' · '}
               {routes.length === 1
                 ? <a className="linkbtn" href={routes[0].url} target="_blank" rel="noopener noreferrer"
-                  title="Walking order in Google Maps (Google Maps cannot draw transit with stops in between; tap a stop's Directions for transit)">Walking route</a>
+                  title="Walking order in Google Maps (tap a stop's Directions for transit)">Route map</a>
                 // Google takes only a few stops per link on a phone: the day comes in parts that share their end stop
-                : <span className="route-parts">Walking route {routes.map((r, k) => <span key={k}>{k ? ' · ' : ''}<a className="linkbtn" href={r.url} target="_blank" rel="noopener noreferrer"
+                : <span className="route-parts">Route {routes.map((r, k) => <span key={k}>{k ? ' · ' : ''}<a className="linkbtn" href={r.url} target="_blank" rel="noopener noreferrer"
                   aria-label={`Walking route, stops ${stopName(r.first)} to ${stopName(r.last)}`}>{stopName(r.first)}–{stopName(r.last)}</a></span>)}</span>}
             </>
           )}
@@ -395,9 +395,9 @@ const StopRow = memo(function StopRow({
   const leaveAt = r.arrive - r.leg.min;
   return (
     <>
-      {!r.leg.none && <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
-        {j === 0 ? <>leave <b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
-        {modeLabel(r.leg.mode)} {r.leg.min} min{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}
+      {!r.leg.none && <div className={`leg num ${r.leg.walk ? 'walk' : ''}`}>
+        {j === 0 ? <>dep <b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
+        {modeLabel(r.leg.mode)} · {r.leg.min}m{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}
       </div>}
       <div
         className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`}
@@ -415,17 +415,20 @@ const StopRow = memo(function StopRow({
         onDragOver={(e) => e.preventDefault()}
         onClick={(e) => { if (!(e.target as Element).closest('button, select, a, input, textarea, [role="menu"]')) onSpot?.(p.id); }}
       >
-        <div className="t"><span className="stop-num" aria-label={`Stop ${j + 1} on the map`}>{j + 1}</span>{clock(r.start)}</div>
+        <div className="t num">
+          <span className="stop-clock">{clock(r.start)}</span>
+          <span className="stop-num" aria-label={`Stop ${j + 1} on the map`}>{String(j + 1).padStart(2, '0')}</span>
+        </div>
         <div>
           <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{onDur ? (
             // only the chosen length until someone reaches for it: 15 options on each of 130 stops slowed every redraw
             // shown as text the size of its line, the picker invisible over it (as the day's start time)
-            <span className="dur-wrap"><span className="dur-shown" aria-hidden="true">{dur(p.dur)}<IChevronDown /></span>
+            <span className="dur-wrap num"><span className="dur-shown" aria-hidden="true">{dur(p.dur)}<IChevronDown /></span>
             <select className="dur-pick" value={p.dur} onChange={(e) => onDur(p.id, +e.target.value)} aria-label={`Time at ${p.name}`} title="How long to spend here"
               onClick={(e) => e.stopPropagation()} onPointerDown={() => setDurOpen(true)} onFocus={() => setDurOpen(true)} onKeyDown={() => setDurOpen(true)}>
               {(durOpen ? durChoices(p.dur) : [p.dur]).map((m) => <option key={m} value={m}>{dur(m)}</option>)}
             </select></span>
-          ) : `${p.dur} min`}{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div>
+          ) : <span className="num">{p.dur}m</span>}{p.fee ? <span className="num">{` · ¥${p.fee.toLocaleString()}`}</span> : ''}</small></div>
           <PlaceSocial placeId={p.id} />
           {tags.length > 0 && <div className="tags">{tags}</div>}
         </div>
@@ -519,7 +522,7 @@ export const Bucket = memo(function Bucket({
   const places = ids.map((id) => trip.places.find((p) => p.id === id)).filter((p): p is Place => !!p);
   return (
     <section className="day" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} aria-label={title}>
-      <h3><span className="dot" style={{ background: tone === 'warn' ? 'var(--err)' : '#6B7280' }} />{title}<span className="meta">{places.length || ''}</span></h3>
+      <h3><span className="dot" style={{ background: tone === 'warn' ? 'var(--err)' : '#736E65' }} /><span>{title}</span>{places.length > 0 && <span className="cnt num">{places.length}</span>}</h3>
       <div className="note" style={{ marginBottom: 4 }}>{note}</div>
       {places.map((p) => (
         <div key={p.id} className="stop" draggable onDragStart={(e) => e.dataTransfer.setData('text/place', p.id)} style={{ gridTemplateColumns: '1fr auto' }}>

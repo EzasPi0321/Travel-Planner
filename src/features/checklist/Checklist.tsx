@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from 'react';
 import { GroupContext } from '../talk/PlaceTalk';
 import { changeId, type Todo } from '../../collab/changes';
 import { Avatar } from '../../collab/GroupSheet';
-import { ICheck, IPlus, IX } from '../../ui/icons';
+import { ICheck, IX } from '../../ui/icons';
 
 const KEY = 'travel-planner.todos.v1';
 /** Common things to sort out before a Japan trip; one tap adds one. */
@@ -45,11 +45,10 @@ export function Checklist() {
           ); })}
         </ul>
       )}
-      <div className="todo-add">
-        <input value={text} maxLength={120} placeholder="Add something to sort out" aria-label="New checklist item" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(text); }} />
-        <button className="ghost" disabled={!text.trim()} onClick={() => add(text)}><IPlus />Add</button>
+      <div className="input-box">
+        <input value={text} maxLength={120} placeholder="Add checklist item…" aria-label="New checklist item" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(text); }} />
+        <button type="button" className="in-btn" disabled={!text.trim()} onClick={() => add(text)}>Add</button>
       </div>
-      {g && <p className="note">Everyone in the group sees this list and can tick things off.</p>}
     </section>
   );
 }

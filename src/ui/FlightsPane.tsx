@@ -81,12 +81,12 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
   return (
     <div className="pad">
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={() => { setAdding(!adding); setTried(false); }}>{adding ? 'Cancel' : <><IPlus />Add a flight</>}</button>
-        <button className="ghost" onClick={onOpenImport}>Paste a confirmation</button>
+        <button className={adding ? 'ghost' : 'btn'} data-wide="true" style={{ flex: 1 }} onClick={() => { setAdding(!adding); setTried(false); }}>{adding ? 'Cancel' : <><IPlus />Add a flight</>}</button>
+        <button className="ghost" onClick={onOpenImport}>Paste confirmation</button>
       </div>
 
       {adding && (
-        <div className="card-b" style={{ marginTop: 12 }}>
+        <div className="form-pane" style={{ marginTop: 12 }}>
           <label className="fr"><span>Flight</span><input value={f.flightNo} maxLength={10} placeholder="QF25" autoFocus onChange={(e) => setF({ ...f, flightNo: e.target.value })} /></label>
           <div className="fr"><span>From → to</span><div className="two">
             <input aria-label="From airport code" value={f.from} placeholder="SYD" onChange={(e) => setF({ ...f, from: code(e.target.value) })} />
@@ -102,9 +102,8 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
             <input type="time" aria-label="Arrival time" value={f.arriveTime} onChange={(e) => setF({ ...f, arriveTime: e.target.value })} />
           </div></div>
           <label className="fr"><span>Booking ref</span><input value={f.ref} maxLength={20} placeholder="Optional" onChange={(e) => setF({ ...f, ref: e.target.value })} /></label>
-          <p className="note">Times are local at each airport, as on your ticket.</p>
           {tried && problem && <p className="note" role="status" style={{ color: 'var(--err)' }}>{problem}</p>}
-          <button className="btn wide" data-wide="true" onClick={() => {
+          <button className="btn wide" data-wide="true" style={{ marginTop: 8 }} onClick={() => {
             setTried(true);
             if (problem) return;
             onAddBookings([flightFromForm(f)]);
@@ -156,8 +155,7 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
           </div>
           <button className="icon-btn" aria-label={`Remove ${bookingTitle(b)}`} onClick={() => onRemoveBooking(b)}><ITrash /></button>
         </div>
-      )) : <div className="empty">{all.length ? 'None of these flights are yours.' : 'No flights yet. Add one, or paste a confirmation email.'}</div>}
-      <p className="note">Your landing and departure times shape the plan: the first day starts after you land, the last ends three hours before you fly.</p>
+      )) : <div className="empty">{all.length ? 'None of these flights are yours.' : 'No flights yet'}</div>}
     </div>
   );
 }

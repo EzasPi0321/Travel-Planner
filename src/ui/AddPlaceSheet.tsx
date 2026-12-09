@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { LatLng, Place, Trip } from '../types';
 import { CATALOGUE } from '../data/places';
 import { Sheet } from './Sheet';
-import { Spinner } from './icons';
+import { ISearch, Spinner } from './icons';
 import { useDelayedBusy } from './motion';
 import { DOW, hoursText, isISO } from '../dates';
 import { newId } from '../import/toBookings';
@@ -149,7 +149,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   });
 
   return (
-    <Sheet open={open} eyebrow={editing ? 'Edit place' : 'Add a place'} title={editing ? editing.name : mode === 'search' ? 'Find a place in Japan' : 'Add your own place'} onClose={onClose}
+    <Sheet open={open} title={editing ? `Edit ${editing.name}` : mode === 'search' ? 'Add a place' : 'Custom place'} onClose={onClose}
       foot={mode === 'own' ? <>
         <button className="btn" disabled={!ownOk} onClick={() => onAdd(buildPlace())}>{editing ? 'Save changes' : 'Add to wishlist'}</button>
         {!editing && <button className="ghost" onClick={() => setMode('search')}>Back to search</button>}
@@ -159,14 +159,15 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
       </> : undefined}>
       {mode === 'search' ? (
         <div className="pad">
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input className="paste" style={{ minHeight: 38, padding: '8px 10px', fontFamily: 'var(--sans)', fontSize: 14, flex: 1 }} autoFocus
-              placeholder="Search Japan: Kyoto, ramen, Nara, Shibuya" value={q}
+          <div className="input-box">
+            <ISearch />
+            <input autoFocus
+              placeholder="Kyoto, ramen, Nara, Shibuya…" value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && runLiveSearch(q)} aria-label="Search places" />
-            <button className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
+            <button type="button" className="in-btn" disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
               {showSearchSpin && <Spinner />}
-              {showSearchSpin ? 'Searching…' : googleKey ? 'Google Search' : 'Search Japan'}
+              {showSearchSpin ? 'Searching' : 'Search'}
             </button>
           </div>
 
@@ -236,20 +237,21 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               </div>
             ))}
             {!q.trim() && otherCities.length > 0 && <p className="note">Type a city to see places in {otherCities.slice(0, 2).join(', ')}{otherCities.length > 2 ? ` and ${otherCities.length - 2} more cities` : ''}.</p>}
-            {q.trim() && !hits.length && !liveHits.length && <div className="empty">No built-in match for “{q}”. Use {googleKey ? 'Google Search' : 'Search Japan'} or add it manually.</div>}
+            {q.trim() && !hits.length && !liveHits.length && <div className="empty">No built-in match for “{q}”. Press Enter to search Japan or add a custom place.</div>}
           </div>
-          <button className="ghost" data-wide="true" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Add your own place by name, search or map position</button>
+          <button className="ghost" data-wide="true" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Custom place or map pin</button>
         </div>
       ) : (
         <div className="pad">
           {!editing && (
-            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-              <input className="paste" style={{ minHeight: 38, padding: '8px 10px', fontFamily: 'var(--sans)', fontSize: 14, flex: 1 }}
-                placeholder={googleKey ? 'Search Google Places' : 'Search places in Japan'}
+            <div className="input-box" style={{ marginBottom: 12 }}>
+              <ISearch />
+              <input
+                placeholder={googleKey ? 'Search Google Places…' : 'Search places in Japan…'}
                 value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runLiveSearch(q)} />
-              <button type="button" className="ghost" style={{ whiteSpace: 'nowrap' }} disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
+              <button type="button" className="in-btn" disabled={!q.trim() || searching} onClick={() => runLiveSearch(q)}>
                 {showSearchSpin && <Spinner />}
-                {showSearchSpin ? 'Searching…' : googleKey ? 'Google Search' : 'Search'}
+                {showSearchSpin ? 'Searching' : 'Search'}
               </button>
             </div>
           )}

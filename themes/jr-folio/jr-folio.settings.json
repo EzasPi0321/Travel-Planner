@@ -1,0 +1,87 @@
+{
+  "name": "jr-folio",
+  "like": "neutral",
+  "mode": "light-only",
+  "settings": [
+    {
+      "thing": "accent",
+      "value": "#1F4B8E",
+      "source": "dial"
+    },
+    {
+      "thing": "neutral",
+      "value": "#736E65",
+      "source": "dial"
+    },
+    {
+      "thing": "danger",
+      "value": "#C83E2B",
+      "source": "dial"
+    },
+    {
+      "thing": "success",
+      "value": "#2D7A47",
+      "source": "dial"
+    },
+    {
+      "thing": "warning",
+      "value": "#B45309",
+      "source": "dial"
+    },
+    {
+      "thing": "--color-background-body",
+      "value": "#F5F2EC",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "corners",
+      "value": "small",
+      "source": "dial"
+    },
+    {
+      "thing": "headings",
+      "value": "tight",
+      "source": "dial",
+      "axis": "tracking"
+    },
+    {
+      "thing": "--color-background-surface",
+      "value": "#FDFBF7",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-background-card",
+      "value": "#FDFBF7",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-background-popover",
+      "value": "#FDFBF7",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-background-muted",
+      "value": "#EDE9E0",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-text-primary",
+      "value": "#161920",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-icon-primary",
+      "value": "#161920",
+      "source": "token",
+      "mode": "light"
+    }
+  ],
+  "lifted": [],
+  "palette": "ef53120d5f864481155cce0a045ec718c72f3056913709f4b2fe7c19dfb0d5d2"
+}

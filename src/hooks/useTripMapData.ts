@@ -6,7 +6,7 @@ import type { Booking, ISODate, LatLng, Place, Trip } from '../types';
 import type { Line, Pin } from '../ui/MapView';
 
 /** Seven day colours chosen to stay apart from each other on a map: blue, red, green, orange, purple, teal, pink. */
-export const DAY_COLORS = ['#1D4ED8', '#C2185B', '#15803D', '#C2410C', '#7C3AED', '#0E7490', '#A16207'];
+export const DAY_COLORS = ['#1F4B8E', '#C83E2B', '#2D7A47', '#B45309', '#5B3E8E', '#0F6A7B', '#8C3B5A'];
 export const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length];
 
 const hasPos = (p: { lat: number; lng: number }) => Number.isFinite(p.lat) && Number.isFinite(p.lng);
@@ -68,7 +68,7 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group
       outPins.push({
         id,
         pos: p,
-        color: off ? '#B91C1E' : by ? by.color : '#5B6270',
+        color: off ? '#C83E2B' : by ? by.color : '#736E65',
         text: off ? '!' : by ? (by.name.trim()[0] ?? '').toUpperCase() : '',
         label: p.name,
         kind: 'wish',
@@ -82,7 +82,7 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group
     bases.forEach((b, k) => outPins.push({
       id: `_base_${k}`,
       pos: b,
-      color: hotelBookings.length ? 'var(--ink)' : '#4B5563',
+      color: hotelBookings.length ? 'var(--ink)' : '#555963',
       text: hotelBookings.length ? 'H' : 'S',
       label: hotelBookings.length ? `Hotel: ${b.name}` : `Start area: ${b.name}`,
       kind: 'base',

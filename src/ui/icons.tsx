@@ -1,9 +1,10 @@
 import {
-  ArrowUpDown,
+  ArrowUpRight,
   BedDouble,
   Check,
   ChevronDown,
   Copy,
+  Download,
   EllipsisVertical,
   Footprints,
   Heart,
@@ -17,7 +18,6 @@ import {
   TrainFront,
   Trash2,
   Users,
-  Utensils,
   X,
 } from 'lucide-react';
 
@@ -28,13 +28,11 @@ export const IPlane = () => <Plane {...P} />;
 export const IBed = () => <BedDouble {...P} />;
 export const INav = () => <Navigation {...P} />;
 export const IMove = () => <EllipsisVertical {...P} />;
-export const ISwap = () => <ArrowUpDown {...P} />;
 export const ITrash = () => <Trash2 {...P} />;
 export const IPlus = () => <Plus {...P} />;
 export const ISearch = () => <Search {...P} />;
 export const IWalk = () => <Footprints {...P} />;
 export const ITrain = () => <TrainFront {...P} />;
-export const IBowl = () => <Utensils {...P} />;
 export const IGear = () => <Settings {...P} />;
 export const ICheck = () => <Check {...P} />;
 export const IChevronDown = () => <ChevronDown {...P} />;
@@ -46,5 +44,7 @@ export const IHeart = ({ filled = false }: { filled?: boolean }) => (
 );
 export const IChat = () => <MessageSquare {...P} />;
 export const ILink = () => <Link2 {...P} />;
+export const IExternal = () => <ArrowUpRight {...P} />;
+export const IDownload = () => <Download {...P} />;
 /** close, dismiss and delete: the same X everywhere, not a typed × that each phone's font draws differently */
 export const IX = () => <X {...P} />;

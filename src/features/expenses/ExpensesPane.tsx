@@ -155,13 +155,13 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingBottom: 12, borderBottom: '1px solid var(--line)' }}>
         <div>
           <div className="note">Total spent</div>
-          <b style={{ fontSize: 24, fontWeight: 600 }}><RollingNumber value={total} format={fmtAud} /></b>
+          <b className="money-total num"><RollingNumber value={total} format={fmtAud} /></b>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div className="note">{g ? `${everyone.length} ${everyone.length === 1 ? 'traveller' : 'travellers'}${guestCount ? ` (${guestCount} not in the app)` : ''}` : `${w.people.length} traveller${w.people.length > 1 ? 's' : ''}`}</div>
+          <div className="note">{g ? `${everyone.length} ${everyone.length === 1 ? 'traveller' : 'travellers'}${guestCount ? ` (${guestCount} guests)` : ''}` : `${w.people.length} traveller${w.people.length > 1 ? 's' : ''}`}</div>
           {g && myIndex >= 0
-            ? <div className="note">Your share <b>{fmtAud(shareOf(myIndex))}</b></div>
-            : w.people.length <= 4 && w.expenses.length > 0 && <div className="note">{w.people.map((p, i) => <span key={i}>{i ? ' · ' : ''}{p} <b>{fmtAud(shareOf(i))}</b></span>)}</div>}
+            ? <div className="note">Your share <b className="num">{fmtAud(shareOf(myIndex))}</b></div>
+            : w.people.length <= 4 && w.expenses.length > 0 && <div className="note">{w.people.map((p, i) => <span key={i}>{i ? ' · ' : ''}{p} <b className="num">{fmtAud(shareOf(i))}</b></span>)}</div>}
         </div>
       </div>
 
@@ -179,8 +179,8 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
           <button key={i} className="chip" aria-pressed={on} style={on ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
             onClick={() => { const next = on ? split.filter((x) => x !== i) : [...split, i].sort(); setDraft({ ...draft, split: next.length === everyone.length ? [] : next }); }}>{p}</button>); })}
       </div></div>
-      <button className="btn wide" data-wide="true" style={{ marginTop: 12 }} disabled={!ok || !split.length || adding} onClick={() => void add()}>{adding ? 'Getting today\'s rate…' : 'Add cost'}</button>
-      {draft.currency !== 'AUD' && !rateNote && <p className="note">{ok ? <>About <b>{fmtAud(Math.round(amount * ((w.rates[draft.currency] ?? 1) / (w.rates.AUD || DEFAULT_RATES.AUD)) * 100))}</b>. </> : ''}Converted to Australian dollars at today's rate when you add it, and split in AUD.</p>}
+      <button className="btn wide" data-wide="true" style={{ marginTop: 12 }} disabled={!ok || !split.length || adding} onClick={() => void add()}>{adding ? 'Fetching rate…' : 'Add cost'}</button>
+      {draft.currency !== 'AUD' && !rateNote && ok && <p className="note">~<b className="num">{fmtAud(Math.round(amount * ((w.rates[draft.currency] ?? 1) / (w.rates.AUD || DEFAULT_RATES.AUD)) * 100))}</b> at current rate</p>}
       {rateNote && <p className="note" role="status">{rateNote}</p>}
 
       <h2>Settle up</h2>
@@ -230,7 +230,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       {(['AUD', 'USD'] as Currency[]).map((c) => (
         <RateInput key={`${c}-${w.rates[c]}`} c={c} value={w.rates[c]} onSet={(v) => { if (v !== w.rates[c]) setW({ ...w, rates: { ...w.rates, [c]: v } }); }} />
       ))}
-      <p className="note">Each cost is converted to AUD with the day's published rate when it is added, and keeps that rate. These rates (yen per unit) are used only when the day's rate cannot be fetched. Shares are in whole cents, so nobody is left a cent short.</p>
+      <p className="note">Fallback JPY rates when offline; live daily rates convert to AUD automatically.</p>
     </div>
   );
 }

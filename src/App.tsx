@@ -246,10 +246,8 @@ export function App() {
     const next = { ...applyPlan(t, r, weight), unplacedWhy: Object.fromEntries(r.unplaced.map((u) => [u.id, u.why])) };
     update(() => next);
     setPlanKey((k) => k + 1);
-    const used = Object.values(r.days).filter((d) => d.length).length;
-    flash(r.unplaced.length ? `Planned ${used} days · ${r.unplaced.length} did not fit` : `Planned ${used} days · every rule kept`);
     return next;
-  }, [trip, update, flash]);
+  }, [trip, update]);
 
   // In a group a re-plan rearranges everyone's days, including stops friends placed by hand: ask first.
   const sharedPlan = groupMembers.length > 1;
@@ -594,12 +592,12 @@ export function App() {
             {servedByTripServer() && onHostComputer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
               <div className="banner start-card" role="note">
                 <span>
-                  <b>Start your trip.</b> Plan a Japan trip with friends: places by day, train times, bookings and shared costs. Give it a name friends will recognise, set the dates above, then add places.
-                  <span className="start-row">
+                  <b>Start your trip</b> — name it, pick dates above, and add places.
+                  <span className="input-box" style={{ background: 'var(--paper)' }}>
                     <input aria-label="Trip name" placeholder="Japan 2027" defaultValue={trip.name === 'My trip' ? '' : trip.name} maxLength={40}
                       onBlur={(e) => { const n = e.target.value.trim(); if (n && n !== trip.name) update((t) => ({ ...t, name: n })); }}
                       onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
-                    <button type="button" className="btn" onClick={() => setModal({ kind: 'add', picked: null })}>Add places</button>
+                    <button type="button" className="in-btn" onClick={() => setModal({ kind: 'add', picked: null })}>Add places</button>
                   </span>
                   {savedTrips.length > 0 && <SavedTrips trips={savedTrips} onOpen={openSaved} />}
                 </span>
@@ -722,7 +720,7 @@ export function App() {
               ))}
               {outsideBookings.length > 0 && (
                 <section className="day" aria-label="Outside your dates">
-                  <h3><span className="dot" style={{ background: 'var(--err)' }} />Outside your dates<span className="meta">{outsideBookings.length}</span></h3>
+                  <h3><span className="dot" style={{ background: 'var(--err)' }} /><span>Outside your dates</span><span className="cnt">{outsideBookings.length}</span></h3>
                   <div className="note" style={{ marginBottom: 4 }}>Adjust trip dates to include these or remove in Bookings</div>
                   {outsideBookings.map(({ b, e }, k) => (
                     <div key={k} className="stop bkg">
@@ -737,8 +735,7 @@ export function App() {
                 </section>
               )}
               <Bucket title="Did not fit" note="Left out so every rule holds" ids={displayTrip.unplaced} trip={displayTrip} why={displayTrip.unplacedWhy} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} tone="warn" />
-              <Bucket title="Wishlist" note={displayTrip.wishlist.length ? 'Not assigned to a day yet' : 'Empty'} ids={displayTrip.wishlist} trip={displayTrip} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} />
-              <p className="note" style={{ padding: '8px 20px 32px' }}>Times and fares are estimates from distance. Opening hours are typical values.</p>
+              <Bucket title="Wishlist" note={displayTrip.wishlist.length ? 'Unassigned stops' : 'No unassigned stops'} ids={displayTrip.wishlist} trip={displayTrip} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} />
             </div>
         </aside>
 
@@ -782,7 +779,6 @@ export function App() {
                   </button>
                 ) : null))}
               </div>
-              <div className="hud-key" aria-hidden>Solid: train · Dotted: walk</div>
             </div>
           )}
         </main>
@@ -801,8 +797,8 @@ export function App() {
               apiKey={claude || undefined}
               onClose={() => setModal(null)}
               onPickMode={(draft) => { setModal(null); setPicking({ draft }); setTall(false); }}
-              onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); flash(`${p.name} added to the wishlist`); }}
-              onAddIdea={(p) => { update((t) => addPlace(t, p)); flash(`${p.name} added to the wishlist`); }}
+              onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); }}
+              onAddIdea={(p) => { update((t) => addPlace(t, p)); }}
               onTrip={update}
             />
           )}

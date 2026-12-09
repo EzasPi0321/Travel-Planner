@@ -169,14 +169,13 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
 
   if (!group) {
     return (
-      <Sheet open={open} eyebrow="Plan with friends" title="Start a group trip" onClose={onClose}
+      <Sheet open={open} title="Plan with friends" onClose={onClose}
         foot={<button className="btn" disabled={!name.trim() || busy || alive === false} onClick={async () => {
           setBusy(true); setErr('');
           try { await onStart(server, me && me.name === name.trim() && me.color === color ? me : { ...(me ?? newProfile(name, color)), name: name.trim(), color }); }
           catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
         }}>{busy ? 'Starting…' : 'Start and get a link'}</button>}>
         <div className="pad">
-          <p className="note" style={{ marginTop: 0 }}>Friends who open your link see this trip, add places, vote and log costs. Every change shows who made it.</p>
           <ProfileFields name={name} color={color} taken={[]} onName={setName} onColor={setColor} />
           <label className="fr"><span>Server</span><input value={server} spellCheck={false} onChange={(e) => setServer(e.target.value)} /></label>
           <p className={`note ${alive && (lanUrl || !/^https?:\/\/(localhost|127\.|\[::1\])/i.test(server)) ? 'ok-note' : ''}`} role="status">
@@ -187,7 +186,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
                 : 'Server found.'}
           </p>
           {err && <div className="notes"><p>{err}</p></div>}
-          <p className="note" style={{ marginTop: 12 }}>Anyone with the link can see and edit this trip. Share it only with your travel group. The app keeps only your name and colour.</p>
+          <p className="note" style={{ marginTop: 10 }}>Anyone with the link can edit this trip.</p>
         </div>
       </Sheet>
     );

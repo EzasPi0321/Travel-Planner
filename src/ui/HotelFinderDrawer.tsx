@@ -3,7 +3,7 @@ import { fmtDay } from '../dates';
 import { localHotelSuggestions, type HotelSuggestion } from '../import/hotelSearch';
 import { AI_MODEL } from '../import/model';
 import type { Trip } from '../types';
-import { Spinner } from './icons';
+import { IExternal, IPlus, Spinner } from './icons';
 import { Expander, useDelayedBusy } from './motion';
 
 interface Props {
@@ -63,9 +63,9 @@ export function HotelFinderDrawer({ trip, apiKey, open, onToggle, onLinkKey, onA
               <div className="n"><b>{s.hotelIdea}</b> <small>{s.city} · {fmtDay(s.checkIn)} – {fmtDay(s.checkOut)}</small></div>
               <div className="note">{s.why}</div>
               <div className="samples" style={{ marginTop: 4 }}>
-                <a className="chip" style={{ textDecoration: 'none' }} href={s.bookingUrl} target="_blank" rel="noopener noreferrer">Booking.com</a>
-                <a className="chip" style={{ textDecoration: 'none' }} href={s.tripUrl} target="_blank" rel="noopener noreferrer">Trip.com</a>
-                <button className="chip" onClick={() => onAddBookedHotel(s)}>Add booked</button>
+                <button className="chip active-chip" onClick={() => onAddBookedHotel(s)}><IPlus />Add booked</button>
+                <a className="chip ext" style={{ textDecoration: 'none' }} href={s.bookingUrl} target="_blank" rel="noopener noreferrer">Booking.com<IExternal /></a>
+                <a className="chip ext" style={{ textDecoration: 'none' }} href={s.tripUrl} target="_blank" rel="noopener noreferrer">Trip.com<IExternal /></a>
               </div>
             </div>
           ))}

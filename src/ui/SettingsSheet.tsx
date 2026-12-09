@@ -109,13 +109,11 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
   };
 
   return (
-    <Sheet open={open} eyebrow="Settings" title="Trip, maps and sync" onClose={onClose}>
+    <Sheet open={open} title="Settings" onClose={onClose}>
       <div className="pad">
         <h2>Trip</h2>
         <label className="fr"><span>Name</span><input value={name} maxLength={40} placeholder="Name your trip" onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} /></label>
         <label className="fr"><span>Travellers</span><input type="number" min={1} max={30} value={trip.travellers} onChange={(e) => onTrip((t) => ({ ...t, travellers: Math.min(30, Math.max(1, Math.round(+e.target.value) || 1)) }))} /></label>
-        {/* no "start from" choice: a day with no hotel starts at its first stop whatever it is set to (owner's rule) */}
-        <p className="note">Each day starts and ends at that night's hotel from Bookings, moving hotels on check-out days. A day with no hotel starts at its first stop and ends at its last.</p>
 
         {groupServer ? (<>
         <h2>Sync</h2>
@@ -137,21 +135,19 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
               <button type="button" className="ghost" disabled={syncBusy} onClick={startSync}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Creating…' : 'Create sync code'}</button>
             </div>
             <div className="fr" style={{ marginTop: 8 }}><span>Join code</span>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input value={joinCode} placeholder="ab12cd34" onChange={(e) => setJoinCode(e.target.value.trim())} />
-                <button type="button" className="ghost" disabled={!joinCode.trim() || syncBusy} onClick={joinSync}>{showSyncSpin ? 'Joining…' : 'Join'}</button>
+              <div className="input-box">
+                <input value={joinCode} placeholder="ab12cd34" onChange={(e) => setJoinCode(e.target.value.trim())} onKeyDown={(e) => { if (e.key === 'Enter' && joinCode.trim() && !syncBusy) void joinSync(); }} />
+                <button type="button" className="in-btn" disabled={!joinCode.trim() || syncBusy} onClick={joinSync}>{showSyncSpin ? 'Joining' : 'Join'}</button>
               </div>
             </div>
           </>
         )}
         {syncMsg && <p className="note">{syncMsg}</p>}
-        <p className="note">Opened from the trip server (<code>npm run anywhere</code>), your trip is saved there by itself: its trip code opens it on any device or address. To plan with friends, use Share instead.</p>
         </>)}
 
         {/* keys are setup, not trip planning: folded away so a friend who joined is not asked for one */}
         <details className="settings-keys" open={!!(loadGoogleKey() || loadKey())}>
-          <summary><h2 style={{ display: 'inline' }}>Your own API keys</h2> <span className="note">optional</span></summary>
-          <p className="note">Not needed to plan. A Google key shows Google's map and places; a Claude key reads booking emails and suggests hotels. Each stays in this browser.</p>
+          <summary><h2 style={{ display: 'inline' }}>API keys</h2> <span className="note">optional</span></summary>
         <h3>Google Maps</h3>
         <label className="fr"><span>Google key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="AIza…" value={gKey} onChange={(e) => setGKey(e.target.value.trim())} /></label>
         {(gKey !== loadGoogleKey() || loadGoogleKey() || gSaved) && (
@@ -161,7 +157,6 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
             {gSaved && <span className="note ok-note" role="status">Saved</span>}
           </div>
         )}
-        <p className="note">Kept in this browser only. Without a key, OpenStreetMap and Leaflet run free.</p>
 
         <h3>Claude AI</h3>
         <label className="fr"><span>API key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value.trim())} /></label>
@@ -172,17 +167,16 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
             {kSaved && <span className="note ok-note" role="status">Saved</span>}
           </div>
         )}
-        <p className="note">Optional ({AI_MODEL}). Sent only to Anthropic for email import and hotel picks.</p>
+        <p className="note">Keys stay in this browser ({AI_MODEL}).</p>
 
         </details>
 
         <h2>Backup</h2>
         <div className="samples">
-          <button type="button" className="ghost" onClick={saveBackup}>Save a backup</button>
-          <label className="ghost file-btn">Load a backup<input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadBackup(f); }} /></label>
+          <button type="button" className="ghost" onClick={saveBackup}>Save JSON backup</button>
+          <label className="ghost file-btn">Load backup<input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadBackup(f); }} /></label>
         </div>
         {backupMsg && <p className="note" role="status">{backupMsg}</p>}
-        <p className="note">A file with the whole trip: places, days, bookings and notes. Load it in any browser or at any address to carry on.{groupServer ? ' Loading one here replaces the trip for everyone in the group.' : ''}</p>
 
         <h2>Reset</h2>
         {confirm ? (

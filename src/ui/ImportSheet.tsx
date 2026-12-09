@@ -62,8 +62,7 @@ export function ImportSheet({ open = true, onClose, onAdd, aiReader, aiName, goo
     <Sheet
       open={open}
       narrow={false}
-      eyebrow="Import booking"
-      title={res ? (items.length ? 'Check the details' : 'Nothing to add') : 'Paste a confirmation email'}
+      title={res ? (items.length ? 'Check imported bookings' : 'Nothing found') : 'Import confirmation email'}
       bodyClass={res ? 'sb parse' : 'sb pad'}
       onClose={onClose}
       foot={!res ? (
@@ -105,14 +104,13 @@ export function ImportSheet({ open = true, onClose, onAdd, aiReader, aiName, goo
       {!res ? (
         <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
           <textarea ref={pasteRef} className={`paste ${shaking ? 'shake' : ''}`} value={text} onChange={(e) => setText(e.target.value)}
-            placeholder="Paste the whole email here: the airline or hotel confirmation, subject line and all. Or drop a .txt or .eml file." aria-label="Email text" />
+            placeholder="Paste confirmation email text or drop a .txt / .eml file…" aria-label="Email text" />
           <div className="samples">
-            <span className="note">Try a sample:</span>
+            <span className="note">Sample:</span>
             {SAMPLE_LIST.map(([n, t]) => <button key={n} className="chip" onClick={() => { setText(t); read(t); }}>{n}</button>)}
           </div>
-          <p className="note" style={{ marginTop: 12 }}>
-            {aiReader ? <>Read by {aiName} with your API key. Nothing is stored anywhere but this browser.</> : <>Read on this device by the built-in reader. Add a Claude API key in Settings to read unusual emails with AI.</>}
-            {' '}Forwarding to a trip address comes with the sync server.
+          <p className="note" style={{ marginTop: 10 }}>
+            {aiReader ? <>Parsed locally via {aiName}.</> : <>Parsed on-device. Add a Claude key in Settings for unusual formats.</>}
           </p>
           {err && <div className="notes" role="alert"><p>{err}</p></div>}
         </div>

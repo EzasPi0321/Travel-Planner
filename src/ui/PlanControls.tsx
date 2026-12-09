@@ -1,11 +1,13 @@
 import { memo, useContext, useState } from 'react';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
+import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { dur } from '../dates';
 import { downloadIcs, downloadItinerary, printItinerary } from '../features';
 import { GroupContext } from '../features/talk/PlaceTalk';
 import { summarize } from '../plan/trip';
 import type { Trip } from '../types';
-import { IPlus } from './icons';
+import { IDownload, IPlus } from './icons';
 
 interface PlanControlsProps {
   trip: Trip;
@@ -45,6 +47,12 @@ export const PlanControls = memo(function PlanControls({
         <SegmentedControlItem value="2" label="Cheapest" />
       </SegmentedControl>
   );
+  const exportItems: DropdownMenuOption[] = [
+    ...(downloadIcs ? [{ id: 'ics', label: 'Add to calendar (.ics)', onClick: () => downloadIcs?.(trip) }] : []),
+    ...(onCopyItinerary ? [{ id: 'copy', label: canShare() ? 'Share itinerary' : 'Copy itinerary', onClick: () => { void onCopyItinerary(); } }] : []),
+    ...(downloadItinerary ? [{ id: 'txt', label: 'Save as text (.md)', onClick: () => downloadItinerary?.(trip) }] : []),
+    ...(printItinerary ? [{ id: 'pdf', label: 'Print / Save as PDF', onClick: () => printItinerary?.(trip, Object.fromEntries((members ?? []).map((m) => [m.id, m.name]))) }] : []),
+  ];
   return (
     <div className={`controls ${trip.planned ? 'planned' : ''}`}>
       <div style={{ display: 'flex', gap: 8 }}>
@@ -59,25 +67,35 @@ export const PlanControls = memo(function PlanControls({
       {!hasStops && pace}
       {(summary || hasStops) && (
       <details className="totals" open={roomy}>
-        <summary>{summary ? <>Travel <b>{dur(summary.moveMin)}</b> · pace, fares and export</> : 'Pace, calendar and itinerary'}</summary>
+        <summary>{summary ? <>Travel <b className="num">{dur(summary.moveMin)}</b> · pace &amp; export</> : 'Pace & export'}</summary>
       {hasStops && <div className="ledger-line">{pace}</div>}
-      {summary && (
-        <div className="ledger-line">
-          {/* no "time and yen saved": it compared against an order nobody would follow (round 9: F11) */}
-          {summary.tokyoOnly
-            ? (summary.pass.save > 0 ? `${summary.pass.best.label} saves ¥${summary.pass.save.toLocaleString()}` : `IC card ~¥${summary.pass.payg.toLocaleString()}`)
-            : `IC card ~¥${summary.pass.payg.toLocaleString()}`}
-          {' · '}
-          <button className="linkbtn" onClick={onUndo}>Undo Auto-Plan</button>
-          <div>Travel <b>{dur(summary.moveMin)}</b> in total{summary.walkMin && summary.transportMin ? `: ${dur(summary.transportMin)} on transport, ${dur(summary.walkMin)} walking` : summary.walkMin ? ', all walking' : ''}</div>
-        </div>
-      )}
-      {hasStops && (downloadIcs || onCopyItinerary || downloadItinerary || printItinerary) && (
-        <div className="ledger-line">
-          {downloadIcs && <button className="linkbtn" onClick={() => downloadIcs?.(trip)} title="Downloads a calendar file (.ics) your calendar app can open">Add to calendar</button>}
-          {onCopyItinerary && <>{downloadIcs ? ' · ' : ''}<button className="linkbtn" onClick={onCopyItinerary}>{canShare() ? 'Share itinerary' : 'Copy itinerary'}</button></>}
-          {downloadItinerary && <>{(downloadIcs || onCopyItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => downloadItinerary?.(trip)} title="Downloads the itinerary as a text file (.md)">Save as text</button></>}
-          {printItinerary && <>{(downloadIcs || onCopyItinerary || downloadItinerary) ? ' · ' : ''}<button className="linkbtn" onClick={() => printItinerary?.(trip, Object.fromEntries((members ?? []).map((m) => [m.id, m.name])))} title="Opens the print dialog: choose Save as PDF">Save as PDF</button></>}
+      {(summary || (hasStops && exportItems.length > 0)) && (
+        <div className="ledger-row">
+          {summary ? (
+            <div className="ledger-stats">
+              <span className="num">
+                <b>{dur(summary.moveMin)}</b> travel
+                {' · '}
+                {summary.tokyoOnly && summary.pass.save > 0
+                  ? `${summary.pass.best.label} (−¥${summary.pass.save.toLocaleString()})`
+                  : `IC ~¥${summary.pass.payg.toLocaleString()}`}
+              </span>
+              <button className="linkbtn" onClick={onUndo}>Undo</button>
+            </div>
+          ) : <span />}
+          {hasStops && exportItems.length > 0 && (
+            <span className="export-menu">
+              <MoreMenu
+                label="Export itinerary"
+                icon={<IDownload />}
+                size="sm"
+                items={exportItems}
+                placement="below"
+                alignment="end"
+                presentation="adaptive"
+              />
+            </span>
+          )}
         </div>
       )}
       </details>

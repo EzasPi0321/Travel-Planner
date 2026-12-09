@@ -75,23 +75,37 @@ export function BookingsPane({
         </div>
 
         <Expander open={addingHotel}>
-          <div className="card-b" style={{ marginTop: 10 }}>
-            <div className="sh-sub" style={{ fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>Add a hotel stay</div>
+          <div className="form-pane" style={{ marginTop: 12 }}>
             <div className="fr"><span>Hotel</span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input value={hotelForm.name} placeholder={hotelForm.hint ? `Your hotel's name in ${hotelForm.hint}` : 'e.g. Hotel Gracery Shinjuku or Kyoto'} autoFocus={!!hotelForm.hint} onChange={(e) => setHotelForm({ ...hotelForm, name: e.target.value })} />
+              <div className="input-box">
+                <input
+                  value={hotelForm.name}
+                  placeholder={hotelForm.hint ? `Hotel in ${hotelForm.hint}` : 'Hotel Gracery Shinjuku'}
+                  autoFocus={!!hotelForm.hint}
+                  onChange={(e) => setHotelForm({ ...hotelForm, name: e.target.value })}
+                  onKeyDown={async (e) => {
+                    if (e.key !== 'Enter' || !hotelForm.name.trim() || hotelBusy) return;
+                    e.preventDefault();
+                    setHotelBusy(true); setHotelFindMsg('');
+                    try {
+                      const hits = await searchJapanPlaces(hotelForm.name, googleKey || undefined);
+                      setHotelHits(hits);
+                      if (!hits.length) setHotelFindMsg(`No match for "${hotelForm.name.trim()}". Try its area, e.g. "Sanjo, Kyoto".`);
+                    } catch { setHotelHits([]); setHotelFindMsg('Search is offline right now.'); }
+                    finally { setHotelBusy(false); }
+                  }}
+                />
                 <button
                   type="button"
-                  className="ghost"
-                  style={{ whiteSpace: 'nowrap' }}
+                  className="in-btn"
                   disabled={!hotelForm.name.trim() || hotelBusy}
                   onClick={async () => {
                     setHotelBusy(true); setHotelFindMsg('');
                     try {
                       const hits = await searchJapanPlaces(hotelForm.name, googleKey || undefined);
                       setHotelHits(hits);
-                      if (!hits.length) setHotelFindMsg(`No match for "${hotelForm.name.trim()}". Try its area or street, for example "Sanjo, Kyoto", then pick the closest result.`);
-                    } catch { setHotelHits([]); setHotelFindMsg('Search is not reachable right now. Try again in a moment.'); }
+                      if (!hits.length) setHotelFindMsg(`No match for "${hotelForm.name.trim()}". Try its area, e.g. "Sanjo, Kyoto".`);
+                    } catch { setHotelHits([]); setHotelFindMsg('Search is offline right now.'); }
                     finally { setHotelBusy(false); }
                   }}
                 >
@@ -227,12 +241,9 @@ export function BookingsPane({
               </button>
             </div>
           </div>
-        ) : sync ? null : (
-          <p className="note">To plan with friends, or to use this trip on your phone too, tap <b>Share</b> at the top.</p>
-        )}
+        ) : null}
 
-        <h2>Your bookings</h2>
-        {trip.bookings.some((b) => b.kind === 'flight') && <p className="note">Flights are on the Flights tab.</p>}
+        <h2>Hotels &amp; stays</h2>
         {trip.bookings.some((b) => b.kind !== 'flight') ? trip.bookings.filter((b) => b.kind !== 'flight').map((b) => (
           <div key={b.id} className="bk">
             <span className="ic" style={{ background: b.kind === 'flight' ? 'var(--accent)' : 'var(--ok)' }}>

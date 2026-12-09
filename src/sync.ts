@@ -75,12 +75,3 @@ export async function pullSyncedTrip(cfg: SyncConfig): Promise<RemoteTrip> {
   return (await res.json()) as RemoteTrip;
 }
 
-export async function forwardEmailToSync(cfg: SyncConfig, text: string, subject = 'Forwarded booking'): Promise<{ added: number; skipped: number; notes: string[]; trip: Trip }> {
-  const res = await fetch(`${norm(cfg.serverUrl)}/api/inbound`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ to: cfg.inboundEmail, subject, text }),
-  });
-  if (!res.ok) throw new Error(`Forward failed (${res.status})`);
-  return (await res.json()) as { added: number; skipped: number; notes: string[]; trip: Trip };
-}

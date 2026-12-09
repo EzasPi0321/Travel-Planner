@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
 import { Theme } from '@astryxdesign/core/theme';
-import { themes, defaultThemeSlug } from './astryx-themes';
+import { themes, defaultThemeSlug, themeModes } from './astryx-themes';
 // the app's own styles come last so they win where they set the same thing
 import './styles.css';
 import { App } from './App';
@@ -32,7 +32,7 @@ installMapsLinks();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Theme theme={themes[defaultThemeSlug]}>
+    <Theme theme={themes[defaultThemeSlug]} mode={themeModes[defaultThemeSlug] ?? 'system'}>
       <App />
     </Theme>
   </StrictMode>,

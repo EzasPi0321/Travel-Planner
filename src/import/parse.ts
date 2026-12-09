@@ -45,7 +45,6 @@ export const AIRPORTS: Record<string, { name: string; lat: number; lng: number }
   CDG: { name: 'Paris' }, SIN: { name: 'Singapore' }, HKG: { name: 'Hong Kong' }, ICN: { name: 'Seoul Incheon' },
   TPE: { name: 'Taipei' }, BKK: { name: 'Bangkok' }, MNL: { name: 'Manila' }, DXB: { name: 'Dubai' },
 };
-export const JAPAN_AIRPORTS = new Set(['HND', 'NRT', 'KIX', 'ITM', 'NGO', 'FUK', 'CTS', 'OKA']);
 
 interface Tok<T> { value: T; start: number; end: number; sure: boolean }
 const pad = (n: number) => String(n).padStart(2, '0');

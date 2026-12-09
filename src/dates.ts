@@ -15,7 +15,6 @@ export function tripDays(start: ISODate, end: ISODate): ISODate[] {
 }
 
 export const fmtDay = (iso: ISODate) => D(iso).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-export const fmtLong = (iso: ISODate) => D(iso).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 export const toMin = (t: HM) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 export const toHM = (m: number): HM => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
 /** "45m" under an hour, "1h 05m" from an hour up: short enough for a day header. */

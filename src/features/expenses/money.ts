@@ -76,4 +76,3 @@ export function settle(bal: number[]): Transfer[] {
 
 export const fmtYen = (y: number) => `¥${Math.round(y).toLocaleString('en-AU')}`;
 export const fmtAud = (cents: number) => `${cents < 0 ? '−' : ''}A$${(Math.abs(Math.round(cents)) / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-export const fromYen = (y: number, c: Currency, rates: Record<Currency, number>) => y / (rates[c] ?? 1);

@@ -48,6 +48,7 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
   const cities = listed.length ? listed : implied;
   const passed = trip.notInterested ?? [];
   const [text, setText] = useState('');
+  const [addingCity, setAddingCity] = useState(false);
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [passing, setPassing] = useState<string | null>(null);
@@ -59,9 +60,10 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
 
   const addCity = (raw: string) => {
     const c = cityName(raw.trim().replace(/\s+/g, ' ').slice(0, 60));
-    if (!c || cities.some((x) => x.toLowerCase() === c.toLowerCase()) || cities.length >= 20) { setText(''); return; }
+    if (!c || cities.some((x) => x.toLowerCase() === c.toLowerCase()) || cities.length >= 20) { setText(''); setAddingCity(false); return; }
     onTrip((t) => ({ ...t, cities: [...(t.cities?.length ? t.cities : impliedCities(t)).filter((x) => x.toLowerCase() !== c.toLowerCase()), c] }));
     setText('');
+    setAddingCity(false);
   };
   const removeCity = (c: string) => onTrip((t) => {
     const rest = (t.cities?.length ? t.cities : impliedCities(t)).filter((x) => x !== c);
@@ -89,19 +91,24 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
       <div className="sh-sub">Ideas for your cities</div>
       <div className="samples" style={{ marginTop: 6 }}>
         {cities.map((c) => (
-          <button key={c} type="button" className="chip" aria-label={`Remove ${c}`} onClick={() => removeCity(c)}
-            style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}>{cityName(c)} ×</button>
+          <button key={c} type="button" className="chip active-chip" aria-label={`Remove ${c}`} onClick={() => removeCity(c)}>{cityName(c)} ×</button>
         ))}
         {fromPlaces.slice(0, 4).map((c) => (
           <button key={c} type="button" className="chip" onClick={() => addCity(c)}>+ {c}</button>
         ))}
+        {!addingCity && (
+          <button type="button" className="chip" onClick={() => setAddingCity(true)}>+ City</button>
+        )}
       </div>
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <input className="paste" style={{ minHeight: 38, padding: '8px 10px', fontFamily: 'var(--sans)', fontSize: 14, flex: 1 }}
-          placeholder={cities.length ? 'Add another city' : 'A city you want to visit, e.g. Kyoto'} value={text} maxLength={60}
-          aria-label="City to visit" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addCity(text); }} />
-        <button type="button" className="ghost" disabled={!text.trim()} onClick={() => addCity(text)}>Add city</button>
-      </div>
+      {addingCity && (
+        <div className="input-box" style={{ marginTop: 8 }}>
+          <input autoFocus
+            placeholder="City name, e.g. Kyoto" value={text} maxLength={60}
+            aria-label="City to visit" onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') addCity(text); if (e.key === 'Escape') { setText(''); setAddingCity(false); } }} />
+          <button type="button" className="in-btn" disabled={!text.trim()} onClick={() => addCity(text)}>Add</button>
+        </div>
+      )}
       {apiKey ? (
         <button type="button" className="btn" style={{ marginTop: 8, width: '100%' }} disabled={!cities.length || busy} onClick={ask}>
           {showSpin && <Spinner />}

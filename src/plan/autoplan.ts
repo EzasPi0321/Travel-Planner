@@ -238,8 +238,6 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
   return { days, unplaced };
 }
 
-/** Days this many stops apart are lopsided: one packed day and one nearly empty. */
-export const UNEVEN = 3;
 /** A move that evens the days out by less than this many minutes (after the extra travel) is not worth it. */
 const WORTH_MIN = 30;
 

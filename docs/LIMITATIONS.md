@@ -136,3 +136,17 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
 - **A booked ride showed as a dotted walk on the map** (Fuji → Shinjuku on Day 21) when it covered the whole way to the
   next stop. The leg was swapped for "no leg", which counts as walking. fixed: it keeps the ride's own mode, so the map
   draws a solid ride line, with no time or fare and no leg row. No walking leg over 5 km is left in the trip.
+
+## Folio redesign and cleanup (10 Dec)
+
+- **The JR folio look** (warm paper, timetable-style plan, JR line colours) replaces the neutral theme. Measured at
+  phone size on the 25-day trip, it loads and responds like before: first paint about 0.5 s, no freezes on tab
+  switches, day chips or length edits, and the same four Figtree font files.
+- **The old neutral theme was still bundled** after the switch. fixed: removed (`astryx theme remove neutral`).
+- **Dead code.** fixed: removed 8 unused functions and constants (`fmtLong`, `forwardEmailToSync`, `fromYen`,
+  `spotsNear` with its made-up restaurant list, `JAPAN_AIRPORTS`, `UNEVEN`, and the `ISwap` and `IBowl` icons) and 35
+  style rules for parts the app no longer draws (the old hand-made menus, map key, start row, checklist add row,
+  swap animation and day-name button).
+- **Looked at, not changed:** zod's smaller "mini" build saved under 1 KB compressed, because the bundler already
+  trims zod, so the shared change rules stay as they are. The Claude library already loads only when used, and
+  `@stylexjs/stylex` is required by the design library.
