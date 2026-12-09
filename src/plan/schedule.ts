@@ -140,6 +140,14 @@ export function bookedRideMin(name: string): number | null {
   return m ? +m[1] : null;
 }
 const LOCAL_HOP_MAX = 30;
+/** The leg after a booked ride: only the local hop from where the ride lands. The ride's own fare is the booking's, so
+ *  the hop never carries a long-distance fare ("express 0 min · ¥5,730" under a booked train), and a hop the ride
+ *  covers entirely is no leg at all. */
+export function afterRide(raw: Leg, min: number): Leg {
+  if (!min) return NO_LEG;
+  const long = raw.mode === 'express' || raw.mode === 'shinkansen';
+  return { ...raw, min, mode: long ? 'train' : raw.mode, yen: long || raw.mode === 'road' ? 0 : Math.min(raw.yen, 400) };
+}
 /** The stop as the day runs it: a booked journey lasts as long as its note says, never less than the stop's own time. */
 const asRun = (p: Place): Place => {
   const ride = bookedRideMin(p.name);
@@ -181,7 +189,7 @@ function walkDay(date: ISODate, places: Place[], base: LatLng | null, w: Window,
   for (const p of places) {
     const raw = at ? leg(at, p, weight, allTrain) : NO_LEG;
     // what is left after the ride is the hop from where it lands (a bus, a walk from the pier): never more than half an hour
-    const l = rideCredit ? { ...raw, min: Math.min(LOCAL_HOP_MAX, Math.max(0, raw.min - rideCredit)) } : raw;
+    const l = rideCredit ? afterRide(raw, Math.min(LOCAL_HOP_MAX, Math.max(0, raw.min - rideCredit))) : raw;
     const own = original.get(p.id);
     rideCredit = own && p.dur > own ? p.dur - own : 0;
     let arrive = t + l.min;

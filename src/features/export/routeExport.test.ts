@@ -16,7 +16,7 @@ describe('route & itinerary export', () => {
     expect(res!.url).toContain('waypoints=');
     expect(res!.url).toContain('travelmode=walking');
     expect(res!.url).not.toContain('travelmode=transit');
-    expect(new URL(res!.url).searchParams.get('waypoints')).toContain(places[0].name);
+    expect(new URL(res!.url).searchParams.get('waypoints')).toContain(`${places[1].lat.toFixed(6)},${places[1].lng.toFixed(6)}`);
     expect(googleMapsDayUrl([])).toBeNull();
   });
 
@@ -56,5 +56,25 @@ describe('shiftTripDates', () => {
       expect(updated.fixed?.date).toBe(p.fixed?.date);
       expect(shifted.wishlist).toContain(p.id);
     }
+  });
+});
+
+describe('day routes on a phone', () => {
+  it('RX1 a long day splits into parts of at most 3 stops between the ends, sharing their end stop, none dropped', async () => {
+    const { googleMapsDayRoutes, WAYPOINTS_PHONE } = await import('./routeExport');
+    const places = Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, name: `Stop ${i + 1}`, lat: 35 + i / 100, lng: 139, dur: 60 }));
+    const parts = googleMapsDayRoutes(places as never, undefined, undefined, WAYPOINTS_PHONE);
+    expect(parts.map((p) => [p.first, p.last])).toEqual([[1, 5], [5, 9]]);
+    for (const p of parts) expect((new URL(p.url).searchParams.get('waypoints') ?? '').split('|').length).toBeLessThanOrEqual(3);
+    expect(googleMapsDayRoutes(places as never).length).toBe(1);
+  });
+});
+
+describe('walking routes and long rides', () => {
+  it('RX2 a booked train from Tokyo starts no walking route to Kusatsu: each area gets its own', async () => {
+    const { googleMapsDayRoutes } = await import('./routeExport');
+    const at = (name: string, lat: number, lng: number) => ({ id: name, name, lat, lng, dur: 60 });
+    const day = [at('TO BOOK · train from Ueno', 35.7138, 139.7773), at('Sainokawara Park', 36.6236, 138.5918), at('Yubatake', 36.6223, 138.5965), at('Netsu-no-yu', 36.6219, 138.5961)];
+    expect(googleMapsDayRoutes(day as never).map((r) => [r.first, r.last])).toEqual([[2, 4]]);
   });
 });

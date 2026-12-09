@@ -46,6 +46,19 @@ Status: **fixed** (in the working tree or deployed), **open** (still a limit), *
   Costs logged offline use the fallback rate and get the day's rate when back online.
 - **Directions inside the app are estimates.** by design. Times and fares come from distance; the Google Maps link has
   the real timetable.
+- **On an iPhone, Google Maps opened with no destination** (Safari and Brave asked "open in the app?", and the app
+  came up empty). fixed, not yet tried on a real iPhone: on iOS every Google Maps link opens the app through its
+  own link (comgooglemaps://), which carries the destination and stops, and falls back to the web page when the app is
+  not installed. The Directions sheet also offers Apple Maps on iPhone.
+- **The walking route sent stop names for Google to look up**, and a name Google could not match arrived empty.
+  fixed: every route point is sent as coordinates.
+- **Phones take only 3 stops between the ends of a Google route, the app sent up to 9.** fixed: on a phone a long day
+  comes as parts that share their end stop ("Walking route 1–5 · 5–9"), so no stop is dropped.
+- **A walking route could cross a long ride** (Day 7 walked from Ueno to Kusatsu). fixed: routes break wherever two
+  stops in a row are over 15 km apart.
+- **The leg after a booked ride kept the long-distance fare** ("express 0 min · ¥5,730" under a booked train, on a day
+  that was otherwise all walking). fixed: the hop after a booked ride is local, with no long fare, and no leg when the
+  ride covers the whole way.
 - **Google Maps cannot draw transit through several stops.** by design (Google limit). "Walking route" shows the order
   on foot; each stop's Directions gives transit.
 
@@ -93,6 +106,9 @@ Status: **fixed** (in the working tree or deployed), **open** (still a limit), *
 - **"Open on Sat" tags on stops with nothing wrong.** fixed: removed; tags only show something to act on.
 - **A day's ⋮ menu listed 24 "Swap with Day N" lines** on a 25-day trip, longer than a phone screen. fixed: the three
   days either side, then "Swap with another day (18 more)…", which opens the menu again with every day.
+- **Scrolling a long day lost which day you were in.** fixed: a day's header stays at the top of the list while you
+  are in that day, under the "what's next" row during the trip. Jumping to a day from a map chip no longer hides it
+  under that row.
 - **Travellers stopped at 12.** fixed: up to 30.
 - **Day headers differed by name length** (Start and ⋮ on the title line for short names, wrapped under for long ones).
   fixed: every day has the title with ⋮ at its right, then "Start 08:30 · travel" on the line below.

@@ -406,7 +406,9 @@ export function App() {
       const el = document.getElementById(`day-${d}`);
       const pane = el?.closest<HTMLElement>('.pane');
       if (!el || !pane) return;
-      pane.scrollTo?.({ top: pane.scrollTop + el.getBoundingClientRect().top - pane.getBoundingClientRect().top, behavior });
+      // land just under the sticky "what's next" row, not behind it
+      const under = pane.querySelector<HTMLElement>('.next-up')?.offsetHeight ?? 0;
+      pane.scrollTo?.({ top: pane.scrollTop + el.getBoundingClientRect().top - pane.getBoundingClientRect().top - under, behavior });
     };
     window.requestAnimationFrame(() => go('smooth'));
     // the map and the hotel ideas above the list can still be loading and push the days down: settle on the day again,

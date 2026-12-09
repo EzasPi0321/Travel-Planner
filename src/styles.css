@@ -1100,3 +1100,8 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .dur-wrap:hover .dur-shown { background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
 .dur-wrap:has(select:focus-visible) .dur-shown { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dur-wrap select.dur-pick { position: absolute; inset: -8px -4px; width: calc(100% + 8px); height: calc(100% + 16px); min-height: 0; opacity: 0; border: 0; padding: 0; }
+
+/* a day's header stays at the top of the list while you scroll through that day (under "what's next" during the
+   trip), so stop 6 of a long day still says which day it is */
+.day h3 { position: sticky; top: var(--next-up-h, 0px); z-index: 2; background: var(--paper); margin: -6px -20px 4px; padding: 6px 20px 4px; }
+.day.drop h3 { background: var(--accent-soft); }

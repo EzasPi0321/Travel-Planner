@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { LatLng } from '../types';
 import { Sheet } from './Sheet';
 import { crowKm, leg, mapsLink } from '../plan/geo';
+import { appleMapsUrl, isIOS } from './openMaps';
 import { ITrain, IWalk } from './icons';
 
 interface Props {
@@ -35,7 +36,11 @@ export function DirectionsSheet({ open = true, to, base, prev, isBack, onClose }
   const modes = from ? [0, 2].map((w) => leg(from.pos, to, w as 0 | 2)) : [];
   return (
     <Sheet open={open} eyebrow="Directions" title={`To ${to.name}`} onClose={onClose}
-      foot={<a className="btn wide" data-wide="true" style={{ textAlign: 'center', textDecoration: 'none' }} href={mapsLink(to, 'transit', from && from.kind !== 'here' ? from.pos : undefined)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>}>
+      foot={<>
+        <a className="btn wide" data-wide="true" style={{ textAlign: 'center', textDecoration: 'none' }} href={mapsLink(to, 'transit', from && from.kind !== 'here' ? from.pos : undefined)} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+        {/* the iPhone's own Maps app, for anyone without Google Maps installed */}
+        {isIOS() && <a className="linkbtn" style={{ display: 'block', textAlign: 'center', marginTop: 10 }} href={appleMapsUrl(to, from && from.kind !== 'here' ? from.pos : undefined)} target="_blank" rel="noopener noreferrer">Open in Apple Maps</a>}
+      </>}>
       <div className="pad">
         <div className="card-b" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ flex: 1 }}>{from ? <>From <b>{from.name}</b>{from.kind === 'prev' && <span className="note">{isBack ? ' (last stop)' : ' (stop before)'}</span>}{from.kind === 'hotel' && <span className="note"> (hotel)</span>}</> : 'No start location set'}</span>

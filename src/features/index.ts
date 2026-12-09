@@ -5,7 +5,7 @@ import { ExpensesPane as Expenses, clearWallet } from './expenses/ExpensesPane';
 import { downloadIcs as Ics } from './calendar/ics';
 import { Checklist as Todos, clearTodos } from './checklist/Checklist';
 import { DatePoll as Poll } from './datepoll/DatePoll';
-import { googleMapsDayUrl as gmapsDayUrl, formatTripItinerary as fmtItinerary, plainTripItinerary as plainItinerary, downloadItinerary as dlItinerary } from './export/routeExport';
+import { googleMapsDayRoutes as gmapsDayRoutes, WAYPOINTS_DESKTOP, WAYPOINTS_PHONE, googleMapsDayUrl as gmapsDayUrl, formatTripItinerary as fmtItinerary, plainTripItinerary as plainItinerary, downloadItinerary as dlItinerary } from './export/routeExport';
 import { printItinerary as printIt } from './export/printItinerary';
 import { suggestFromCatalogue as suggestCat, aiPlaceSuggestions as aiSuggest } from './suggest/placeSuggest';
 import { CityIdeas as Ideas } from './suggest/IdeasPanel';
@@ -30,6 +30,9 @@ export const downloadIcs = FEATURES.calendar ? Ics : null;
 export const Checklist = FEATURES.checklist ? Todos : null;
 export const DatePoll = FEATURES.datePoll ? Poll : null;
 export const googleMapsDayUrl = FEATURES.exportRoute ? gmapsDayUrl : null;
+/** a day's route as one or more Google Maps links: phones take fewer stops per link (3 between the ends, not 9) */
+export const googleMapsDayRoutes = FEATURES.exportRoute ? gmapsDayRoutes : null;
+export { WAYPOINTS_DESKTOP, WAYPOINTS_PHONE };
 export const formatTripItinerary = FEATURES.exportRoute ? fmtItinerary : null;
 export const plainTripItinerary = FEATURES.exportRoute ? plainItinerary : null;
 export const downloadItinerary = FEATURES.exportRoute ? dlItinerary : null;

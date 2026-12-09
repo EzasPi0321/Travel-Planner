@@ -2,7 +2,7 @@ import { memo, useContext, useRef, useState, type DragEvent, type ReactNode } fr
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { dur, fmtDay, hm, hoursText, toHM, toMin, tripDays } from '../dates';
-import { FEATURES, googleMapsDayUrl } from '../features';
+import { FEATURES, googleMapsDayRoutes, WAYPOINTS_DESKTOP, WAYPOINTS_PHONE } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
 import { closeMin, dayEndpoints, dayStartOf, LUNCH_MIN, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
@@ -20,6 +20,9 @@ export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   checkin: 'Check in',
   checkout: 'Check out',
 };
+
+/** A phone or tablet: Google Maps there takes 3 stops between the ends of a route, not 9. */
+const PHONE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 const PROBLEM: Record<string, string> = {
   closed: 'Closed this day',
@@ -181,7 +184,8 @@ export const DayBlock = memo(function DayBlock({
   const nameOf = (id: string) => names[id] ?? 'Someone';
   const ep = dayEndpoints(trip, sim.date);
   const movedHotel = !!ep.start && !!ep.end && ep.start.name !== ep.end.name;
-  const routeInfo = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start ?? undefined, ep.end ?? undefined) : null;
+  const routes = googleMapsDayRoutes ? googleMapsDayRoutes(sim.rows.map((r) => r.place), ep.start ?? undefined, ep.end ?? undefined, PHONE ? WAYPOINTS_PHONE : WAYPOINTS_DESKTOP) : [];
+  const stopName = (n: number) => (n === 0 ? 'start' : n > sim.rows.length ? 'end' : String(n));
   return (
     <section
       id={`day-${sim.date}`}
@@ -229,18 +233,15 @@ export const DayBlock = memo(function DayBlock({
           {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <><StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />{sim.rows.length ? ' · ' : ''}</>}
           {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
             {tr.total ? <><b>{dur(tr.total)} travel</b>{tr.transport && tr.walk ? ` (${dur(tr.transport)} transport · ${dur(tr.walk)} walk)` : tr.walk ? ' (all walking)' : ''}</> : 'No travel'}{sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
-          {routeInfo && (
+          {routes.length > 0 && (
             <>
               {' · '}
-              <a
-                className="linkbtn"
-                href={routeInfo.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={routeInfo.truncated ? `Walking order (first 9 stops; ${routeInfo.truncated} omitted by Google Maps). Google Maps cannot draw transit with waypoints.` : 'Walking order in Google Maps (Google Maps cannot draw transit with waypoints; tap a stop for transit)'}
-              >
-                {routeInfo.truncated ? 'Walking route (9 stops)' : 'Walking route'}
-              </a>
+              {routes.length === 1
+                ? <a className="linkbtn" href={routes[0].url} target="_blank" rel="noopener noreferrer"
+                  title="Walking order in Google Maps (Google Maps cannot draw transit with stops in between; tap a stop's Directions for transit)">Walking route</a>
+                // Google takes only a few stops per link on a phone: the day comes in parts that share their end stop
+                : <span className="route-parts">Walking route {routes.map((r, k) => <span key={k}>{k ? ' · ' : ''}<a className="linkbtn" href={r.url} target="_blank" rel="noopener noreferrer"
+                  aria-label={`Walking route, stops ${stopName(r.first)} to ${stopName(r.last)}`}>{stopName(r.first)}–{stopName(r.last)}</a></span>)}</span>}
             </>
           )}
         </span>

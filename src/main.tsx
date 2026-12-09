@@ -9,6 +9,7 @@ import { themes, defaultThemeSlug } from './astryx-themes';
 import 'leaflet/dist/leaflet.css';
 import './styles.css';
 import { App } from './App';
+import { installMapsLinks } from './ui/openMaps';
 
 // When the trip server rebuilds the app (npm run friends), an open page still points at the old files, so a part
 // loaded later (Claude hotel ideas, a sheet) is missing and fails with "Failed to fetch dynamically imported module".
@@ -26,6 +27,9 @@ window.setTimeout(() => { try { sessionStorage.removeItem(RELOADED); } catch { /
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support is a bonus */ }); });
 }
+
+// on an iPhone, Google Maps links open the app with the route in it
+installMapsLinks();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

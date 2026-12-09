@@ -1,47 +1,66 @@
 import { fmtDay, hm, toHM, toMin, tripDays } from '../../dates';
 import { changeText, tripConnections } from '../../plan/connections';
+import { crowKm } from '../../plan/geo';
 import { simulateTrip } from '../../plan/trip';
 import { dayEndpoints, LUNCH_MIN } from '../../plan/schedule';
 import type { LatLng, Place, Trip } from '../../types';
 
-const labelFor = (p: { name?: string; area?: string; city?: string; lat: number; lng: number }) =>
-  p.name ? `${p.name}${p.area ? `, ${p.area}` : ''}${p.city ? `, ${p.city}` : ''}, Japan` : `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+/** Every point goes to Google as coordinates: a stop's own name ("Sakaemachi Market izakaya alleys, Asato") often
+ *  found nothing on a phone, and the route opened with that stop empty. */
+const labelFor = (p: { lat: number; lng: number }) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 
 /** A time of day; past midnight it says so: "01:30 (+1)". */
 const clock = (m: number) => (m >= 1440 ? `${toHM(m - 1440)} (+1)` : toHM(m));
 
 const PLACEHOLDER = /^(lunch|dinner|breakfast)\b/i;
 
-/** Build a multi-stop Google Maps directions URL for a day's stops.
- *  Google Maps URL API does not support waypoints with travelmode=transit,
- *  so multi-stop routes use travelmode=walking (avoids toll-highway driving defaults). */
+/** Google takes up to 9 stops between the ends on a computer, but only 3 on a phone. */
+export const WAYPOINTS_DESKTOP = 9, WAYPOINTS_PHONE = 3;
+/** stops further apart than this are a ride, not a walk */
+const AREA_KM = 15;
+
+export interface RoutePart { url: string; first: number; last: number }
+
+/** A day's stops as Google Maps walking routes, in order, from the day's start (hotel) to its end. A day with more stops
+ *  than one link may carry is split into parts that share their end stop ("Stops 1–5", "Stops 5–9"), so no stop is
+ *  ever dropped. `first`/`last` are stop numbers in the day (0 is the start, n+1 the end).
+ *  Google Maps cannot draw transit through waypoints, so a route with any uses walking. */
+export function googleMapsDayRoutes(
+  places: Place[],
+  start?: LatLng & { name?: string },
+  end?: LatLng & { name?: string },
+  maxWaypoints = WAYPOINTS_DESKTOP,
+): RoutePart[] {
+  // a "Lunch" or "Dinner" placeholder is no place to go; a day with under two real stops needs no route
+  const real = places.map((p, i) => ({ p: p as LatLng, n: i + 1 })).filter((_, i) => !PLACEHOLDER.test(places[i].name.trim()));
+  if (real.length < 2) return [];
+  const pts = [...(start ? [{ p: start as LatLng, n: 0 }] : []), ...real, ...(end ? [{ p: end as LatLng, n: places.length + 1 }] : [])];
+  // a walking route never crosses a long ride: the day breaks into areas wherever two stops in a row are over 15 km
+  // apart (a booked train from Ueno, a day trip), and each area with two or more stops gets its own route
+  const areas: (typeof pts)[] = [[]];
+  pts.forEach((x, i) => { if (i && crowKm(pts[i - 1].p, x.p) > AREA_KM) areas.push([]); areas[areas.length - 1].push(x); });
+  const step = maxWaypoints + 1;
+  const parts: RoutePart[] = [];
+  for (const area of areas) for (let a = 0; a < area.length - 1; a += step) {
+    const seg = area.slice(a, a + step + 1);
+    const mid = seg.slice(1, -1);
+    const q = new URLSearchParams({ api: '1', origin: labelFor(seg[0].p), destination: labelFor(seg[seg.length - 1].p), travelmode: mid.length ? 'walking' : 'transit' });
+    if (mid.length) q.set('waypoints', mid.map(({ p }) => labelFor(p)).join('|'));
+    parts.push({ url: `https://www.google.com/maps/dir/?${q.toString()}`, first: seg[0].n, last: seg[seg.length - 1].n });
+  }
+  return parts;
+}
+
+/** One link for the whole day (the text itinerary): the first part, and how many stops it leaves out. */
 export function googleMapsDayUrl(
   places: Place[],
   start?: LatLng & { name?: string },
   end?: LatLng & { name?: string },
 ): { url: string; truncated: number } | null {
-  // a "Lunch" or "Dinner" placeholder is no place Google can find; a day with under two real stops needs no route
-  places = places.filter((p) => !PLACEHOLDER.test(p.name.trim()));
-  if (places.length < 2) return null;
-  const origin = start ?? places[0];
-  const dest = end ?? places[places.length - 1];
-  const middle = start && end
-    ? places
-    : start
-      ? places.slice(0, -1)
-      : end
-        ? places.slice(1)
-        : places.slice(1, -1);
-  const capped = middle.slice(0, 9);
-  const truncated = Math.max(0, middle.length - capped.length);
-  const params = new URLSearchParams({
-    api: '1',
-    origin: labelFor(origin),
-    destination: labelFor(dest),
-    travelmode: capped.length ? 'walking' : 'transit',
-  });
-  if (capped.length) params.set('waypoints', capped.map(labelFor).join('|'));
-  return { url: `https://www.google.com/maps/dir/?${params.toString()}`, truncated };
+  const parts = googleMapsDayRoutes(places, start, end);
+  if (!parts.length) return null;
+  const real = places.filter((p) => !PLACEHOLDER.test(p.name.trim())).length + (start ? 1 : 0) + (end ? 1 : 0);
+  return { url: parts[0].url, truncated: Math.max(0, real - (WAYPOINTS_DESKTOP + 2)) };
 }
 
 /** Format the trip as clean, shareable plain text / Markdown for pasting into chat or notes. */

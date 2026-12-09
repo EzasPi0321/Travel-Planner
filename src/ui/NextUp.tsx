@@ -1,6 +1,6 @@
 // "What's next" during the trip: one row at the top of the plan, so on a phone in Japan the next stop and the way
 // there are one glance and one tap away (ship test round 7: F4).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DaySim, Row } from '../plan/schedule';
 import type { ISODate, LatLng } from '../types';
 import { toHM } from '../dates';
@@ -44,8 +44,19 @@ export function NextUp({ up, onDir, onShowDay }: { up: Up; onDir: (to: LatLng & 
   const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}, leave ${toHM(then.arrive - then.leg.min)} · ${modeLabel(then.leg.mode)} ${then.leg.min} min` : `until ${clock(up.row.end)} · last stop today`)
     : up.kind === 'next' ? `${toHM(up.row.start)}${up.row.leg.none ? '' : ` · ${modeLabel(up.row.leg.mode)} ${up.row.leg.min} min`}`
     : up.tomorrow ? `Next day starts with ${up.tomorrow.row.place.name} at ${toHM(up.tomorrow.row.start)}` : 'That was the last stop of the trip';
+  // the list's day headers stick just under this row: tell the list how tall it is
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current, pane = el?.parentElement;
+    if (!el || !pane || typeof ResizeObserver === 'undefined') return;
+    const set = () => pane.style.setProperty('--next-up-h', `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => { ro.disconnect(); pane.style.removeProperty('--next-up-h'); };
+  }, []);
   return (
-    <section className="next-up" aria-label="What's next">
+    <section ref={ref} className="next-up" aria-label="What's next">
       <button type="button" className="next-up-main" onClick={() => onShowDay(up.kind === 'done' && up.tomorrow ? up.tomorrow.date : up.date)}>
         <span className="next-up-label">{label} · Day {up.dayIndex + 1}</span>
         <b>{up.kind === 'done' ? detail : row?.place.name}</b>
