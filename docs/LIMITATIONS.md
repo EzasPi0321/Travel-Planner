@@ -150,3 +150,6 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
 - **Looked at, not changed:** zod's smaller "mini" build saved under 1 KB compressed, because the bundler already
   trims zod, so the shared change rules stay as they are. The Claude library already loads only when used, and
   `@stylexjs/stylex` is required by the design library.
+- **Tapping a stop left the day filter where it was** (often "All days"), so the map showed every route around the
+  stop. fixed: a tap switches the filter to that stop's day, the chip slides into view, and the map goes to the stop.
+  A second tap turns the pin's highlight off and keeps the day; a wishlist stop leaves the filter alone.

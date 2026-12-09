@@ -477,19 +477,25 @@ export function App() {
   const namesKey = JSON.stringify((group?.state.members ?? []).map((m) => [m.id, m.name]));
   const memberNames = useMemo(() => Object.fromEntries(JSON.parse(namesKey) as [string, string][]), [namesKey]);
   const dayKeys = useMemo(() => dayRenderKeys(viewTrip, sims), [viewTrip, sims]);
-  /** a tap on a stop: its pin lights up and the map comes to it (a raised list drops back so the map shows);
-   *  a second tap on the same stop turns it off */
+  /** a tap on a stop: its pin lights up, the day filter switches to its day and the map comes to it (a raised list
+   *  drops back so the map shows); a second tap on the same stop turns the light off and keeps the day */
   const spotTimer = useRef<number>(0);
   const hotRef = useRef(hotPlace);
   hotRef.current = hotPlace;
+  const daysRef = useRef(viewTrip.days);
+  daysRef.current = viewTrip.days;
   const onSpot = useCallback((id: string) => {
     const on = hotRef.current !== id;
     setHotPlace(on ? id : null);
     window.clearTimeout(spotTimer.current);
     setArrived(null);
     if (!on) return;
+    // a stop on the wishlist has no day: the filter stays as it is
+    const day = Object.keys(daysRef.current).find((d) => daysRef.current[d].includes(id));
     window.requestAnimationFrame(() => {
       setTall(false);
+      // in the same frame as the spotlight, so the map goes to the stop rather than fitting the whole day first
+      if (day) setFocusDay(day);
       setArrived(id);
       spotTimer.current = window.setTimeout(() => setArrived((cur) => (cur === id ? null : cur)), 800);
     });
