@@ -142,9 +142,10 @@ export function bookedRideMin(name: string): number | null {
 const LOCAL_HOP_MAX = 30;
 /** The leg after a booked ride: only the local hop from where the ride lands. The ride's own fare is the booking's, so
  *  the hop never carries a long-distance fare ("express 0 min · ¥5,730" under a booked train), and a hop the ride
- *  covers entirely is no leg at all. */
+ *  covers entirely shows no leg row (but stays a ride on the map). */
 export function afterRide(raw: Leg, min: number): Leg {
-  if (!min) return NO_LEG;
+  // the ride itself is the way there: keep its mode, so the map draws a train and not a walk, with no time or fare
+  if (!min) return { ...raw, min: 0, yen: 0, none: true };
   const long = raw.mode === 'express' || raw.mode === 'shinkansen';
   return { ...raw, min, mode: long ? 'train' : raw.mode, yen: long || raw.mode === 'road' ? 0 : Math.min(raw.yen, 400) };
 }

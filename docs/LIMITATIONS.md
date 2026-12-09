@@ -133,3 +133,6 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   (Leaflet, for phones without WebGL) loads only on such a phone.
 - **Close and delete buttons were a typed ×** that each phone's font drew differently. fixed: the same X icon as the
   rest of the app.
+- **A booked ride showed as a dotted walk on the map** (Fuji → Shinjuku on Day 21) when it covered the whole way to the
+  next stop. The leg was swapped for "no leg", which counts as walking. fixed: it keeps the ride's own mode, so the map
+  draws a solid ride line, with no time or fare and no leg row. No walking leg over 5 km is left in the trip.
