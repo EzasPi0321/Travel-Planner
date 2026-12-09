@@ -1083,5 +1083,20 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 /* a pin crowded by another at this zoom: a small dot in its day colour, the number comes back on zoom */
 .pin.crowd { width: 10px; height: 10px; font-size: 0; border-width: 1.5px; }
 /* the day's start time reads as a tappable time, not a form box: narrow enough that the day's menu stays on its line */
-.day-start select { appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 0 2px; color: var(--accent); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
-.day-start select:hover { text-decoration-style: solid; }
+.start-pick { position: relative; display: inline-block; }
+.start-shown { color: var(--accent); font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; padding: 0 1px; }
+.start-pick:hover .start-shown { text-decoration-style: solid; }
+.start-pick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.day-start .start-pick select { position: absolute; inset: -8px -6px; width: calc(100% + 12px); height: calc(100% + 16px); opacity: 0; cursor: pointer; border: 0; padding: 0; }
+/* day header: the title takes the row and may wrap, the menu sits at its right on every day */
+.day h3 { flex-wrap: wrap; }
+.day h3 .day-toggle { flex: 1 1 0; min-width: 0; white-space: normal; }
+.day h3 .day-swap { margin-left: auto; align-self: flex-start; }
+.day h3 .meta .day-start { font-size: inherit; }
+/* a stop's length: text the size of its line with a small chevron, the real picker invisible over it */
+.dur-wrap { position: relative; display: inline-flex; align-items: center; }
+.dur-shown { display: inline-flex; align-items: center; gap: 1px; padding: 0 2px; border-radius: 4px; }
+.dur-shown svg { width: 12px; height: 12px; }
+.dur-wrap:hover .dur-shown { background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
+.dur-wrap:has(select:focus-visible) .dur-shown { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dur-wrap select.dur-pick { position: absolute; inset: -8px -4px; width: calc(100% + 8px); height: calc(100% + 16px); min-height: 0; opacity: 0; border: 0; padding: 0; }

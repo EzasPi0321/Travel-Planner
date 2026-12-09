@@ -11,7 +11,7 @@ import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
 import { modeLabel } from '../plan/geo';
 import { DAY_NOTE_MAX } from '../plan/trip';
-import { IMove, INav } from './icons';
+import { IChevronDown, IMove, INav } from './icons';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   arrive: 'Land',
@@ -214,15 +214,16 @@ export const DayBlock = memo(function DayBlock({
             <datalist id={`day-names-${sim.date}`}>{dayNameIdeas(trip, sim.date).map((x) => <option key={x} value={x} />)}</datalist>
           </>
         ) : null)}
-        {/* a landing day starts when you are in from the airport, not at a time you pick */}
-        {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />}
         {/* naming, a note, "start every day at", and swapping: once-a-trip things, so one menu instead of four buttons */}
         {!naming && <DayMenu date={sim.date} n={index + 1} trip={trip} label={label}
           onName={onLabel ? () => setNaming(true) : undefined}
           onNote={onNote && !dayNote && !noting ? () => setNoting(true) : undefined}
           onAllStart={onStart && trip.dayStarts?.[sim.date] ? () => onStart('all', toHM(dayStartOf(trip, sim.date))) : undefined}
           onSwap={onSwap} />}
+        {/* every day has the same two lines: title and menu, then start time and travel (it used to wrap differently by name length) */}
         <span className="meta">
+          {/* a landing day starts when you are in from the airport, not at a time you pick */}
+          {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <><StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />{sim.rows.length ? ' · ' : ''}</>}
           {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
             {tr.total ? <><b>{dur(tr.total)} travel</b>{tr.transport && tr.walk ? ` (${dur(tr.transport)} transport · ${dur(tr.walk)} walk)` : tr.walk ? ' (all walking)' : ''}</> : 'No travel'}{sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
           {routeInfo && (
@@ -414,10 +415,12 @@ const StopRow = memo(function StopRow({
         <div>
           <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{onDur ? (
             // only the chosen length until someone reaches for it: 15 options on each of 130 stops slowed every redraw
+            // shown as text the size of its line, the picker invisible over it (as the day's start time)
+            <span className="dur-wrap"><span className="dur-shown" aria-hidden="true">{dur(p.dur)}<IChevronDown /></span>
             <select className="dur-pick" value={p.dur} onChange={(e) => onDur(p.id, +e.target.value)} aria-label={`Time at ${p.name}`} title="How long to spend here"
               onClick={(e) => e.stopPropagation()} onPointerDown={() => setDurOpen(true)} onFocus={() => setDurOpen(true)} onKeyDown={() => setDurOpen(true)}>
               {(durOpen ? durChoices(p.dur) : [p.dur]).map((m) => <option key={m} value={m}>{dur(m)}</option>)}
-            </select>
+            </select></span>
           ) : `${p.dur} min`}{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div>
           <PlaceSocial placeId={p.id} />
           {tags.length > 0 && <div className="tags">{tags}</div>}
@@ -571,9 +574,14 @@ function StartPick({ date, trip, n, onStart }: { date: ISODate; trip: Trip; n: n
     <span className="day-start">
       <label>
         <span>Start</span>
-        <select value={at} aria-label={`Day ${n} starts at`} onChange={(e) => { if (e.target.value !== at) onStart(date, e.target.value); }}>
-          {times.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
+        {/* the time is plain text the size of the line around it; the real picker lies invisibly over it (phones force
+            16px text in form fields, which looked out of place in a 12px line) */}
+        <span className="start-pick">
+          <span className="start-shown" aria-hidden="true">{at}</span>
+          <select value={at} aria-label={`Day ${n} starts at`} onChange={(e) => { if (e.target.value !== at) onStart(date, e.target.value); }}>
+            {times.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </span>
       </label>
     </span>
   );

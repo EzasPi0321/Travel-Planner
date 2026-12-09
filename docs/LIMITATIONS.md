@@ -83,5 +83,8 @@ Status: **fixed** (in the working tree or deployed), **open** (still a limit), *
 - **The hotel form stayed open after leaving Bookings.** fixed: leaving the tab closes it.
 - **"Open on Sat" tags on stops with nothing wrong.** fixed: removed; tags only show something to act on.
 - **Travellers stopped at 12.** fixed: up to 30.
-- **Two day names are too long for one line on a phone** ("Kamakura and Enoshima"). open: the day's menu wraps under.
+- **Day headers differed by name length** (Start and ⋮ on the title line for short names, wrapped under for long ones).
+  fixed: every day has the title with ⋮ at its right, then "Start 08:30 · travel" on the line below.
+- **Start time and stop lengths showed in bigger text than their line on phones** (phones force 16px in form
+  fields). fixed: they show as text the size of the line, with the picker invisibly over it.
 

@@ -2,6 +2,7 @@ import {
   ArrowUpDown,
   BedDouble,
   Check,
+  ChevronDown,
   Copy,
   EllipsisVertical,
   Footprints,
@@ -35,6 +36,7 @@ export const ITrain = () => <TrainFront {...P} />;
 export const IBowl = () => <Utensils {...P} />;
 export const IGear = () => <Settings {...P} />;
 export const ICheck = () => <Check {...P} />;
+export const IChevronDown = () => <ChevronDown {...P} />;
 export const ICopy = () => <Copy {...P} />;
 export const Spinner = () => <span className="spinner" aria-hidden="true" />;
 export const IUsers = () => <Users {...P} />;
