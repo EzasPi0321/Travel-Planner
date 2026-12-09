@@ -1,9 +1,9 @@
-import { memo, useContext, useState, type DragEvent, type ReactNode } from 'react';
+import { memo, useState, type DragEvent, type ReactNode } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { DOW, dur, fmtDay, hm, toHM, toMin, tripDays, weekday } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
-import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
+import { PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
 import { closeMin, dayEndpoints, dayStartOf, LUNCH_MIN, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
 import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
@@ -31,10 +31,13 @@ const PROBLEM: Record<string, string> = {
 
 export interface DayProps {
   sim: DaySim;
+  /** everything this day shows, as text (dayRenderKeys): equal keys mean the day looks the same */
+  dayKey?: string;
   index: number;
   trip: Trip;
   planKey: number;
-  focused: boolean;
+  /** member id → name, for who is on a flight and who is away */
+  names?: Record<string, string>;
   isDaySelected: boolean;
   onToggleDay: (d: ISODate) => void;
   hotPlace: string | null;
@@ -64,7 +67,7 @@ export const DayBlock = memo(function DayBlock({
   index,
   trip,
   planKey,
-  focused,
+  names = NO_NAMES,
   isDaySelected,
   onToggleDay,
   hotPlace,
@@ -135,8 +138,6 @@ export const DayBlock = memo(function DayBlock({
   // - check-in is when you get there (never before the hotel's 15:00): after the last stop and the ride back, or,
   //   on a landing day with no stops, once you are in from the airport.
   const afterBack: ReactNode[] = [];
-  const group = useContext(GroupContext)?.group;
-  const names = Object.fromEntries((group?.state.members ?? []).map((m) => [m.id, m.name]));
   const first = sim.rows[0];
   const leaveAt = first ? first.arrive - first.leg.min : null;
   events.forEach(({ b, e }, k) => {
@@ -169,14 +170,15 @@ export const DayBlock = memo(function DayBlock({
   });
   items.sort((a, b) => a.at - b.at);
   const w = sim.window;
-  const nameOf = (id: string) => group?.state.members.find((m) => m.id === id)?.name ?? 'Someone';
+  const nameOf = (id: string) => names[id] ?? 'Someone';
   const ep = dayEndpoints(trip, sim.date);
   const movedHotel = !!ep.start && !!ep.end && ep.start.name !== ep.end.name;
   const routeInfo = googleMapsDayUrl ? googleMapsDayUrl(sim.rows.map((r) => r.place), ep.start ?? undefined, ep.end ?? undefined) : null;
   return (
     <section
       id={`day-${sim.date}`}
-      className={`day ${over ? 'drop' : ''} ${focused ? '' : 'dim'}`}
+      data-day={sim.date}
+      className={`day ${over ? 'drop' : ''}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragEnter={() => onDragPreview(sim.date)}
       onDragLeave={() => setOver(false)}
@@ -274,7 +276,29 @@ export const DayBlock = memo(function DayBlock({
       ) : <div className="empty">{w.notHere === 'before' ? `Travel day: nothing to plan ${w.why}.` : w.notHere === 'after' ? 'After your flight home: nothing to plan.' : w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}
     </section>
   );
-});
+}, sameDay);
+
+/** Keys for each day of the trip: the day's plan, its name, note, start time, hotel ends and bookings, plus what the
+ *  move and swap menus list for every day. Built once per edit, so the comparison below is a string compare. */
+export function dayRenderKeys(trip: Trip, sims: DaySim[]): Record<ISODate, string> {
+  const menus = JSON.stringify([trip.start, trip.end, tripDays(trip.start, trip.end).map((d) => [trip.dayLabels?.[d] ?? '', dayCity(trip, d), (trip.days[d] ?? []).length > 0])]);
+  const shared = JSON.stringify([trip.base ?? null, trip.dayStart ?? null, trip.bookings]) + menus;
+  return Object.fromEntries(sims.map((s) => [s.date, JSON.stringify([s, trip.dayLabels?.[s.date] ?? '', trip.dayNotes?.[s.date] ?? '', trip.dayStarts?.[s.date] ?? null, dayEndpoints(trip, s.date), trip.days[s.date] ?? []]) + shared]));
+}
+
+const NO_NAMES: Record<string, string> = {};
+const PASS = new Set(['trip', 'sim', 'dayKey', 'hotPlace']);
+/** Redraw a day only when something it shows has changed. */
+function sameDay(a: DayProps, b: DayProps): boolean {
+  if (!a.dayKey || a.dayKey !== b.dayKey) return false;
+  for (const k of Object.keys(b) as (keyof DayProps)[]) if (!PASS.has(k) && a[k] !== b[k]) return false;
+  if (Object.keys(a).length !== Object.keys(b).length) return false;
+  if (a.hotPlace !== b.hotPlace) {
+    const here = (id: string | null) => !!id && b.sim.rows.some((r) => r.place.id === id);
+    if (here(a.hotPlace) || here(b.hotPlace)) return false;
+  }
+  return true;
+}
 
 /** A time of day; past midnight it says so instead of showing 25:16. */
 export function clock(m: number): string {
@@ -335,6 +359,7 @@ const StopRow = memo(function StopRow({
 } & Pick<DayProps, 'onDrop' | 'onDragStartId' | 'onDragPreview' | 'onDragFinish' | 'onMove' | 'onDir' | 'onFood' | 'onDur'>) {
   const p = r.place;
   const [dragging, setDragging] = useState(false);
+  const [durOpen, setDurOpen] = useState(false);
   const tags: ReactNode[] = [];
   if (p.fixed) tags.push(<span key="f" className="meta-inline lock">Ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
   r.problems.forEach((pr) => {
@@ -374,8 +399,10 @@ const StopRow = memo(function StopRow({
         <div className="t">{clock(r.start)}</div>
         <div>
           <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{onDur ? (
-            <select className="dur-pick" value={p.dur} onChange={(e) => onDur(p.id, +e.target.value)} aria-label={`Time at ${p.name}`} title="How long to spend here" onClick={(e) => e.stopPropagation()}>
-              {durChoices(p.dur).map((m) => <option key={m} value={m}>{dur(m)}</option>)}
+            // only the chosen length until someone reaches for it: 15 options on each of 130 stops slowed every redraw
+            <select className="dur-pick" value={p.dur} onChange={(e) => onDur(p.id, +e.target.value)} aria-label={`Time at ${p.name}`} title="How long to spend here"
+              onClick={(e) => e.stopPropagation()} onPointerDown={() => setDurOpen(true)} onFocus={() => setDurOpen(true)} onKeyDown={() => setDurOpen(true)}>
+              {(durOpen ? durChoices(p.dur) : [p.dur]).map((m) => <option key={m} value={m}>{dur(m)}</option>)}
             </select>
           ) : `${p.dur} min`}{p.fee ? ` · ¥${p.fee.toLocaleString()} entry` : ''}</small></div>
           <PlaceSocial placeId={p.id} />

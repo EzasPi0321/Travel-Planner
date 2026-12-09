@@ -25,7 +25,7 @@ import { hostOpenLink, hostTripLine, hostTrips, type HostTrip } from './collab/h
 import type { Booking, ISODate, LatLng, Place, Trip } from './types';
 import { FlightsPane } from './ui/FlightsPane';
 import { BookingsPane } from './ui/BookingsPane';
-import { Bucket, DayBlock, EVENT_LABEL } from './ui/DayBlock';
+import { Bucket, DayBlock, dayRenderKeys, EVENT_LABEL } from './ui/DayBlock';
 import { HotelFinderDrawer } from './ui/HotelFinderDrawer';
 import { IGear, INav, IUsers } from './ui/icons';
 import { MapErrorBoundary } from './ui/MapErrorBoundary';
@@ -304,7 +304,11 @@ export function App() {
     [displayTrip.bookings, days],
   );
 
+  // the day handlers read the trip from here, so they stay the same functions and an edit redraws only the days it changes
+  const live = useRef({ trip, byId, group });
+  live.current = { trip, byId, group };
   const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down') => {
+    const { trip, byId } = live.current;
     if (to === 'up' || to === 'down') {
       update((t) => {
         const d = Object.keys(t.days).find((k) => t.days[k].includes(id));
@@ -327,7 +331,7 @@ export function App() {
       return;
     }
     update((t) => movePlace(t, id, to));
-  }, [byId, trip, update]);
+  }, [update]);
 
   const flightCount = displayTrip.bookings.filter((b) => b.kind === 'flight').length;
   /** remove a flight or a hotel, with Undo in the banner */
@@ -339,6 +343,7 @@ export function App() {
 
   /** one day's start, or every day's: "every day" replaces each day's own start, so it asks first and offers Undo */
   const onStart = useCallback((d: ISODate | 'all', at: string | null) => {
+    const { trip, group } = live.current;
     if (d !== 'all') { update((t) => setDayStart(t, d, at)); return; }
     const own = Object.keys(trip.dayStarts ?? {}).length;
     const n = tripDays(trip.start, trip.end).length;
@@ -346,17 +351,18 @@ export function App() {
     const before = trip, after = setDayStart(trip, 'all', at);
     update((t) => setDayStart(t, 'all', at));
     setBanner({ text: `Every day now starts at ${at}.`, undo: { before, after } });
-  }, [trip, update, group]);
+  }, [update]);
   const onDur = useCallback((id: string, min: number) => update((t) => ({ ...t, places: t.places.map((p) => (p.id === id ? { ...p, dur: min } : p)) })), [update]);
   /** swap two days' plans, with Undo */
   const onSwap = useCallback((a: ISODate, b: ISODate) => {
+    const { trip, byId } = live.current;
     const before = trip, after = swapDays(trip, a, b);
     if (after === before) return;
     const all = tripDays(trip.start, trip.end);
     update((t) => swapDays(t, a, b));
     const kept = [a, b].flatMap((d) => (before.days[d] ?? []).filter((id) => byId.get(id)?.fixed?.date === d)).length;
     setBanner({ text: `Swapped Day ${all.indexOf(a) + 1} and Day ${all.indexOf(b) + 1}.${kept ? ` ${kept === 1 ? 'A ticketed stop stays' : `${kept} ticketed stops stay`} on ${kept === 1 ? 'its' : 'their'} date.` : ''}`, undo: { before, after } });
-  }, [trip, update, byId]);
+  }, [update]);
   const onLabel = useCallback((d: ISODate, label: string) => update((t) => setDayLabel(t, d, label)), [update]);
   const onNote = useCallback((d: ISODate, note: string) => update((t) => setDayNote(t, d, note)), [update]);
 
@@ -434,7 +440,16 @@ export function App() {
   const onAddPlaceOpen = useCallback(() => setModal({ kind: 'add', picked: null }), []);
   const onFood = useCallback((place: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => setModal({ kind: 'food', place, meal, at, date }), []);
   /** one Directions handler per day, kept between renders so tapping a day chip redraws only the days that change */
-  const dayDir = useMemo(() => Object.fromEntries(sims.map((x) => [x.date, (to: LatLng & { name: string }) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTrip, x.date).start ?? undefined })])), [sims, viewTrip]);
+  // the handlers read the latest trip from a ref, so they stay the same functions between edits
+  const viewTripRef = useRef(viewTrip);
+  viewTripRef.current = viewTrip;
+  const dayDates = sims.map((x) => x.date).join(',');
+  const dayDir = useMemo(() => Object.fromEntries(dayDates.split(',').map((date) => [date, (to: LatLng & { name: string }) => setModal({ kind: 'dir', to, base: dayEndpoints(viewTripRef.current, date).start ?? undefined })])), [dayDates]);
+  /** what each day shows, as text: a day redraws only when its own text changes, not on every edit to the trip */
+  // names by member id, the same object until someone joins, leaves or renames, so days don't redraw on every sync
+  const namesKey = JSON.stringify((group?.state.members ?? []).map((m) => [m.id, m.name]));
+  const memberNames = useMemo(() => Object.fromEntries(JSON.parse(namesKey) as [string, string][]), [namesKey]);
+  const dayKeys = useMemo(() => dayRenderKeys(viewTrip, sims), [viewTrip, sims]);
   const onDirWish = useCallback((to: LatLng & { name: string }) => setModal({ kind: 'dir', to }), []);
 
   return (
@@ -594,14 +609,17 @@ export function App() {
                   </span>
                 </div>
               )}
+              {/* the other days fade while one is in focus: done in CSS so picking a day does not redraw all of them */}
+              {focusDay && <style>{`.day[data-day]:not([data-day="${focusDay}"]) { opacity: 0.48; }`}</style>}
               {sims.map((s, i) => (
                 <DayBlock
                   key={s.date}
                   sim={s}
+                  dayKey={dayKeys[s.date]}
                   index={i}
                   trip={viewTrip}
                   planKey={planKey}
-                  focused={!focusDay || focusDay === s.date}
+                  names={memberNames}
                   isDaySelected={focusDay === s.date}
                   onToggleDay={onToggleDay}
                   hotPlace={hotPlace}
