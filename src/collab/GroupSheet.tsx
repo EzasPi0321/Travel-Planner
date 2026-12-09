@@ -267,7 +267,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
         {(name.trim() && (name.trim() !== group.me.name || color !== group.me.color)) && <button className="ghost" onClick={() => onRename({ ...group.me, name: name.trim(), color })}>Save my profile</button>}
         {myDeviceLink && (
           <>
-            <p className="note" style={{ marginTop: 12 }}>On your phone and your laptop? Open this link on your other device to be the same person there, so your votes and costs stay yours. It works like a key: keep it to yourself.</p>
+            <p className="note" style={{ marginTop: 12 }}>On your phone and your laptop? Open this link on your other device to be the same person there, so your comments and costs stay yours. It works like a key: keep it to yourself.</p>
             <div className="sharebox">
               <ILink />
               <input ref={deviceRef} readOnly value={myDeviceLink} aria-label="Your link for another device" onFocus={(e) => e.currentTarget.select()} />
@@ -336,7 +336,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
       <Sheet open={open} eyebrow="Your personal link" title={`Continue as ${self.name}`} onClose={onClose}
         foot={<button className="btn" disabled={busy} onClick={() => go({ id: self.id, name: self.name, color: self.color })}>{busy ? 'Opening…' : `Continue as ${self.name}`}</button>}>
         <div className="pad">
-          <div className="invite"><Avatar m={self} size={32} /><p style={{ margin: 0 }}>This device joins <b>{preview!.trip.name}</b> as you, {self.name}. Your votes and costs stay as one person.</p></div>
+          <div className="invite"><Avatar m={self} size={32} /><p style={{ margin: 0 }}>This device joins <b>{preview!.trip.name}</b> as you, {self.name}. Your comments and costs stay as one person.</p></div>
           {(error || err) && <div className="notes"><p>{error || err}</p></div>}
         </div>
       </Sheet>
@@ -355,8 +355,8 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
         {removedSelf && <div className="notes"><p>This personal link belonged to a member who was removed from this trip. You can still join below as someone new.</p></div>}
         {(error || err) && <div className="notes"><p>{error || err}</p></div>}
         <ProfileFields name={name} color={color} taken={taken} onName={setName} onColor={setColor} />
-        {twin && <div className="notes" role="status"><p><b>{twin.name} is already in this trip.</b> If that's you, don't join again: you'd become two people, and costs and votes would split between you. On the phone or computer you joined from, open Plan with friends and copy your link for another device, then open it here. If you're someone else, use a name friends can tell apart.</p></div>}
-        <p className="note">Your name and colour show next to the places you add, your votes and your costs. The app keeps nothing else about you. Your own trip on this device is kept and comes back if you leave.</p>
+        {twin && <div className="notes" role="status"><p><b>{twin.name} is already in this trip.</b> If that's you, don't join again: you'd become two people, and costs and comments would split between you. On the phone or computer you joined from, open Plan with friends and copy your link for another device, then open it here. If you're someone else, use a name friends can tell apart.</p></div>}
+        <p className="note">Your name and colour show next to the places you add, your comments and your costs. The app keeps nothing else about you. Your own trip on this device is kept and comes back if you leave.</p>
       </div>
     </Sheet>
   );

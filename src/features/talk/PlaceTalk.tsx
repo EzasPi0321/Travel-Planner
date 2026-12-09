@@ -1,8 +1,8 @@
-// Feature: votes and comments on places in a group trip. Cut with `talk: false` in src/features/index.ts.
+// Feature: comments on places in a group trip. Cut with `talk: false` in src/features/index.ts.
 import { createContext, useContext, useState } from 'react';
 import type { Place } from '../../types';
 import { Sheet } from '../../ui/Sheet';
-import { IChat, IHeart } from '../../ui/icons';
+import { IChat } from '../../ui/icons';
 import { Avatar } from '../../collab/GroupSheet';
 import { changeId, type Member } from '../../collab/changes';
 import type { Group } from '../../collab/useGroup';
@@ -11,47 +11,29 @@ export const GroupContext = createContext<{ group: Group; openTalk: (placeId: st
 
 const memberOf = (g: Group, id: string | undefined): Member | undefined => g.state.members.find((m) => m.id === id);
 
-/** Under a place: who added it, a vote button with the count, and the number of comments. Shows nothing outside a group. */
-const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
-
+/** Under a place: who added it and the number of comments. Shows nothing outside a group. */
 export function PlaceSocial({ placeId }: { placeId: string }) {
   const ctx = useContext(GroupContext);
   if (!ctx) return null;
   const { group: g, openTalk, talk } = ctx;
   const by = memberOf(g, g.state.addedBy[placeId]);
-  const voters = g.state.votes[placeId] ?? [];
-  const mine = voters.includes(g.me.id);
   const comments = g.state.comments.filter((c) => c.placeId === placeId).length;
-  // only what someone did: who added it (when it was not you), votes and comments once there are any.
-  // Voting and commenting themselves are in the stop's ⋮ menu.
+  // only what someone did: who added it (when it was not you), and comments once there are any.
+  // Commenting itself is in the stop's ⋮ menu.
   const other = by && by.id !== 'email' && by.id !== g.me.id;
-  const votes = talk && voters.length > 0, said = talk && comments > 0;
-  if (!other && !votes && !said) return null;
+  const said = talk && comments > 0;
+  if (!other && !said) return null;
   return (
     <div className="social">
       {other && <span className="by"><Avatar m={by} size={16} />{by.name}</span>}
-      {votes && TOUCH && (
-        // on a touch screen the count is only shown: a thumb tapping the stop would toggle the vote for the whole group
-        // (voting is in the stop's ⋮ menu)
-        <span className={`vote ${mine ? 'on' : ''}`} aria-label={`${voters.length} vote${voters.length === 1 ? '' : 's'}${mine ? ', including yours' : ''}`}>
-          <IHeart filled={mine} /><span>{voters.length}</span>
-        </span>
-      )}
-      {votes && !TOUCH && (
-        <button className={`vote ${mine ? 'on' : ''}`} aria-pressed={mine} aria-label={`${voters.length} vote${voters.length === 1 ? '' : 's'}${mine ? ', including yours. Remove your vote' : '. Add your vote'}`}
-          onClick={() => g.act({ kind: 'vote', placeId, on: !mine })}>
-          <IHeart filled={mine} /><span>{voters.length}</span>
-        </button>
-      )}
       {said && <button className="vote" aria-label={`${comments} comment${comments === 1 ? '' : 's'}. Open`} onClick={() => openTalk(placeId)}><IChat /><span>{comments}</span></button>}
     </div>
   );
 }
 
-/** Votes and the comment thread for one place. */
+/** The comment thread for one place. */
 export function TalkSheet({ open = true, place, group: g, onClose }: { open?: boolean; place: Place; group: Group; onClose: () => void }) {
   const [text, setText] = useState('');
-  const voters = (g.state.votes[place.id] ?? []).map((id) => memberOf(g, id)).filter((m): m is Member => !!m);
   const thread = g.state.comments.filter((c) => c.placeId === place.id);
   const send = () => {
     const t = text.trim();
@@ -60,13 +42,12 @@ export function TalkSheet({ open = true, place, group: g, onClose }: { open?: bo
     setText('');
   };
   return (
-    <Sheet open={open} eyebrow="Votes and comments" title={place.name} onClose={onClose}
+    <Sheet open={open} eyebrow="Comments" title={place.name} onClose={onClose}
       foot={<>
         <input className="talk-input" value={text} maxLength={500} placeholder="Add a comment" aria-label="Comment" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} />
         <button className="btn" disabled={!text.trim()} onClick={send}>Send</button>
       </>}>
       <div className="pad">
-        <p className="note" style={{ marginTop: 0 }}>{voters.length ? <>{voters.map((m) => m.name).join(', ')} {voters.length === 1 ? 'wants' : 'want'} to go.</> : 'No votes yet.'}</p>
         {thread.length ? (
           <ul className="thread">
             {thread.map((c) => { const m = memberOf(g, c.author); return (

@@ -15,7 +15,7 @@ export const FEATURES = {
   expenses: true, // Money tab: shared costs in yen, AUD or USD, settle up
   calendar: true, // Add to calendar: the plan as an .ics file
   group: true, // Plan with friends: share link, profiles, change log sync (src/collab)
-  talk: true, // votes and comments on places in a group trip (src/features/talk)
+  talk: true, // comments on places in a group trip (src/features/talk)
   checklist: true, // "Before you go" checklist on the Bookings tab, shared in a group (src/features/checklist)
   datePoll: false, // off at the owner's request. "When can everyone go?" date availability poll in GroupSheet (src/features/datepoll)
   exportRoute: true, // Multi-stop Google Maps route & itinerary copy (src/features/export)

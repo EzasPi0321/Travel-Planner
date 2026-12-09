@@ -9,6 +9,7 @@ import { themes, defaultThemeSlug, themeModes } from './astryx-themes';
 import './styles.css';
 import { App } from './App';
 import { installMapsLinks } from './ui/openMaps';
+import { installKeyboardInset } from './ui/keyboardInset';
 
 // When the trip server rebuilds the app (npm run friends), an open page still points at the old files, so a part
 // loaded later (Claude hotel ideas, a sheet) is missing and fails with "Failed to fetch dynamically imported module".
@@ -29,6 +30,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 // on an iPhone, Google Maps links open the app with the route in it
 installMapsLinks();
+installKeyboardInset();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

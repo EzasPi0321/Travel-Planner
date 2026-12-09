@@ -62,6 +62,8 @@ export interface DayProps {
   onLabel?: (d: ISODate, label: string) => void;
   /** a note for the whole day; blank clears it */
   onNote?: (d: ISODate, note: string) => void;
+  /** on a touch screen the note opens in a sheet that sits above the keyboard, not as a box in the middle of the list */
+  onNoteSheet?: (d: ISODate) => void;
   /** when a day starts ("07:30"), for one day or 'all'; null goes back to the usual */
   onStart?: (d: ISODate | 'all', at: string | null) => void;
   /** how long to spend at a stop, in minutes */
@@ -90,6 +92,7 @@ export const DayBlock = memo(function DayBlock({
   onFood,
   onLabel,
   onNote,
+  onNoteSheet,
   onStart,
   onDur,
   onSwap,
@@ -101,6 +104,7 @@ export const DayBlock = memo(function DayBlock({
   const [noting, setNoting] = useState(false);
   const dayNote = trip.dayNotes?.[sim.date] ?? '';
   const saveNote = (v: string) => { setNoting(false); if (v.trim() !== dayNote) onNote?.(sim.date, v); };
+  const editNote = () => (PHONE && onNoteSheet ? onNoteSheet(sim.date) : setNoting(true));
   // every flight leg on this day shows, abroad ones too ("Fly out of Sydney"): only legs in Japan shape the plan
   // a connection (land at CAN, fly on from CAN) is one "Change planes" row: the landing carries it, the departure is left out
   const { changeAt, skip } = tripConnections(trip.bookings);
@@ -225,7 +229,7 @@ export const DayBlock = memo(function DayBlock({
         {/* naming, a note, "start every day at", and swapping: once-a-trip things, so one menu instead of four buttons */}
         {!naming && <DayMenu date={sim.date} n={index + 1} trip={trip} label={label}
           onName={onLabel ? () => setNaming(true) : undefined}
-          onNote={onNote && !dayNote && !noting ? () => setNoting(true) : undefined}
+          onNote={onNote && !dayNote && !noting ? editNote : undefined}
           onAllStart={onStart && trip.dayStarts?.[sim.date] ? () => onStart('all', toHM(dayStartOf(trip, sim.date))) : undefined}
           onSwap={onSwap} />}
         {/* every day has the same two lines: title and menu, then start time and travel (it used to wrap differently by name length) */}
@@ -264,7 +268,7 @@ export const DayBlock = memo(function DayBlock({
         />
       ) : dayNote ? (
         onNote
-          ? <button type="button" className="day-note" onClick={() => setNoting(true)} title={`Edit the note for Day ${index + 1} (clear it to remove)`} aria-label={`Note for Day ${index + 1}: ${dayNote}. Edit`}>{dayNote}</button>
+          ? <button type="button" className="day-note" onClick={editNote} title={`Edit the note for Day ${index + 1} (clear it to remove)`} aria-label={`Note for Day ${index + 1}: ${dayNote}. Edit`}>{dayNote}</button>
           : <p className="day-note">{dayNote}</p>
       ) : null}
       {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
@@ -452,10 +456,9 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   // each day says which city it is in, and moving a stop to a day in another city asks first
   const mine = place ? place.city ?? 'Tokyo' : '';
   const talk: DropdownMenuOption[] = social?.talk ? (() => {
-    const g = social.group, mineVote = (g.state.votes[id] ?? []).includes(g.me.id);
+    const g = social.group;
     const n = g.state.comments.filter((c) => c.placeId === id).length;
     return [
-      { id: 'vote', label: mineVote ? 'Remove my vote' : 'Vote for this', onClick: () => g.act({ kind: 'vote', placeId: id, on: !mineVote }) },
       { id: 'talk', label: n ? `Comments (${n})` : 'Comment…', onClick: () => social.openTalk(id) },
       { type: 'divider' as const },
     ];
@@ -489,7 +492,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   ];
   return (
     <MoreMenu
-      label={talk.length ? `${name}: vote, comment, move` : `Move ${name}`}
+      label={talk.length ? `${name}: comment, move` : `Move ${name}`}
       icon={<IMove />}
       items={items}
       placement="below"

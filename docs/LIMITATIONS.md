@@ -164,3 +164,16 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   shown as text; voting stays in the ⋮ menu.
 - Looked at, not changed: removing a flight has Undo; the who-is-on-this-flight pills are labelled toggles on a card
   with nothing else to tap; Directions and ⋮ are 32 px with an enlarged hit area.
+- **Writing a day note on a phone was cramped** (screenshot from an iPhone, 10 Dec): the box opened in the middle of
+  the list and the keyboard and its ˄ ˅ ✓ bar covered half of it, with no visible way to save. The app never scrolls
+  the page, so the browser could not lift the box above the keyboard. fixed: on a touch screen "Add a note" and
+  tapping a note open a "Note for Day 3" sheet with a 16px box (iOS does not zoom) and a full-width Save button.
+  Closing it any way keeps what was typed; clearing the text removes the note. Every bottom sheet now sits on top of
+  the keyboard (`src/ui/keyboardInset.ts` tracks its height), which also helps the comment box. A mouse keeps the
+  inline box.
+- **Voting removed** (owner's call, 10 Dec): no vote item in a stop's menu, no vote counts under stops, and the
+  comments sheet no longer lists who wants to go. The group's data still accepts the `vote` change, so an older copy
+  of the app on someone's phone is not refused by the server; nothing shows it.
+- **Menus opened from inside a day had their title pushed against the left edge** on phones: the day header's
+  style (`.day h3`, with negative margins for the pinned header) also hit the menu's own heading. fixed: those rules
+  now apply only to the day's own header (`.day > h3`).

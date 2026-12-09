@@ -39,6 +39,7 @@ const MapView = lazy(() => import('./ui/MapView').then((m) => ({ default: m.MapV
 const ImportSheet = lazy(() => import('./ui/ImportSheet').then((m) => ({ default: m.ImportSheet })));
 const AddPlaceSheet = lazy(() => import('./ui/AddPlaceSheet').then((m) => ({ default: m.AddPlaceSheet })));
 const LengthSheet = lazy(() => import('./ui/LengthSheet').then((m) => ({ default: m.LengthSheet })));
+import { NoteSheet } from './ui/NoteSheet';
 const DirectionsSheet = lazy(() => import('./ui/DirectionsSheet').then((m) => ({ default: m.DirectionsSheet })));
 const SettingsSheet = lazy(() => import('./ui/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
 const GroupSheet = lazy(() => import('./collab/GroupSheet').then((m) => ({ default: m.GroupSheet })));
@@ -55,7 +56,7 @@ if (import.meta.env.PROD && typeof window !== 'undefined') {
 type Modal =
   | { kind: 'import' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
   | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string }; prev?: LatLng & { name: string }; day?: true; back?: true } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number; date?: ISODate }
-  | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | { kind: 'length'; placeId: string } | null;
+  | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | { kind: 'length'; placeId: string } | { kind: 'note'; date: ISODate } | null;
 
 export function App() {
   const local = useTrip(servedByTripServer() ? emptyTrip : seedTrip);
@@ -380,6 +381,7 @@ export function App() {
   }, [update]);
   const onLabel = useCallback((d: ISODate, label: string) => update((t) => setDayLabel(t, d, label)), [update]);
   const onNote = useCallback((d: ISODate, note: string) => update((t) => setDayNote(t, d, note)), [update]);
+  const onNoteSheet = useCallback((d: ISODate) => setModal({ kind: 'note', date: d }), []);
 
   // the picked day's chip scrolls into the one-row day filter on phones
   useEffect(() => {
@@ -721,6 +723,7 @@ export function App() {
                   onFood={onFood}
                   onLabel={previewingJoin ? undefined : onLabel}
                   onNote={previewingJoin ? undefined : onNote}
+                  onNoteSheet={onNoteSheet}
                   onStart={previewingJoin ? undefined : onStart}
                   onDur={previewingJoin ? undefined : onDur}
                   onSwap={previewingJoin ? undefined : onSwap}
@@ -863,6 +866,12 @@ export function App() {
               onClose={() => { setModal(null); window.history.replaceState(null, '', window.location.pathname); }}
             />
           )}
+          {shownModal?.kind === 'note' && (() => {
+            const i = sims.findIndex((x) => x.date === shownModal.date);
+            const label = viewTrip.dayLabels?.[shownModal.date];
+            return <NoteSheet open={modal?.kind === 'note'} title={`Note for Day ${i + 1}${label ? ` · ${label}` : ''}`} note={viewTrip.dayNotes?.[shownModal.date] ?? ''}
+              onSave={(v) => { if (v.trim() !== (viewTrip.dayNotes?.[shownModal.date] ?? '')) onNote(shownModal.date, v); setModal(null); }} />;
+          })()}
           {shownModal?.kind === 'length' && (() => {
             const p = viewTrip.places.find((x) => x.id === shownModal.placeId);
             return p ? <LengthSheet open={modal?.kind === 'length'} place={p} onPick={(m) => { onDur(p.id, m); setModal(null); }} onClose={() => setModal(null)} /> : null;
@@ -907,7 +916,7 @@ function SavedTrips({ trips, onOpen }: { trips: HostTrip[]; onOpen: (t: HostTrip
               // anyone at this computer could otherwise speak for a friend with one tap: the other people sit behind a confirm
               <select className="linkbtn" aria-label={`Open ${t.name} as someone else`} value="" onChange={(e) => {
                 const m = t.members.find((x) => x.id === e.target.value);
-                if (m && window.confirm(`Open ${t.name} as ${m.name}? Your votes, comments and changes will show as ${m.name}'s.`)) onOpen(t, m.id);
+                if (m && window.confirm(`Open ${t.name} as ${m.name}? Your comments and changes will show as ${m.name}'s.`)) onOpen(t, m.id);
               }}>
                 <option value="">Someone else…</option>
                 {t.members.slice(1).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
