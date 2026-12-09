@@ -43,6 +43,8 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'bookingWho': return `${who} changed who is on ${s.trip.bookings.find((b) => b.id === c.id)?.title ?? 'a flight'}`;
     case 'setAdmin': return c.on ? `${who} made ${memberName(s, c.id)} an admin` : `${who} took admin rights from ${memberName(s, c.id)}`;
     case 'removeMember': return `${who} removed ${memberName(s, c.id)} from the trip`;
+    case 'guestName': return c.name ? `${who} named Guest ${c.id.slice(6)} "${c.name}"` : `${who} took the name off Guest ${c.id.slice(6)}`;
+    case 'claimGuest': return `${who} took over the costs of ${s.guests?.[c.id]?.name ?? `Guest ${c.id.slice(6)}`}`;
   }
 }
 

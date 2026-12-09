@@ -31,6 +31,13 @@ export function impliedCities(t: Pick<Trip, 'places'>): string[] {
   return fromPlaces.length ? fromPlaces : ['Tokyo'];
 }
 
+/** Cities the trip has stops in that are not listed yet, the ones with the most stops first. */
+export function cityOffers(places: { city?: string }[], listed: string[]): string[] {
+  const n = new Map<string, number>();
+  for (const p of places) if (p.city && !listed.some((x) => x.toLowerCase() === p.city!.toLowerCase())) n.set(p.city, (n.get(p.city) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+}
+
 /** "Ideas for your cities": list the cities, ask Claude, add or pass on each idea. */
 export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
   const group = useContext(GroupContext)?.group;
@@ -47,7 +54,8 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const showSpin = useDelayedBusy(busy);
-  const fromPlaces = [...new Set(trip.places.map((p) => p.city).filter((c): c is string => !!c))].filter((c) => !cities.some((x) => x.toLowerCase() === c.toLowerCase()));
+  // cities the trip has stops in but not listed yet, the ones with the most stops first (Osaka before a one-stop town)
+  const fromPlaces = cityOffers(trip.places, cities);
 
   const addCity = (raw: string) => {
     const c = cityName(raw.trim().replace(/\s+/g, ' ').slice(0, 60));

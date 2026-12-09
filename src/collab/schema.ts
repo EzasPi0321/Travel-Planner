@@ -12,6 +12,8 @@ const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
 const text = (n: number) => z.string().max(n);
 const bucket = z.union([isoDate, z.literal('wish'), z.literal('unplaced')]);
+/** a traveller not in the app: guest-1 … guest-60 */
+const guest = z.string().regex(/^guest-([1-9]|[1-5]\d|60)$/);
 const named = z.object({ lat, lng, name: z.string().min(1).max(120) });
 
 const placeFields = {
@@ -104,6 +106,8 @@ export const changeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('datePoll'), dates: z.array(isoDate).max(60) }),
   z.object({ kind: z.literal('setAdmin'), id, on: z.boolean() }),
   z.object({ kind: z.literal('removeMember'), id }),
+  z.object({ kind: z.literal('guestName'), id: guest, name: z.string().trim().min(1).max(20).nullable() }).strict(),
+  z.object({ kind: z.literal('claimGuest'), id: guest }).strict(),
 ]);
 
 export const envelopeSchema = z.object({ id, author: z.string().min(1).max(40), at: text(40), change: changeSchema });

@@ -52,7 +52,11 @@ export type Change =
   /** admins only: give or take admin rights (a trip always keeps at least one admin) */
   | { kind: 'setAdmin'; id: string; on: boolean }
   /** admins only: take a member out of the trip; their changes and a rejoin under that profile are refused from then on */
-  | { kind: 'removeMember'; id: string };
+  | { kind: 'removeMember'; id: string }
+  /** a traveller not in the app (guest-1, guest-2…): any member may name them; null goes back to "Guest 1" */
+  | { kind: 'guestName'; id: string; name: string | null }
+  /** the author says a guest was them: the guest's costs become the author's, once */
+  | { kind: 'claimGuest'; id: string };
 
 export interface Envelope { id: string; author: string; at: string; change: Change }
 
@@ -80,6 +84,19 @@ export interface SharedState {
   admins?: string[];
   /** members an admin took out of the trip: kept in members so their costs still settle, but they can no longer edit */
   removed?: string[];
+  /** travellers not in the app, by guest id: the name the group gave them, and who took over their costs */
+  guests?: Record<string, { name?: string; claimedBy?: string }>;
+}
+
+/** What a guest is called: the name the group gave them, or "Guest 1". */
+export const guestName = (s: Pick<SharedState, 'guests'>, id: string) => s.guests?.[id]?.name ?? `Guest ${id.slice(6)}`;
+/** The guests the trip has room for: travellers beyond the members, numbered guest-1, guest-2…, skipping any guest
+ *  someone already said was them, so the names and costs of the others never shift when a friend joins. */
+export function guestIds(s: Pick<SharedState, 'guests' | 'members' | 'removed'>, travellers: number): string[] {
+  const n = Math.max(0, travellers - activeMembers(s).length);
+  const out: string[] = [];
+  for (let i = 1; out.length < n && i <= 60; i++) if (!s.guests?.[`guest-${i}`]?.claimedBy) out.push(`guest-${i}`);
+  return out;
 }
 
 /** The trip's admins: the stored list, or for a trip from before admins existed, the person who started it
@@ -156,6 +173,23 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
       if (!admins.includes(e.author) || c.id === e.author || !activeMembers(s).some((m) => m.id === c.id)) return s;
       next.admins = admins.filter((x) => x !== c.id);
       next.removed = [...(s.removed ?? []), c.id];
+      break;
+    }
+    case 'guestName': {
+      const cur = s.guests?.[c.id];
+      if (cur?.claimedBy) return s;
+      const { name: _n, ...rest } = cur ?? {}; void _n;
+      next.guests = { ...(s.guests ?? {}), [c.id]: c.name ? { ...rest, name: c.name } : rest };
+      break;
+    }
+    case 'claimGuest': {
+      if (s.guests?.[c.id]?.claimedBy) return s;
+      const me = e.author;
+      next.expenses = s.expenses.map((x) => {
+        if (x.paidBy !== c.id && !x.split.includes(c.id)) return x;
+        return { ...x, paidBy: x.paidBy === c.id ? me : x.paidBy, split: [...new Set(x.split.map((id) => (id === c.id ? me : id)))] };
+      });
+      next.guests = { ...(s.guests ?? {}), [c.id]: { ...(s.guests?.[c.id] ?? {}), claimedBy: me } };
       break;
     }
     case 'profile':

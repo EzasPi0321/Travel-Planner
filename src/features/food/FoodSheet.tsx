@@ -110,18 +110,20 @@ export function FoodSheet({ open = true, place, meal, at, date, onClose }: { ope
 
   const spots = load.state === 'live' ? load.spots : [];
   const when = `${meal} at ${toHM(at % 1440)}`;
+  // a meal placeholder is called "Dinner": name where it is instead ("Food near Asakusa", not "Food near Dinner")
+  const here = /^(breakfast|lunch|dinner)$/i.test(place.name.trim()) ? place.area ?? place.city ?? 'this stop' : place.name;
   return (
-    <Sheet open={open} eyebrow={`${meal === 'lunch' ? 'Lunch' : 'Dinner'} near stop · ${toHM(at % 1440)}`} title={`Food near ${place.name}`} onClose={onClose}>
+    <Sheet open={open} eyebrow={`${meal === 'lunch' ? 'Lunch' : 'Dinner'} near stop · ${toHM(at % 1440)}`} title={`Food near ${here}`} onClose={onClose}>
       <div className="pad">
-        <p className="note" style={{ marginTop: 0 }}>
+        {load.state !== 'sample' && <p className="note" style={{ marginTop: 0 }}>
           Google ratings, best first: a high rating from many reviews beats a perfect one from a few. Tabelog has no public ratings feed, so
           each card links to a Tabelog search: 3.5+ there is top tier.
-        </p>
-        {load.state === 'loading' && <p className="note" role="status">Finding restaurants near {place.name}…</p>}
+        </p>}
+        {load.state === 'loading' && <p className="note" role="status">Finding restaurants near {here}…</p>}
         {load.state === 'sample' && (
           <>
-            <p className="notes" role="status"><b>No ratings here right now.</b> {load.why} Search right around {place.name} instead: each opens Google Maps there, with real places, ratings and opening hours.</p>
-            <div className="food-searches" role="list" aria-label={`Food searches near ${place.name}`}>
+            <p className="notes" role="status"><b>No ratings here right now.</b> {load.why} Search right around {here} instead: each opens Google Maps there, with real places, ratings and opening hours.</p>
+            <div className="food-searches" role="list" aria-label={`Food searches near ${here}`}>
               {SEARCHES[meal].map((k) => (
                 <a key={k} role="listitem" className="chip" href={searchNear(k, place)} target="_blank" rel="noopener noreferrer">{k} nearby</a>
               ))}

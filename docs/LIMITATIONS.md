@@ -8,21 +8,27 @@ Status: **fixed** (in the working tree or deployed), **open** (still a limit), *
 ## Money
 
 - **Travellers who have not joined could not share costs.** fixed. A group trip of 4 with 2 people in the app split
-  every cost two ways. The travellers beyond the members now show as "Traveller 3", "Traveller 4" and can pay and
-  share costs.
-- **A guest's costs stay with the guest after they join.** open. When Traveller 3 later joins under their own name,
-  their earlier costs still read "Traveller 3"; there is no way to hand them over yet.
-- **Guest names are numbers.** open. "Traveller 3" cannot be renamed in a group trip (names come from profiles).
+  every cost two ways. The travellers beyond the members now show as guests and can pay and share costs.
+- **A guest's costs stayed with the guest after they joined.** fixed. Under Money, Names and rates, the friend who
+  was a guest taps "These are mine" and that guest's costs become theirs, for everyone.
+- **Guests could not be named, and their names shifted when a friend joined** ("Traveller 3" became "Traveller 4").
+  fixed: guests are "Guest 1", "Guest 2", anyone in the group can rename them, and a guest keeps its name and costs
+  when someone else joins. A guest who owes money now also shows in the settle-up warning before removing someone.
 - **"Rate of 08/12" could be read as August.** fixed: "rate of 8 Dec".
 
 ## Food
 
 - **No Google key meant made-up restaurants.** fixed. The sheet showed four invented "sample" places. It now offers
   searches right around the stop (Ramen nearby, Izakaya nearby…) that open Google Maps there with real places.
+- **The food sheet said "Food near Dinner"** for a meal placeholder, and opened with a note about Google ratings even
+  when it had none. fixed: "Food near Asakusa", and the ratings note shows only when there are ratings.
 - **Tabelog scores are not shown.** by design. Tabelog has no public API and forbids scraping, so the app links to a
   Tabelog search.
 
 ## Map and planning
+
+- **"Ideas for your cities" offered Kusatsu and Fujisawa but not Osaka**, where the trip spends four days: it took the
+  first four cities in the order places were added. fixed: the cities with the most stops come first.
 
 - **Days with no hotel have no ride to the first stop or back from the last.** by design (owner's call, 9 Dec).
 - **Settings still offered a "Start from" area that no longer did anything.** fixed: removed, and the note says how
@@ -46,6 +52,9 @@ Status: **fixed** (in the working tree or deployed), **open** (still a limit), *
 ## Flights
 
 - **Round trips were named after the connection** ("SYD ⇄ CAN"). fixed in 0a9c97e: "SYD ⇄ HND".
+- **A connection took three rows in the day** (land at CAN, fly out of CAN, land in Tokyo). fixed: one "Change
+  planes at CAN · CZ385 leaves 08:50, 3h 45m later" row, then the landing. The printed and text itineraries say the
+  same.
 
 ## Group
 
@@ -82,6 +91,8 @@ Status: **fixed** (in the working tree or deployed), **open** (still a limit), *
 - **No quick way to today on a long trip.** fixed: a "Today" chip during the trip.
 - **The hotel form stayed open after leaving Bookings.** fixed: leaving the tab closes it.
 - **"Open on Sat" tags on stops with nothing wrong.** fixed: removed; tags only show something to act on.
+- **A day's ⋮ menu listed 24 "Swap with Day N" lines** on a 25-day trip, longer than a phone screen. fixed: the three
+  days either side, then "Swap with another day (18 more)…", which opens the menu again with every day.
 - **Travellers stopped at 12.** fixed: up to 30.
 - **Day headers differed by name length** (Start and ⋮ on the title line for short names, wrapped under for long ones).
   fixed: every day has the title with ⋮ at its right, then "Start 08:30 · travel" on the line below.

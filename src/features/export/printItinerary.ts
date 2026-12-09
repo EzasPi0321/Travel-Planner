@@ -1,4 +1,5 @@
 import { fmtDay, toHM, toMin } from '../../dates';
+import { changeText, tripConnections } from '../../plan/connections';
 import { simulateTrip } from '../../plan/trip';
 import type { Leg } from '../../plan/geo';
 import { LUNCH_MIN, type Row } from '../../plan/schedule';
@@ -36,14 +37,16 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
   const who = (b: Booking) => (b.kind === 'flight' ? whoOnFlight(b, names) : null);
   const sims = simulateTrip(trip);
   const events = new Map<ISODate, { e: BookingEvent; b: Booking }[]>();
-  for (const b of trip.bookings) for (const e of b.events) events.set(e.date, [...(events.get(e.date) ?? []), { e, b }]);
+  // a connection is one "Change planes" line: the landing carries it, the flight out of the same airport is left out
+  const { changeAt, skip } = tripConnections(trip.bookings);
+  for (const b of trip.bookings) for (const e of b.events) if (!skip.has(e)) events.set(e.date, [...(events.get(e.date) ?? []), { e, b }]);
   const label = (d: ISODate) => trip.dayLabels?.[d]?.trim() || '';
 
   const glance = sims.map((s, i) => {
     // every flight that day, then the first stops
     const flights = (events.get(s.date) ?? []).filter(({ e }) => e.type === 'arrive' || e.type === 'depart')
       .sort((x, y) => x.e.time.localeCompare(y.e.time))
-      .map(({ e }) => `${e.type === 'depart' ? 'Fly' : 'Land'} ${e.time} · ${e.where}`);
+      .map(({ e }) => (changeAt.has(e) ? `Change planes ${e.time} ${changeText(changeAt.get(e)!)}` : `${e.type === 'depart' ? 'Fly' : 'Land'} ${e.time} · ${e.where}`));
     const stops = s.rows.map((r) => r.place.name).filter((n) => !isBook(n) && !isMeal(n));
     const shown = Math.max(0, 3 - flights.length), more = stops.length - shown;
     return `<tr><td class=n>${i + 1}</td><td class=dt>${esc(fmtDay(s.date))}</td><td class=lb>${esc(label(s.date))}</td>`
@@ -79,7 +82,7 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
     let si = 0;
     for (const { e, b } of evs) {
       while (si < s.rows.length && s.rows[si].start <= toMin(e.time)) rows.push(stopRow(s.rows[si++]));
-      rows.push(`<tr class=event><td class=time>${esc(e.time)}</td><td colspan=2>${esc(eventText(e, b, who(b)))}</td></tr>`);
+      rows.push(`<tr class=event><td class=time>${esc(e.time)}</td><td colspan=2>${esc(changeAt.has(e) ? `✈ Change planes ${changeText(changeAt.get(e)!)}` : eventText(e, b, who(b)))}</td></tr>`);
     }
     while (si < s.rows.length) rows.push(stopRow(s.rows[si++]));
     if (!rows.length) rows.push('<tr><td class=time></td><td colspan=2 class=muted>Nothing planned</td></tr>');

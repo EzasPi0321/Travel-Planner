@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { balances, convert, dayRate, DEFAULT_RATES, fmtAud, fmtYen, settle, toCents, type Currency, type Expense, type Wallet } from './money';
 import { Expander, RollingNumber, useShake } from '../../ui/motion';
 import { fmtDay } from '../../dates';
-import { activeMembers } from '../../collab/changes';
+import { activeMembers, guestIds as roomFor, guestName } from '../../collab/changes';
 import { GroupContext } from '../talk/PlaceTalk';
 
 const KEY = 'travel-planner.wallet.v1';
@@ -30,17 +30,18 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   // In a group trip the costs are the group's: shared through the change log and credited to members by id.
   // Removed members only stay in the list when an existing cost names them, so past costs still settle.
   const g = useContext(GroupContext)?.group ?? null;
-  // Travellers who have not joined in the app still pay and share costs: the trip's traveller count beyond the
-  // members becomes "Traveller 3", "Traveller 4", with ids guest-1, guest-2 that every device works out the same way.
-  const guestCount = g ? Math.max(0, travellers - activeMembers(g.state).filter((m) => m.id !== 'email').length) : 0;
-  const guestIds = new Set(Array.from({ length: guestCount }, (_, i) => `guest-${i + 1}`));
+  // Travellers who have not joined in the app still pay and share costs, as "Guest 1", "Guest 2" (the group can rename
+  // them), with ids guest-1, guest-2 that every device works out the same way. A friend who joins later says which guest
+  // they were, and that guest's costs become theirs.
+  const guestIds = new Set(g ? roomFor(g.state, travellers) : []);
+  const guestCount = guestIds.size;
   const members: { id: string; name: string }[] = g ? (() => {
     const active = new Set(activeMembers(g.state).map((m) => m.id));
     const inCost = new Set(g.state.expenses.flatMap((x) => [x.paidBy, ...x.split]));
     const real = g.state.members.filter((m) => m.id !== 'email' && (active.has(m.id) || inCost.has(m.id)));
     const guests = [...new Set([...guestIds, ...[...inCost].filter((id) => id.startsWith('guest-'))])]
       .sort((a, b) => +a.slice(6) - +b.slice(6))
-      .map((id) => ({ id, name: `Traveller ${activeMembers(g.state).filter((m) => m.id !== 'email').length + +id.slice(6)}` }));
+      .map((id) => ({ id, name: guestName(g.state, id) }));
     return [...real, ...guests];
   })() : [];
   const indexOf = (id: string) => { const i = members.findIndex((m) => m.id === id); return i < 0 ? members.length : i; };
@@ -212,13 +213,32 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       )) : <div className="empty">No costs logged</div>}
 
       <h2>Names and rates</h2>
-      {g ? <p className="note">Names come from each person's profile in the group.{guestCount ? ` Travellers who have not joined show as Traveller ${everyone.length - guestCount + 1}${guestCount > 1 ? `–${everyone.length}` : ''}: share the trip link so they can join under their own name.` : ''}</p> : <>{w.people.map((p, i) => <label key={i} className="fr"><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}</>}
+      {g ? <>
+        <p className="note">Names come from each person's profile in the group.{guestCount ? ' Travellers who have not joined yet are guests: give them a name here, and share the trip link so they can join.' : ''}</p>
+        {members.filter((m) => m.id.startsWith('guest-')).map((m) => {
+          const costs = g.state.expenses.filter((x) => x.paidBy === m.id || x.split.includes(m.id)).length;
+          return (
+            <div key={m.id} className="fr"><span>{`Guest ${m.id.slice(6)}`}{guestIds.has(m.id) ? '' : ' (no longer in the trip)'}</span><div className="two">
+              <GuestNameInput key={`${m.id}-${m.name}`} value={m.name} fallback={`Guest ${m.id.slice(6)}`} onSet={(v) => g.act({ kind: 'guestName', id: m.id, name: v })} />
+              {costs > 0 && <button type="button" className="chip" title={`Move ${m.name}'s ${costs} cost${costs > 1 ? 's' : ''} to you`}
+                onClick={() => { if (window.confirm(`Were you ${m.name}? Their ${costs} cost${costs > 1 ? 's' : ''} become yours, for everyone. This cannot be undone.`)) g.act({ kind: 'claimGuest', id: m.id }); }}>These are mine</button>}
+            </div></div>
+          );
+        })}
+      </> : <>{w.people.map((p, i) => <label key={i} className="fr"><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}</>}
       {(['AUD', 'USD'] as Currency[]).map((c) => (
         <RateInput key={`${c}-${w.rates[c]}`} c={c} value={w.rates[c]} onSet={(v) => { if (v !== w.rates[c]) setW({ ...w, rates: { ...w.rates, [c]: v } }); }} />
       ))}
       <p className="note">Each cost is converted to AUD with the day's published rate when it is added, and keeps that rate. These rates (yen per unit) are used only when the day's rate cannot be fetched. Shares are in whole cents, so nobody is left a cent short.</p>
     </div>
   );
+}
+
+/** A guest's name is sent when the user leaves the field, like a rate; an empty name goes back to "Guest 1". */
+function GuestNameInput({ value, fallback, onSet }: { value: string; fallback: string; onSet: (v: string | null) => void }) {
+  const [text, setText] = useState(value);
+  const commit = () => { const v = text.trim().slice(0, 20); if (v === value) return; onSet(!v || v === fallback ? null : v); if (!v) setText(fallback); };
+  return <input aria-label={`Name for ${value}`} value={text} maxLength={20} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />;
 }
 
 /** A rate is sent when the user leaves the field or presses Enter, not per keystroke: in a group each send is a change

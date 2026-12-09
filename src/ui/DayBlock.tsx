@@ -1,4 +1,4 @@
-import { memo, useContext, useState, type DragEvent, type ReactNode } from 'react';
+import { memo, useContext, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { dur, fmtDay, hm, hoursText, toHM, toMin, tripDays } from '../dates';
@@ -12,6 +12,7 @@ import { whoOnFlight } from '../plan/who';
 import { modeLabel } from '../plan/geo';
 import { DAY_NOTE_MAX } from '../plan/trip';
 import { IChevronDown, IMove, INav } from './icons';
+import { changeText, tripConnections } from '../plan/connections';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   arrive: 'Land',
@@ -97,7 +98,9 @@ export const DayBlock = memo(function DayBlock({
   const dayNote = trip.dayNotes?.[sim.date] ?? '';
   const saveNote = (v: string) => { setNoting(false); if (v.trim() !== dayNote) onNote?.(sim.date, v); };
   // every flight leg on this day shows, abroad ones too ("Fly out of Sydney"): only legs in Japan shape the plan
-  const events = trip.bookings.flatMap((b) => (b.kind === 'flight' ? b.events : localEvents(b)).filter((e) => e.date === sim.date).map((e) => ({ b, e })));
+  // a connection (land at CAN, fly on from CAN) is one "Change planes" row: the landing carries it, the departure is left out
+  const { changeAt, skip } = tripConnections(trip.bookings);
+  const events = trip.bookings.flatMap((b) => (b.kind === 'flight' ? b.events : localEvents(b)).filter((e) => e.date === sim.date && !skip.has(e)).map((e) => ({ b, e })));
   type Item = { at: number; node: ReactNode };
   const meals = mealTags(sim.rows);
   const items: Item[] = sim.rows.map((r, j) => ({
@@ -159,7 +162,7 @@ export const DayBlock = memo(function DayBlock({
       <div key={`e${k}`} className="stop bkg">
         <div className="t">{clock(at)}</div>
         <div>
-          <div className="n"><b>{EVENT_LABEL[e.type]}</b><small>{e.where}{note}{b.kind === 'flight' && whoOnFlight(b, names) ? ` · ${whoOnFlight(b, names)}` : ''}</small></div>
+          <div className="n"><b>{changeAt.has(e) ? 'Change planes' : EVENT_LABEL[e.type]}</b><small>{changeAt.has(e) ? changeText(changeAt.get(e)!) : e.where}{note}{b.kind === 'flight' && whoOnFlight(b, names) ? ` · ${whoOnFlight(b, names)}` : ''}</small></div>
           <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? ` · ${b.ref}` : ''}</span></div>
         </div>
         {/* no directions to an airport abroad (Sydney): only to places in Japan */}
@@ -546,14 +549,25 @@ function DayMenu({ date, n, trip, label, onName, onNote, onAllStart, onSwap }: {
     ...(onNote ? [{ id: 'note', label: 'Add a note', onClick: onNote }] : []),
     ...(onAllStart ? [{ id: 'all', label: `Start every day at ${toHM(dayStartOf(trip, date))}`, onClick: onAllStart }] : []),
   ];
-  const swaps: DropdownMenuOption[] = onSwap ? tripDays(trip.start, trip.end).flatMap((d, i) => {
-    if (d === date) return [];
+  // the three days either side first: a 25-day trip listed 24 swaps, longer than a phone screen.
+  // "More days…" opens the menu again with every day.
+  const [open, setOpen] = useState(false);
+  const [wide, setWide] = useState(false);
+  const reopening = useRef(false);
+  const all = tripDays(trip.start, trip.end);
+  const me = all.indexOf(date);
+  const near = (i: number) => wide || Math.abs(i - me) <= 3;
+  const swaps: DropdownMenuOption[] = onSwap ? all.flatMap((d, i) => {
+    if (d === date || !near(i)) return [];
     const what = trip.dayLabels?.[d] || dayCity(trip, d) || ((trip.days[d] ?? []).length ? '' : 'nothing planned');
     return [{ id: d, label: `Swap with Day ${i + 1} · ${fmtDay(d)}${what ? ` · ${what}` : ''}`, onClick: () => onSwap(date, d) }];
   }) : [];
-  const items = [...head, ...(head.length && swaps.length ? [{ type: 'divider' as const }] : []), ...swaps];
+  const hidden = onSwap && !wide ? all.filter((_, i) => i !== me && !near(i)).length : 0;
+  const more: DropdownMenuOption[] = hidden ? [{ id: 'more', label: `Swap with another day (${hidden} more)…`, onClick: () => { reopening.current = true; setWide(true); window.setTimeout(() => { setOpen(true); reopening.current = false; }, 0); } }] : [];
+  const items = [...head, ...(head.length && swaps.length ? [{ type: 'divider' as const }] : []), ...swaps, ...more];
   if (!items.length) return null;
-  return <span className="day-swap"><MoreMenu label={`Day ${n} options`} icon={<IMove />} size="sm" items={items} /></span>;
+  return <span className="day-swap"><MoreMenu label={`Day ${n} options`} icon={<IMove />} size="sm" items={items}
+    isMenuOpen={open} onOpenChange={(o) => { setOpen(o); if (!o && !reopening.current) setWide(false); }} /></span>;
 }
 
 /** Lengths to offer for a stop: 15 minutes to 8 hours, and its own length if that is not one of them. */

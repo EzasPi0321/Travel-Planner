@@ -1,4 +1,5 @@
 import { fmtDay, hm, toHM, toMin, tripDays } from '../../dates';
+import { changeText, tripConnections } from '../../plan/connections';
 import { simulateTrip } from '../../plan/trip';
 import { dayEndpoints, LUNCH_MIN } from '../../plan/schedule';
 import type { LatLng, Place, Trip } from '../../types';
@@ -59,6 +60,7 @@ export function formatTripItinerary(trip: Trip): string {
   }
 
   const days = tripDays(trip.start, trip.end);
+  const conn = tripConnections(trip.bookings);
   sims.forEach((sim, i) => {
     const dayLabel = days[i] ? fmtDay(days[i]) : sim.date;
     const name = trip.dayLabels?.[sim.date]?.trim();
@@ -71,9 +73,9 @@ export function formatTripItinerary(trip: Trip): string {
     }
     const ep = dayEndpoints(trip, sim.date);
     // flights and hotel times slot in among the stops by the clock
-    const evs = trip.bookings.flatMap((b) => b.events.filter((e) => e.date === sim.date).map((e) => ({ e, b })))
+    const evs = trip.bookings.flatMap((b) => b.events.filter((e) => e.date === sim.date && !conn.skip.has(e)).map((e) => ({ e, b })))
       .sort((x, y) => x.e.time.localeCompare(y.e.time));
-    const evLine = ({ e, b }: (typeof evs)[number]) => `- ${e.time} ${e.type === 'depart' ? `Fly out · ${e.where}` : e.type === 'arrive' ? `Land · ${e.where}` : `${e.type === 'checkin' ? 'Check in' : 'Check out'} · ${b.title}`}`;
+    const evLine = ({ e, b }: (typeof evs)[number]) => `- ${e.time} ${conn.changeAt.has(e) ? `Change planes ${changeText(conn.changeAt.get(e)!)}` : e.type === 'depart' ? `Fly out · ${e.where}` : e.type === 'arrive' ? `Land · ${e.where}` : `${e.type === 'checkin' ? 'Check in' : 'Check out'} · ${b.title}`}`;
     const lunch = (from: number) => `- ${clock(from)}–${clock(from + LUNCH_MIN)} Lunch break`;
     let ei = 0;
     for (const r of sim.rows) {
