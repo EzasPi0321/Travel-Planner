@@ -8,7 +8,8 @@ import { norm, peekGroup, readJoinLink, useGroup, type Session } from './collab/
 import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
 import { offlineText, onHostComputer, servedByTripServer } from './hosted';
-import { NextUp, nextUp, useNow } from './ui/NextUp';
+import { NextUp, nextUp, useNow, type LateCheck } from './ui/NextUp';
+import { deadlines, dueToLeave, flightsLeaving, nextDeadline, pushBack } from './plan/onTheDay';
 import { fmtDay, tripDays } from './dates';
 import { ExpensesPane, FEATURES, plainTripItinerary, resetFeatures } from './features';
 import { GroupContext } from './features/talk/PlaceTalk';
@@ -434,6 +435,34 @@ export function App() {
   /** the days whose plan breaks a rule, by number */
   const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT && !nightPlace(r.place) && r.place.fixed?.date !== x.date)) ? i + 1 : 0)).filter(Boolean), [sims]);
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
+  // on the day: the next thing that will not wait, and whether you should already have left a stop
+  const [leftStops, setLeftStops] = useState<ReadonlySet<string>>(() => new Set(JSON.parse(sessionStorage.getItem(`left:${today}`) ?? '[]') as string[]));
+  const onLeft = useCallback((id: string) => setLeftStops((cur) => {
+    const next = new Set(cur).add(id);
+    try { sessionStorage.setItem(`left:${today}`, JSON.stringify([...next])); } catch { /* private mode */ }
+    return next;
+  }), [today]);
+  const todaySim = up && up.kind !== 'done' ? sims.find((s) => s.date === up.date) : undefined;
+  const deadline = useMemo(() => (todaySim ? nextDeadline(deadlines(todaySim, flightsLeaving(viewTrip, todaySim.date, group?.me.id)), nowMin) : null),
+    [todaySim, viewTrip, group?.me.id, nowMin]);
+  const late: LateCheck | null = useMemo(() => {
+    if (!up || up.kind === 'done' || !todaySim) return null;
+    // a ticketed next stop cannot move: pushing back would only start the morning earlier, so its countdown says it all
+    const ticketed = (r?: { place: { fixed?: { date: string } } }) => r?.place.fixed?.date === todaySim.date;
+    if (up.kind === 'now') return ticketed(up.next) ? null : { id: up.row.place.id, name: up.row.place.name };
+    if (ticketed(up.row)) return null;
+    const i = todaySim.rows.indexOf(up.row);
+    const due = dueToLeave(todaySim.rows, i, nowMin, leftStops);
+    if (due) return { id: due.from.place.id, name: due.from.place.name, leaveAt: due.leaveAt, lateBy: due.lateBy };
+    const prev = todaySim.rows[i - 1];
+    return prev && !leftStops.has(prev.place.id) ? { id: prev.place.id, name: prev.place.name } : null;
+  }, [up, todaySim, nowMin, leftStops]);
+  const onPushBack = useCallback((id: string, minutes: number) => {
+    const before = live.current.trip;
+    const after = pushBack(before, id, minutes);
+    update(() => after);
+    setBanner({ text: `Pushed the rest of today back ${minutes} min: ${live.current.byId.get(id)?.name ?? 'this stop'} runs longer.`, undo: { before, after } });
+  }, [update]);
   // during the trip, open on today's day
   const openedOnToday = useRef(false);
   useEffect(() => {
@@ -687,7 +716,8 @@ export function App() {
                   }}
                 />
               )}
-              {up && <NextUp up={up} onDir={(to) => setModal({ kind: 'dir', to, base: undefined })} onShowDay={showDay} />}
+              {up && <NextUp up={up} onDir={(to) => setModal({ kind: 'dir', to, base: undefined })} onShowDay={showDay}
+                deadline={deadline} late={previewingJoin ? null : late} onPushBack={onPushBack} onLeft={onLeft} />}
               {/* a plan that no longer works (a new flight, a hotel, a moved stop): say which days, and offer the fix until
                   someone takes it, instead of a banner that can be missed */}
               {!previewingJoin && brokenDays.length > 0 && banner?.replan === undefined && (

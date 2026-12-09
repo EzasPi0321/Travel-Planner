@@ -1105,3 +1105,16 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .note-pad { padding-bottom: 12px; }
 .note-pad .note { margin: 8px 0 0; }
 .sf .note-save { width: 100%; min-height: 44px; }
+/* on the day: the "leave by" countdown and the running-late check, full width under the Now/Next row */
+.next-up { flex-wrap: wrap; row-gap: 8px; }
+.next-up-due { flex-basis: 100%; margin: 0; padding: 8px 10px; border-radius: var(--r-sm); font-size: 14px; line-height: 1.4; color: var(--mute); background: var(--paper); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.next-up-due b { color: var(--ink); font-weight: 600; }
+.next-up-due.soon { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+.next-up-due.now, .next-up-due.late { background: var(--err-bg); border-color: var(--err); color: var(--err); font-weight: 500; }
+.next-up-due.now b, .next-up-due.late b, .next-up-due.soon b { color: inherit; }
+.next-up-late { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.4; }
+/* four equal thumb-sized answers in one row; the likely one ("I've left") is the solid one */
+.next-up-late-acts { display: grid; grid-template-columns: repeat(3, 1fr) 1.25fr; gap: 6px; }
+.next-up-late .chip { min-height: 44px; justify-content: center; font-size: 14px; font-variant-numeric: tabular-nums; touch-action: manipulation; }
+.next-up-late .next-up-left { background: var(--ink); border-color: var(--ink); color: var(--panel); font-weight: 600; }
+.next-up-ask { flex-basis: 100%; min-height: 44px; margin: -10px 0 -10px; text-align: left; font-size: 14px; touch-action: manipulation; }

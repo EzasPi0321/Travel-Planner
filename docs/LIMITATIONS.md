@@ -177,3 +177,17 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
 - **Menus opened from inside a day had their title pushed against the left edge** on phones: the day header's
   style (`.day h3`, with negative margins for the pinned header) also hit the menu's own heading. fixed: those rules
   now apply only to the day's own header (`.day > h3`).
+- **Nothing said you were running late or had to leave for a ticket** (owner's ask, 10 Dec). Added to the Now/Next
+  row during the trip (`src/plan/onTheDay.ts`, tests OD1–OD6):
+  - *Leave by* countdown for today's next ticketed stop (ride + 10 min to find the entrance) or departing flight
+    (3 h before). Shown from 3 h before; amber from 45 min, red from 10 min; once passed it says when you would
+    arrive leaving now.
+  - *Running late*: the app does not track location. It goes by the phone's clock against the plan: once you are
+    5 min past when you should have left a stop, it asks "Still at X?" with +15/+30/+60 min (the stop runs longer and
+    the rest of the day moves; ticketed stops keep their time; Undo) or "I've left" (remembered for the day on that
+    phone). At a stop that is still on time, a "Running late?" link offers the same.
+  - Not offered when the next stop has a ticket: its time cannot move, and the planner would start the morning
+    earlier instead. The red countdown says it.
+  - `?now=2027-03-15T11:40` in the address previews any day and time.
+  - Phone sizing: the four answers are one row of 44px buttons with "I've left" solid; text is 14px; the countdown
+    once late reads "Ticket 12:00 · leave now, there 12:06 (6 min late) · walk 8 min" so it fits two lines.

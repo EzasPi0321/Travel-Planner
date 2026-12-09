@@ -6,6 +6,7 @@ import type { ISODate, LatLng } from '../types';
 import { toHM } from '../dates';
 import { modeLabel } from '../plan/geo';
 import { INav } from './icons';
+import { countdownText, type Deadline, type Tone } from '../plan/onTheDay';
 import { clock } from './DayBlock';
 
 export type Up =
@@ -29,19 +30,40 @@ export function nextUp(sims: DaySim[], today: ISODate, nowMin: number): Up | nul
 
 /** Today's date and the minute of the day on this device, updated every minute. */
 export function useNow(): { today: ISODate; nowMin: number } {
-  const read = () => { const d = new Date(); return { today: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, nowMin: d.getHours() * 60 + d.getMinutes() }; };
+  // ?now=2027-03-15T11:40 in the address previews the trip on that day and time (the clock still ticks from there)
+  const fake = typeof location !== 'undefined' ? /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(new URLSearchParams(location.search).get('now') ?? '') : null;
+  const t0 = useRef(Date.now()).current;
+  const read = () => {
+    if (fake) { const m = +fake[2] * 60 + +fake[3] + Math.floor((Date.now() - t0) / 60_000); return { today: fake[1], nowMin: m }; }
+    const d = new Date(); return { today: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, nowMin: d.getHours() * 60 + d.getMinutes() };
+  };
   const [now, setNow] = useState(read);
   useEffect(() => { const t = window.setInterval(() => setNow(read()), 60_000); return () => window.clearInterval(t); }, []);
   return now;
 }
 
-export function NextUp({ up, onDir, onShowDay }: { up: Up; onDir: (to: LatLng & { name: string }) => void; onShowDay: (d: ISODate) => void }) {
+/** Running late: the stop to push back from, and, when the clock says you should have left it, by how much. */
+export interface LateCheck { id: string; name: string; leaveAt?: number; lateBy?: number }
+
+export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLeft }: {
+  up: Up; onDir: (to: LatLng & { name: string }) => void; onShowDay: (d: ISODate) => void;
+  /** the next thing today that will not wait, with its countdown */
+  deadline?: (Deadline & { left: number; tone: Tone; now: number }) | null;
+  late?: LateCheck | null;
+  onPushBack?: (placeId: string, minutes: number) => void;
+  /** "I've left": stop asking about this stop */
+  onLeft?: (placeId: string) => void;
+}) {
+  const [askLate, setAskLate] = useState(false);
+  const asking = !!late && (late.lateBy !== undefined || askLate);
   const label = up.kind === 'now' ? 'Now' : up.kind === 'next' ? 'Next' : 'Today is done';
   const row = up.kind === 'done' ? up.tomorrow?.row : up.row;
   // while you are at a stop, what matters is the next one: when to leave and how to get there
   const then = up.kind === 'now' ? up.next : undefined;
   const go = then ?? row;
-  const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}, leave ${toHM(then.arrive - then.leg.min)} · ${modeLabel(then.leg.mode)} ${then.leg.min} min` : `until ${clock(up.row.end)} · last stop today`)
+  // when the countdown below is for the next stop, it gives the time to leave (with time to find the entrance): one leave time, not two
+  const counted = !!deadline && !!then && deadline.name === then.place.name;
+  const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}${counted ? '' : `, leave ${toHM(then.arrive - then.leg.min)}`} · ${modeLabel(then.leg.mode)} ${then.leg.min} min` : `until ${clock(up.row.end)} · last stop today`)
     : up.kind === 'next' ? `${toHM(up.row.start)}${up.row.leg.none ? '' : ` · ${modeLabel(up.row.leg.mode)} ${up.row.leg.min} min`}`
     : up.tomorrow ? `Next day starts with ${up.tomorrow.row.place.name} at ${toHM(up.tomorrow.row.start)}` : 'That was the last stop of the trip';
   // the list's day headers stick just under this row: tell the list how tall it is
@@ -67,6 +89,26 @@ export function NextUp({ up, onDir, onShowDay }: { up: Up; onDir: (to: LatLng & 
           <INav /><span>Directions</span>
         </button>
       )}
+      {deadline && (
+        <p className={`next-up-due ${deadline.tone}`} role={deadline.tone === 'late' || deadline.tone === 'now' ? 'alert' : undefined}>
+          <b>{deadline.kind === 'flight' ? 'Your flight' : deadline.name}</b> · {countdownText(deadline)}
+        </p>
+      )}
+      {late && onPushBack && (asking ? (
+        <div className="next-up-late" role="group" aria-label="Running late">
+          <span>{late.lateBy !== undefined
+            ? <>Still at <b>{late.name}</b>? You were due to leave at {toHM(late.leaveAt!)}.</>
+            : <>Running late at <b>{late.name}</b>? Push the rest of today back:</>}</span>
+          <span className="next-up-late-acts">
+            {[15, 30, 60].map((m) => <button key={m} type="button" className="chip" onClick={() => { onPushBack(late.id, m); setAskLate(false); }}>+{m} min</button>)}
+            {late.lateBy !== undefined
+              ? <button type="button" className="chip next-up-left" onClick={() => onLeft?.(late.id)}>I've left</button>
+              : <button type="button" className="chip next-up-left" onClick={() => setAskLate(false)}>Not late</button>}
+          </span>
+        </div>
+      ) : (
+        <button type="button" className="linkbtn next-up-ask" onClick={() => setAskLate(true)}>Running late?</button>
+      ))}
     </section>
   );
 }
