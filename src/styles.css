@@ -1095,3 +1095,9 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 /* the close/delete X icon, centred in its button */
 .xbtn { display: inline-flex; align-items: center; justify-content: center; }
 .xbtn svg { width: 18px; height: 18px; }
+/* the stop length sheet on touch screens: big, even targets */
+.length-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.length-grid .chip { justify-content: center; min-height: 44px; font-size: 14px; }
+/* the vote count on a touch screen is text, not a button: no pill around it */
+span.vote { border-color: transparent; background: none; padding-left: 0; }
+span.vote.on { background: none; border-color: transparent; }

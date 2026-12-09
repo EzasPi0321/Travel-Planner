@@ -12,6 +12,8 @@ export const GroupContext = createContext<{ group: Group; openTalk: (placeId: st
 const memberOf = (g: Group, id: string | undefined): Member | undefined => g.state.members.find((m) => m.id === id);
 
 /** Under a place: who added it, a vote button with the count, and the number of comments. Shows nothing outside a group. */
+const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
 export function PlaceSocial({ placeId }: { placeId: string }) {
   const ctx = useContext(GroupContext);
   if (!ctx) return null;
@@ -28,7 +30,14 @@ export function PlaceSocial({ placeId }: { placeId: string }) {
   return (
     <div className="social">
       {other && <span className="by"><Avatar m={by} size={16} />{by.name}</span>}
-      {votes && (
+      {votes && TOUCH && (
+        // on a touch screen the count is only shown: a thumb tapping the stop would toggle the vote for the whole group
+        // (voting is in the stop's ⋮ menu)
+        <span className={`vote ${mine ? 'on' : ''}`} aria-label={`${voters.length} vote${voters.length === 1 ? '' : 's'}${mine ? ', including yours' : ''}`}>
+          <IHeart filled={mine} /><span>{voters.length}</span>
+        </span>
+      )}
+      {votes && !TOUCH && (
         <button className={`vote ${mine ? 'on' : ''}`} aria-pressed={mine} aria-label={`${voters.length} vote${voters.length === 1 ? '' : 's'}${mine ? ', including yours. Remove your vote' : '. Add your vote'}`}
           onClick={() => g.act({ kind: 'vote', placeId, on: !mine })}>
           <IHeart filled={mine} /><span>{voters.length}</span>

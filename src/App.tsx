@@ -38,6 +38,7 @@ import { copyTextFallback } from './utils/clipboard';
 const MapView = lazy(() => import('./ui/MapView').then((m) => ({ default: m.MapView })));
 const ImportSheet = lazy(() => import('./ui/ImportSheet').then((m) => ({ default: m.ImportSheet })));
 const AddPlaceSheet = lazy(() => import('./ui/AddPlaceSheet').then((m) => ({ default: m.AddPlaceSheet })));
+const LengthSheet = lazy(() => import('./ui/LengthSheet').then((m) => ({ default: m.LengthSheet })));
 const DirectionsSheet = lazy(() => import('./ui/DirectionsSheet').then((m) => ({ default: m.DirectionsSheet })));
 const SettingsSheet = lazy(() => import('./ui/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
 const GroupSheet = lazy(() => import('./collab/GroupSheet').then((m) => ({ default: m.GroupSheet })));
@@ -54,7 +55,7 @@ if (import.meta.env.PROD && typeof window !== 'undefined') {
 type Modal =
   | { kind: 'import' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
   | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string }; prev?: LatLng & { name: string }; day?: true; back?: true } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number; date?: ISODate }
-  | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | null;
+  | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | { kind: 'length'; placeId: string } | null;
 
 export function App() {
   const local = useTrip(servedByTripServer() ? emptyTrip : seedTrip);
@@ -315,8 +316,9 @@ export function App() {
   // the day handlers read the trip from here, so they stay the same functions and an edit redraws only the days it changes
   const live = useRef({ trip, byId, group });
   live.current = { trip, byId, group };
-  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down') => {
+  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down' | 'length') => {
     const { trip, byId } = live.current;
+    if (to === 'length') { setModal({ kind: 'length', placeId: id }); return; }
     if (to === 'up' || to === 'down') {
       update((t) => {
         const d = Object.keys(t.days).find((k) => t.days[k].includes(id));
@@ -861,6 +863,10 @@ export function App() {
               onClose={() => { setModal(null); window.history.replaceState(null, '', window.location.pathname); }}
             />
           )}
+          {shownModal?.kind === 'length' && (() => {
+            const p = viewTrip.places.find((x) => x.id === shownModal.placeId);
+            return p ? <LengthSheet open={modal?.kind === 'length'} place={p} onPick={(m) => { onDur(p.id, m); setModal(null); }} onClose={() => setModal(null)} /> : null;
+          })()}
           {shownModal?.kind === 'talk' && group && FEATURES.talk && (() => {
             const p = trip.places.find((x) => x.id === shownModal.placeId);
             return p ? <TalkSheet open={modal?.kind === 'talk'} place={p} group={group} onClose={() => setModal(null)} /> : null;

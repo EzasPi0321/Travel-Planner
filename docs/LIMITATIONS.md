@@ -153,3 +153,14 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
 - **Tapping a stop left the day filter where it was** (often "All days"), so the map showed every route around the
   stop. fixed: a tap switches the filter to that stop's day, the chip slides into view, and the map goes to the stop.
   A second tap turns the pin's highlight off and keeps the day; a wishlist stop leaves the filter alone.
+
+## Phone taps (10 Dec)
+
+- **Tapping the middle of a stop often opened its length picker** ("1h 00m ⌄" sits under the name, with an invisible
+  hit area 8 px around it). fixed: on a touch screen the length is plain text, and the stop's ⋮ menu has
+  "Time here · 1h 00m…", which opens a sheet of lengths in big buttons. A tap on the text now selects the stop like
+  the rest of the row. A mouse keeps the inline picker.
+- **A tap on a stop's vote count toggled your vote for the whole group.** fixed: on a touch screen the count is
+  shown as text; voting stays in the ⋮ menu.
+- Looked at, not changed: removing a flight has Undo; the who-is-on-this-flight pills are labelled toggles on a card
+  with nothing else to tap; Directions and ⋮ are 32 px with an enlarged hit area.

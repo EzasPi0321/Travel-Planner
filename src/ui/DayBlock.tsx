@@ -53,7 +53,8 @@ export interface DayProps {
   onDragPreview: (to: ISODate | 'wish', i?: number) => void;
   onDragFinish: () => void;
   /** 'up' and 'down' move a stop one place earlier or later in its day: drag-and-drop does not work with a finger */
-  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down') => void;
+  /** 'length': on a touch screen the stop's length is picked from its menu (an inline picker in the middle of the row got hit by thumbs) */
+  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down' | 'length') => void;
   /** directions to a place; `from` when the start is known (the last stop, for the ride back to the hotel) */
   onDir: (to: LatLng & { name: string }, from?: LatLng & { name: string }) => void;
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => void;
@@ -420,7 +421,7 @@ const StopRow = memo(function StopRow({
           <span className="stop-num" aria-label={`Stop ${j + 1} on the map`}>{String(j + 1).padStart(2, '0')}</span>
         </div>
         <div>
-          <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{onDur ? (
+          <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{onDur && !PHONE ? (
             // only the chosen length until someone reaches for it: 15 options on each of 130 stops slowed every redraw
             // shown as text the size of its line, the picker invisible over it (as the day's start time)
             <span className="dur-wrap num"><span className="dur-shown" aria-hidden="true">{dur(p.dur)}<IChevronDown /></span>
@@ -428,7 +429,7 @@ const StopRow = memo(function StopRow({
               onClick={(e) => e.stopPropagation()} onPointerDown={() => setDurOpen(true)} onFocus={() => setDurOpen(true)} onKeyDown={() => setDurOpen(true)}>
               {(durOpen ? durChoices(p.dur) : [p.dur]).map((m) => <option key={m} value={m}>{dur(m)}</option>)}
             </select></span>
-          ) : <span className="num">{p.dur}m</span>}{p.fee ? <span className="num">{` · ¥${p.fee.toLocaleString()}`}</span> : ''}</small></div>
+          ) : <span className="num">{dur(p.dur)}</span>}{p.fee ? <span className="num">{` · ¥${p.fee.toLocaleString()}`}</span> : ''}</small></div>
           <PlaceSocial placeId={p.id} />
           {tags.length > 0 && <div className="tags">{tags}</div>}
         </div>
@@ -445,7 +446,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   const social = useContext(GroupContext);
   const place = trip.places.find((p) => p.id === id);
   const name = place?.name ?? '';
-  const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down') => () => onMove(id, v);
+  const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down' | 'length') => () => onMove(id, v);
   const order = here === 'wish' ? [] : trip.days[here] ?? [];
   const at = order.indexOf(id);
   // each day says which city it is in, and moving a stop to a day in another city asks first
@@ -461,6 +462,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   })() : [];
   const items: DropdownMenuOption[] = [
     ...talk,
+    ...(PHONE && place ? [{ id: 'length', label: `Time here · ${dur(place.dur)}…`, onClick: go('length') }] : []),
     ...(at >= 0 && order.length > 1 ? [
       { id: 'up', label: 'Earlier in the day', isDisabled: at === 0, onClick: go('up') },
       { id: 'down', label: 'Later in the day', isDisabled: at === order.length - 1, onClick: go('down') },
