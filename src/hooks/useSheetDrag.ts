@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, type PointerEvent } from 'react';
 
 function rubberBand(overshoot: number) {
   const deadZone = 12;
@@ -43,14 +43,23 @@ const NO_DRAG = 'input, select, textarea, [contenteditable="true"], .leaflet-con
  * lowers a raised sheet. 1:1 tracking, flick, rubber band.
  */
 export function useSheetDrag() {
-  const [level, setLevel] = useState<SheetLevel>(1);
-  const tall = level === 0;
-  /** raise the sheet (true) or put it back to half (false) */
-  const setTall = useCallback((v: boolean | ((cur: boolean) => boolean)) => setLevel((cur) => ((typeof v === 'function' ? v(cur === 0) : v) ? 0 : 1)), []);
-  const [sheetDragging, setSheetDragging] = useState(false);
+  // The sheet's place lives on the page itself, not in React state: a drag or a snap must never redraw the trip
+  // (a big trip took a beat to redraw at the start and the end of every drag, which felt like a delay).
   const sideRef = useRef<HTMLElement>(null);
-  const levelRef = useRef(level);
-  levelRef.current = level;
+  const levelRef = useRef<SheetLevel>(1);
+  const setLevel = useCallback((next: SheetLevel | ((cur: SheetLevel) => SheetLevel)) => {
+    const l = typeof next === 'function' ? next(levelRef.current) : next;
+    levelRef.current = l;
+    const side = sideRef.current;
+    if (!side) return;
+    side.classList.toggle('tall', l === 0);
+    side.classList.toggle('low', l === 2);
+    side.parentElement?.classList.toggle('map-only', l === 2);
+    side.querySelector('.handle')?.setAttribute('aria-label', l === 1 ? 'Show more list' : 'Show the map with the list');
+  }, []);
+  const setSheetDragging = (on: boolean) => sideRef.current?.classList.toggle('dragging', on);
+  /** raise the sheet (true), or bring a raised one back to half so the map shows (false) */
+  const setTall = useCallback((v: boolean) => setLevel((cur) => (v ? 0 : cur === 0 ? 1 : cur)), [setLevel]);
   const dragRef = useRef<Drag | null>(null);
   const suppressClickRef = useRef(false);
 
@@ -59,12 +68,16 @@ export function useSheetDrag() {
     d.vy = (y - d.lastY) / Math.max(1, now - d.lastT);
     d.lastY = y;
     d.lastT = now;
-    sideRef.current?.style.setProperty('--sheet-drag', `${sheetOffset(y - d.y0, levelRef.current).toFixed(1)}px`);
+    // a transform on the sheet itself, not a CSS variable: a variable is inherited by every stop in the list, and a big
+    // trip then restyled all of them on every finger move (about 55 ms each, which felt like the sheet lagging)
+    const from = levelRef.current;
+    const side = sideRef.current;
+    if (side) side.style.transform = `translateY(${(levelY(from) + sheetOffset(y - d.y0, from)).toFixed(1)}px)`;
   };
 
   const finish = (d: Drag, y: number) => {
     setSheetDragging(false);
-    sideRef.current?.style.removeProperty('--sheet-drag');
+    sideRef.current?.style.removeProperty('transform');
     if (!d.moved) return;
     suppressClickRef.current = true;
     window.setTimeout(() => { suppressClickRef.current = false; }, 80);
@@ -164,5 +177,5 @@ export function useSheetDrag() {
     if (!suppressClickRef.current) setLevel((cur) => (cur === 1 ? 0 : 1));
   };
 
-  return { sideRef, level, tall, setTall, sheetDragging, onHandleDown, onHandleMove, onHandleEnd, onHandleClick };
+  return { sideRef, setTall, onHandleDown, onHandleMove, onHandleEnd, onHandleClick };
 }

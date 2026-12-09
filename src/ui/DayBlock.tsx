@@ -1,9 +1,9 @@
-import { memo, useState, type DragEvent, type ReactNode } from 'react';
+import { memo, useContext, useState, type DragEvent, type ReactNode } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { DOW, dur, fmtDay, hm, toHM, toMin, tripDays, weekday } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
-import { PlaceSocial } from '../features/talk/PlaceTalk';
+import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
 import { closeMin, dayEndpoints, dayStartOf, LUNCH_MIN, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
 import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
@@ -11,7 +11,7 @@ import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
 import { modeLabel } from '../plan/geo';
 import { DAY_NOTE_MAX } from '../plan/trip';
-import { IMove, INav, ISwap } from './icons';
+import { IMove, INav } from './icons';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   arrive: 'Land',
@@ -42,6 +42,8 @@ export interface DayProps {
   onToggleDay: (d: ISODate) => void;
   hotPlace: string | null;
   onHot: (id: string | null) => void;
+  /** a tap on a stop: light up its pin on the map and bring it into view */
+  onSpot?: (id: string) => void;
   onDrop: (to: ISODate | 'wish', i?: number) => (e: DragEvent) => void;
   onDragStartId: (id: string) => void;
   onDragPreview: (to: ISODate | 'wish', i?: number) => void;
@@ -73,6 +75,7 @@ export const DayBlock = memo(function DayBlock({
   onToggleDay,
   hotPlace,
   onHot,
+  onSpot,
   onDrop,
   onDragStartId,
   onDragPreview,
@@ -111,6 +114,7 @@ export const DayBlock = memo(function DayBlock({
         planKey={planKey}
         hot={hotPlace === r.place.id}
         onHot={onHot}
+        onSpot={onSpot}
         onDrop={onDrop}
         onDragStartId={onDragStartId}
         onDragPreview={onDragPreview}
@@ -209,17 +213,15 @@ export const DayBlock = memo(function DayBlock({
             />
             <datalist id={`day-names-${sim.date}`}>{dayNameIdeas(trip, sim.date).map((x) => <option key={x} value={x} />)}</datalist>
           </>
-        ) : (
-          <button type="button" className="linkbtn day-name-btn" onClick={() => setNaming(true)} title={label ? `Rename Day ${index + 1} (clear it to remove the name)` : `Give Day ${index + 1} a name, like Kyoto`}>
-            {label ? 'Rename' : '+ Name'}
-          </button>
-        ))}
-        {onNote && !dayNote && !noting && (
-          <button type="button" className="linkbtn day-name-btn" onClick={() => setNoting(true)} title={`Add a note for Day ${index + 1}: tickets, cash, what to pack`}>+ Note</button>
-        )}
+        ) : null)}
         {/* a landing day starts when you are in from the airport, not at a time you pick */}
-        {onSwap && <SwapMenu date={sim.date} n={index + 1} trip={trip} onSwap={onSwap} />}
         {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />}
+        {/* naming, a note, "start every day at", and swapping: once-a-trip things, so one menu instead of four buttons */}
+        {!naming && <DayMenu date={sim.date} n={index + 1} trip={trip} label={label}
+          onName={onLabel ? () => setNaming(true) : undefined}
+          onNote={onNote && !dayNote && !noting ? () => setNoting(true) : undefined}
+          onAllStart={onStart && trip.dayStarts?.[sim.date] ? () => onStart('all', toHM(dayStartOf(trip, sim.date))) : undefined}
+          onSwap={onSwap} />}
         <span className="meta">
           {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
             {tr.total ? <><b>{dur(tr.total)} travel</b>{tr.transport && tr.walk ? ` (${dur(tr.transport)} transport · ${dur(tr.walk)} walk)` : tr.walk ? ' (all walking)' : ''}</> : 'No travel'}{sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
@@ -343,6 +345,7 @@ const StopRow = memo(function StopRow({
   planKey,
   hot,
   onHot,
+  onSpot,
   onDrop,
   onDragStartId,
   onDragPreview,
@@ -362,6 +365,8 @@ const StopRow = memo(function StopRow({
   planKey: number;
   hot: boolean;
   onHot: (id: string | null) => void;
+  /** a tap on a stop: light up its pin on the map and bring it into view */
+  onSpot?: (id: string) => void;
 } & Pick<DayProps, 'onDrop' | 'onDragStartId' | 'onDragPreview' | 'onDragFinish' | 'onMove' | 'onDir' | 'onFood' | 'onDur'>) {
   const p = r.place;
   const [dragging, setDragging] = useState(false);
@@ -401,8 +406,9 @@ const StopRow = memo(function StopRow({
         onDragEnter={(e) => { e.stopPropagation(); onDragPreview(date, j); }}
         onDrop={onDrop(date, j)}
         onDragOver={(e) => e.preventDefault()}
+        onClick={(e) => { if (!(e.target as Element).closest('button, select, a, input, textarea, [role="menu"]')) onSpot?.(p.id); }}
       >
-        <div className="t">{clock(r.start)}</div>
+        <div className="t"><span className="stop-num" aria-label={`Stop ${j + 1} on the map`}>{j + 1}</span>{clock(r.start)}</div>
         <div>
           <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{onDur ? (
             // only the chosen length until someone reaches for it: 15 options on each of 130 stops slowed every redraw
@@ -424,6 +430,7 @@ const StopRow = memo(function StopRow({
 });
 
 function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: string; onMove: DayProps['onMove'] }) {
+  const social = useContext(GroupContext);
   const place = trip.places.find((p) => p.id === id);
   const name = place?.name ?? '';
   const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down') => () => onMove(id, v);
@@ -431,7 +438,17 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   const at = order.indexOf(id);
   // each day says which city it is in, and moving a stop to a day in another city asks first
   const mine = place ? place.city ?? 'Tokyo' : '';
+  const talk: DropdownMenuOption[] = social?.talk ? (() => {
+    const g = social.group, mineVote = (g.state.votes[id] ?? []).includes(g.me.id);
+    const n = g.state.comments.filter((c) => c.placeId === id).length;
+    return [
+      { id: 'vote', label: mineVote ? 'Remove my vote' : 'Vote for this', onClick: () => g.act({ kind: 'vote', placeId: id, on: !mineVote }) },
+      { id: 'talk', label: n ? `Comments (${n})` : 'Comment…', onClick: () => social.openTalk(id) },
+      { type: 'divider' as const },
+    ];
+  })() : [];
   const items: DropdownMenuOption[] = [
+    ...talk,
     ...(at >= 0 && order.length > 1 ? [
       { id: 'up', label: 'Earlier in the day', isDisabled: at === 0, onClick: go('up') },
       { id: 'down', label: 'Later in the day', isDisabled: at === order.length - 1, onClick: go('down') },
@@ -458,7 +475,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   ];
   return (
     <MoreMenu
-      label={`Move ${name}`}
+      label={talk.length ? `${name}: vote, comment, move` : `Move ${name}`}
       icon={<IMove />}
       items={items}
       placement="below"
@@ -513,14 +530,25 @@ export const Bucket = memo(function Bucket({
   );
 });
 
-/** "Swap with Day 7": every other day of the trip, with its name or city so you can tell them apart. */
-function SwapMenu({ date, n, trip, onSwap }: { date: ISODate; n: number; trip: Trip; onSwap: NonNullable<DayProps['onSwap']> }) {
-  const items: DropdownMenuOption[] = tripDays(trip.start, trip.end).flatMap((d, i) => {
+/** The day's menu: name it, add a note, start every day at this day's time, and "Swap with Day 7" for every other
+ *  day of the trip, with its name or city so you can tell them apart. */
+function DayMenu({ date, n, trip, label, onName, onNote, onAllStart, onSwap }: {
+  date: ISODate; n: number; trip: Trip; label: string;
+  onName?: () => void; onNote?: () => void; onAllStart?: () => void; onSwap?: DayProps['onSwap'];
+}) {
+  const head: DropdownMenuOption[] = [
+    ...(onName ? [{ id: 'name', label: label ? 'Rename this day' : 'Name this day', onClick: onName }] : []),
+    ...(onNote ? [{ id: 'note', label: 'Add a note', onClick: onNote }] : []),
+    ...(onAllStart ? [{ id: 'all', label: `Start every day at ${toHM(dayStartOf(trip, date))}`, onClick: onAllStart }] : []),
+  ];
+  const swaps: DropdownMenuOption[] = onSwap ? tripDays(trip.start, trip.end).flatMap((d, i) => {
     if (d === date) return [];
     const what = trip.dayLabels?.[d] || dayCity(trip, d) || ((trip.days[d] ?? []).length ? '' : 'nothing planned');
     return [{ id: d, label: `Swap with Day ${i + 1} · ${fmtDay(d)}${what ? ` · ${what}` : ''}`, onClick: () => onSwap(date, d) }];
-  });
-  return <span className="day-swap"><MoreMenu label={`Swap Day ${n} with another day`} icon={<ISwap />} size="sm" items={items} /></span>;
+  }) : [];
+  const items = [...head, ...(head.length && swaps.length ? [{ type: 'divider' as const }] : []), ...swaps];
+  if (!items.length) return null;
+  return <span className="day-swap"><MoreMenu label={`Day ${n} options`} icon={<IMove />} size="sm" items={items} /></span>;
 }
 
 /** Lengths to offer for a stop: 15 minutes to 8 hours, and its own length if that is not one of them. */
@@ -532,7 +560,6 @@ export function durChoices(cur: number): number[] {
 /** When the day starts. Saved when the field is left (or Enter), so a half-typed time is not sent to the group. */
 function StartPick({ date, trip, n, onStart }: { date: ISODate; trip: Trip; n: number; onStart: NonNullable<DayProps['onStart']> }) {
   const at = toHM(dayStartOf(trip, date));
-  const own = !!trip.dayStarts?.[date];
   const [v, setV] = useState(at);
   const [was, setWas] = useState(at);
   if (was !== at) { setWas(at); setV(at); }
@@ -544,7 +571,6 @@ function StartPick({ date, trip, n, onStart }: { date: ISODate; trip: Trip; n: n
         <input type="time" value={v} min="05:00" max="18:00" step={900} aria-label={`Day ${n} starts at`}
           onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </label>
-      {own && <button type="button" className="linkbtn" onClick={() => onStart('all', at)} title={`Start every day at ${at}`}>every day</button>}
     </span>
   );
 }

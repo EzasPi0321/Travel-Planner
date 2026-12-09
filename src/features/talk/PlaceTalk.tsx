@@ -20,18 +20,21 @@ export function PlaceSocial({ placeId }: { placeId: string }) {
   const voters = g.state.votes[placeId] ?? [];
   const mine = voters.includes(g.me.id);
   const comments = g.state.comments.filter((c) => c.placeId === placeId).length;
+  // only what someone did: who added it (when it was not you), votes and comments once there are any.
+  // Voting and commenting themselves are in the stop's ⋮ menu.
+  const other = by && by.id !== 'email' && by.id !== g.me.id;
+  const votes = talk && voters.length > 0, said = talk && comments > 0;
+  if (!other && !votes && !said) return null;
   return (
     <div className="social">
-      {by && by.id !== 'email' && <span className="by"><Avatar m={by} size={16} />{by.id === g.me.id ? 'you' : by.name}</span>}
-      {talk && (
-        <>
-          <button className={`vote ${mine ? 'on' : ''}`} aria-pressed={mine} aria-label={`${mine ? 'Remove your vote for' : 'Vote for'} this place, ${voters.length} vote${voters.length === 1 ? '' : 's'}`}
-            onClick={() => g.act({ kind: 'vote', placeId, on: !mine })}>
-            <IHeart filled={mine} />{voters.length > 0 && <span>{voters.length}</span>}
-          </button>
-          <button className="vote" aria-label={`Comments, ${comments}`} onClick={() => openTalk(placeId)}><IChat />{comments > 0 && <span>{comments}</span>}</button>
-        </>
+      {other && <span className="by"><Avatar m={by} size={16} />{by.name}</span>}
+      {votes && (
+        <button className={`vote ${mine ? 'on' : ''}`} aria-pressed={mine} aria-label={`${voters.length} vote${voters.length === 1 ? '' : 's'}${mine ? ', including yours. Remove your vote' : '. Add your vote'}`}
+          onClick={() => g.act({ kind: 'vote', placeId, on: !mine })}>
+          <IHeart filled={mine} /><span>{voters.length}</span>
+        </button>
       )}
+      {said && <button className="vote" aria-label={`${comments} comment${comments === 1 ? '' : 's'}. Open`} onClick={() => openTalk(placeId)}><IChat /><span>{comments}</span></button>}
     </div>
   );
 }

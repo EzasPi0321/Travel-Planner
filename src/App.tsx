@@ -74,7 +74,7 @@ export function App() {
   const toastTimerRef = useRef<number | undefined>(undefined);
   const [picking, setPicking] = useState<{ edit?: Place; draft?: Partial<Place> } | null>(null);
 
-  const { sideRef, level: sheetLevel, tall, setTall, sheetDragging, onHandleDown, onHandleMove, onHandleEnd, onHandleClick } = useSheetDrag();
+  const { sideRef, setTall, onHandleDown, onHandleMove, onHandleEnd, onHandleClick } = useSheetDrag();
 
   const [apiKey, setApiKey] = useState(loadKey);
   const [googleKey, setGoogleKey] = useState(loadGoogleKey);
@@ -467,12 +467,30 @@ export function App() {
   const namesKey = JSON.stringify((group?.state.members ?? []).map((m) => [m.id, m.name]));
   const memberNames = useMemo(() => Object.fromEntries(JSON.parse(namesKey) as [string, string][]), [namesKey]);
   const dayKeys = useMemo(() => dayRenderKeys(viewTrip, sims), [viewTrip, sims]);
+  /** a tap on a stop: its pin lights up and the map comes to it (a raised list drops back so the map shows);
+   *  a second tap on the same stop turns it off */
+  const spotTimer = useRef<number>(0);
+  const hotRef = useRef(hotPlace);
+  hotRef.current = hotPlace;
+  const onSpot = useCallback((id: string) => {
+    const on = hotRef.current !== id;
+    setHotPlace(on ? id : null);
+    window.clearTimeout(spotTimer.current);
+    setArrived(null);
+    if (!on) return;
+    window.requestAnimationFrame(() => {
+      setTall(false);
+      setArrived(id);
+      spotTimer.current = window.setTimeout(() => setArrived((cur) => (cur === id ? null : cur)), 800);
+    });
+  }, [setTall]);
   const onDirWish = useCallback((to: LatLng & { name: string }) => setModal({ kind: 'dir', to }), []);
 
   return (
     <GroupContext.Provider value={!previewingJoin && group && FEATURES.group ? { group, openTalk: (placeId) => setModal({ kind: 'talk', placeId }), talk: FEATURES.talk } : null}>
-      <div className={`app ${sheetLevel === 2 ? 'map-only' : ''}`}>
-        <aside ref={sideRef} className={`side ${tall ? 'tall' : ''} ${sheetLevel === 2 ? 'low' : ''} ${sheetDragging ? 'dragging' : ''}`}>
+      <div className="app">
+        {/* the sheet's place (tall, low, dragging, map-only) is set on these by useSheetDrag, never by a redraw */}
+        <aside ref={sideRef} className="side">
           <button
             className="handle"
             onPointerDown={onHandleDown}
@@ -480,7 +498,7 @@ export function App() {
             onPointerUp={onHandleEnd}
             onPointerCancel={onHandleEnd}
             onClick={onHandleClick}
-            aria-label={sheetLevel === 1 ? 'Show more list' : 'Show the map with the list'}
+            aria-label="Show more list"
           />
           <div className="head">
             <div className="title-row">
@@ -641,6 +659,7 @@ export function App() {
                   onToggleDay={onToggleDay}
                   hotPlace={hotPlace}
                   onHot={setHotPlace}
+                  onSpot={onSpot}
                   onDrop={onDrop}
                   onDragStartId={onDragStartId}
                   onDragPreview={onDragPreview}

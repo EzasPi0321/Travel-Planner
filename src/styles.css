@@ -760,16 +760,16 @@ h2:first-child { margin-top: 0; }
     border-right: 0;
     border-top: 1px solid var(--line);
     box-shadow: 0 -6px 20px rgba(17, 24, 39, 0.1);
-    transform: translateY(calc(24dvh + var(--sheet-drag, 0px)));
+    transform: translateY(24dvh);
     will-change: transform;
     transition: transform var(--dur-sheet-out) var(--ease-out);
   }
   .side.tall {
-    transform: translateY(var(--sheet-drag, 0px));
+    transform: none;
     transition-duration: var(--dur-sheet-in);
   }
   /* lowered: only the handle and trip name show, and the map fills the screen above them */
-  .side.low { transform: translateY(calc(max(24dvh, 92dvh - 92px) + var(--sheet-drag, 0px))); }
+  .side.low { transform: translateY(max(24dvh, 92dvh - 92px)); }
   .app.map-only .mapwrap { height: calc(100dvh - 92px + 16px); }
   .side.dragging { transition: none; }
   .side:not(.tall) .pane { padding-bottom: calc(24dvh + 24px + env(safe-area-inset-bottom, 0px)); }
@@ -1052,3 +1052,9 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 @media (pointer: coarse) { .leg.back .linkbtn::after { content: ''; position: absolute; inset: -10px -6px; } }
 .dir-from { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
 @media (pointer: coarse) { .dir-from .linkbtn { min-height: 36px; } }
+
+/* each stop carries its number on the map, in its day's colour, so a stop in the list is easy to find on the map */
+.stop .t { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.stop-num { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--day-color, var(--accent)); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.stop.hot .stop-num { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--day-color, var(--accent)); }
+@media (pointer: coarse) { .stop { cursor: pointer; } }
