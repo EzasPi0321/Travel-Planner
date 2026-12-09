@@ -43,7 +43,8 @@ export interface DayProps {
   onDragStartId: (id: string) => void;
   onDragPreview: (to: ISODate | 'wish', i?: number) => void;
   onDragFinish: () => void;
-  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit') => void;
+  /** 'up' and 'down' move a stop one place earlier or later in its day: drag-and-drop does not work with a finger */
+  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down') => void;
   onDir: (to: LatLng & { name: string }) => void;
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => void;
   /** name a day ("Kyoto"); blank clears it */
@@ -392,10 +393,17 @@ const StopRow = memo(function StopRow({
 function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: string; onMove: DayProps['onMove'] }) {
   const place = trip.places.find((p) => p.id === id);
   const name = place?.name ?? '';
-  const go = (v: ISODate | 'wish' | 'remove' | 'edit') => () => onMove(id, v);
+  const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down') => () => onMove(id, v);
+  const order = here === 'wish' ? [] : trip.days[here] ?? [];
+  const at = order.indexOf(id);
   // each day says which city it is in, and moving a stop to a day in another city asks first
   const mine = place ? place.city ?? 'Tokyo' : '';
   const items: DropdownMenuOption[] = [
+    ...(at >= 0 && order.length > 1 ? [
+      { id: 'up', label: 'Earlier in the day', isDisabled: at === 0, onClick: go('up') },
+      { id: 'down', label: 'Later in the day', isDisabled: at === order.length - 1, onClick: go('down') },
+      { type: 'divider' as const },
+    ] : []),
     ...tripDays(trip.start, trip.end).map((d, i) => {
       const city = dayCity(trip, d);
       const named = trip.dayLabels?.[d];

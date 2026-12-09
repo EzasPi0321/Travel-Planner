@@ -304,7 +304,16 @@ export function App() {
     [displayTrip.bookings, days],
   );
 
-  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit') => {
+  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down') => {
+    if (to === 'up' || to === 'down') {
+      update((t) => {
+        const d = Object.keys(t.days).find((k) => t.days[k].includes(id));
+        if (!d) return t;
+        const j = t.days[d].indexOf(id) + (to === 'up' ? -1 : 1);
+        return j < 0 || j >= t.days[d].length ? t : movePlace(t, id, d, j);
+      });
+      return;
+    }
     if (to === 'edit') {
       const p = byId.get(id);
       if (p) setModal({ kind: 'edit', place: p, picked: null });
@@ -359,11 +368,26 @@ export function App() {
   }, [focusDay]);
   const onToggleDay = useCallback((d: ISODate) => {
     setFocusDay((cur) => (cur === d ? null : d));
+    // on a phone, lower the sheet so the day you picked is visible on the map
+    if (window.matchMedia?.('(max-width: 820px) and (orientation: portrait)').matches) setTall(false);
+  }, [setTall]);
+  // the page itself never scrolls (only the list does): if a menu or focus scrolls it, put it back
+  useEffect(() => {
+    const back = () => { const s = document.scrollingElement; if (s && s.scrollTop) s.scrollTop = 0; if (document.body.scrollTop) document.body.scrollTop = 0; };
+    window.addEventListener('scroll', back, { passive: true });
+    document.body.addEventListener('scroll', back, { passive: true });
+    return () => { window.removeEventListener('scroll', back); document.body.removeEventListener('scroll', back); };
   }, []);
   /** bring a day into view in the list: from a map chip, the "what's next" row, or opening the app during the trip */
   const showDay = useCallback((d: ISODate) => {
     setTab('plan');
-    const go = (behavior: ScrollBehavior) => document.getElementById(`day-${d}`)?.scrollIntoView?.({ behavior, block: 'start' });
+    // scroll only the list: scrollIntoView would also scroll the page on a phone and push the map and day chips off screen
+    const go = (behavior: ScrollBehavior) => {
+      const el = document.getElementById(`day-${d}`);
+      const pane = el?.closest<HTMLElement>('.pane');
+      if (!el || !pane) return;
+      pane.scrollTo?.({ top: pane.scrollTop + el.getBoundingClientRect().top - pane.getBoundingClientRect().top, behavior });
+    };
     window.requestAnimationFrame(() => go('smooth'));
     // the map and the hotel ideas above the list can still be loading and push the days down: settle on the day again,
     // unless you have touched the list since (it must never pull you back from where you scrolled to)
