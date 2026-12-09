@@ -45,7 +45,7 @@ export function useNow(): { today: ISODate; nowMin: number } {
 /** Running late: the stop to push back from, and, when the clock says you should have left it, by how much. */
 export interface LateCheck { id: string; name: string; leaveAt?: number; lateBy?: number }
 
-export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLeft }: {
+export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLeft, onHere, hereMsg }: {
   up: Up; onDir: (to: LatLng & { name: string }) => void; onShowDay: (d: ISODate) => void;
   /** the next thing today that will not wait, with its countdown */
   deadline?: (Deadline & { left: number; tone: Tone; now: number }) | null;
@@ -53,6 +53,10 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
   onPushBack?: (placeId: string, minutes: number) => void;
   /** "I've left": stop asking about this stop */
   onLeft?: (placeId: string) => void;
+  /** "I'm here": check the phone's location once against today's stops */
+  onHere?: () => void;
+  /** what the last "I'm here" found, or that it is looking */
+  hereMsg?: string;
 }) {
   const [askLate, setAskLate] = useState(false);
   const asking = !!late && (late.lateBy !== undefined || askLate);
@@ -106,9 +110,15 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
               : <button type="button" className="chip next-up-left" onClick={() => setAskLate(false)}>Not late</button>}
           </span>
         </div>
-      ) : (
-        <button type="button" className="linkbtn next-up-ask" onClick={() => setAskLate(true)}>Running late?</button>
-      ))}
+      ) : null)}
+      {/* the late question already says where you are and by how much */}
+      {hereMsg && !(asking && late?.lateBy !== undefined) && <p className="next-up-here" role="status">{hereMsg}</p>}
+      {up.kind !== 'done' && !asking && (onHere || (late && onPushBack)) && (
+        <span className="next-up-tools">
+          {onHere && <button type="button" className="linkbtn" onClick={onHere}>I'm here</button>}
+          {late && onPushBack && <button type="button" className="linkbtn" onClick={() => setAskLate(true)}>Running late?</button>}
+        </span>
+      )}
     </section>
   );
 }

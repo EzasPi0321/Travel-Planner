@@ -4,7 +4,8 @@
 import type { ISODate, Trip } from '../types';
 import { toHM, toMin } from '../dates';
 import { BEFORE_FLIGHT, type DaySim, type Row } from './schedule';
-import { modeLabel } from './geo';
+import { crowKm, modeLabel } from './geo';
+import type { LatLng } from '../types';
 
 /** Time to find the platform or the entrance on top of the ride itself. */
 export const LEAVE_BUFFER = 10;
@@ -97,4 +98,39 @@ export function flightsLeaving(trip: Trip, date: ISODate, me?: string): { name: 
   return trip.bookings
     .filter((b) => b.kind === 'flight' && (!me || !b.who || b.who.includes(me)))
     .flatMap((b) => b.events.filter((e) => e.type === 'depart' && e.date === date).map((e) => ({ name: `your flight from ${e.where}`, time: e.time })));
+}
+
+/** "I'm here": a stop counts as where you are within 400 m, or the phone's accuracy when that is worse (up to 1.5 km). */
+export const HERE_M = 400;
+
+/** The nearest of today's stops to where the phone is, and whether it is close enough to say you are there. */
+export function nearestStop(rows: Row[], at: LatLng, accuracyM = 0): { index: number; metres: number; there: boolean } | null {
+  let best = -1, bestM = Infinity;
+  rows.forEach((r, i) => { const m = crowKm(r.place, at) * 1000; if (m < bestM) { best = i; bestM = m; } });
+  if (best < 0) return null;
+  return { index: best, metres: Math.round(bestM), there: bestM <= Math.min(1500, Math.max(HERE_M, accuracyM)) };
+}
+
+/** At stop `index` now: ahead of the plan (you got there before its time), on time (minutes left before you should
+ *  leave), or late (minutes past when you should have left for the next stop, or past its end for the last one). */
+export function hereStatus(rows: Row[], index: number, nowMin: number): { kind: 'ahead' | 'on-time' | 'late'; by: number; leaveAt: number } {
+  const r = rows[index], next = rows[index + 1];
+  const leaveAt = next ? next.arrive - (next.leg.none ? 0 : next.leg.min) : r.end;
+  if (nowMin < r.start) return { kind: 'ahead', by: r.start - nowMin, leaveAt };
+  if (nowMin <= leaveAt) return { kind: 'on-time', by: leaveAt - nowMin, leaveAt };
+  return { kind: 'late', by: nowMin - leaveAt, leaveAt };
+}
+
+/** What "I'm here" says back, in one line. */
+export function hereText(rows: Row[], found: { index: number; metres: number; there: boolean }, nowMin: number): string {
+  const r = rows[found.index];
+  if (!found.there) {
+    const d = found.metres >= 1000 ? `${(found.metres / 1000).toFixed(1)} km` : `${found.metres} m`;
+    return `You are not at any of today's stops: the nearest, ${r.place.name}, is ${d} away.`;
+  }
+  const st = hereStatus(rows, found.index, nowMin);
+  const last = found.index === rows.length - 1;
+  if (st.kind === 'ahead') return `At ${r.place.name}, ${st.by} min ahead of the plan.`;
+  if (st.kind === 'on-time') return `At ${r.place.name}, on time: ${last ? 'planned until' : 'leave at'} ${toHM(st.leaveAt)}${st.by ? `, ${st.by} min from now` : ', now'}.`;
+  return `At ${r.place.name}, ${st.by} min behind: you were due to ${last ? 'finish' : 'leave'} at ${toHM(st.leaveAt)}.`;
 }

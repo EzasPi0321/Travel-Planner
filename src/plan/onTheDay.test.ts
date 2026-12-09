@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Place, Trip } from '../types';
 import type { DaySim, Row } from './schedule';
 import type { Leg } from './geo';
-import { countdownText, deadlines, dueToLeave, flightsLeaving, nextDeadline, pushBack } from './onTheDay';
+import { countdownText, deadlines, dueToLeave, flightsLeaving, hereStatus, hereText, nearestStop, nextDeadline, pushBack } from './onTheDay';
 
 const leg = (min: number, mode: Leg['mode'] = 'train', none = false): Leg => ({ walk: mode === 'walk', mode, min, yen: 0, km: 1, ...(none ? { none: true as const } : {}) });
 const place = (id: string, extra: Partial<Place> = {}): Place => ({ id, name: id, lat: 35.7, lng: 139.6, dur: 60, ...extra }) as Place;
@@ -65,5 +65,28 @@ describe('running late', () => {
     ] } as unknown as Trip;
     expect(flightsLeaving(t, '2027-04-03', 'me').map((f) => f.time)).toEqual(['10:00']);
     expect(flightsLeaving(t, '2027-04-03').length).toBe(2);
+  });
+});
+
+describe("I'm here", () => {
+  // two stops ~1.1 km apart along the same latitude (0.012° of longitude at 35.7°N)
+  const a = place('Park', { lat: 35.7, lng: 139.57 }), b = place('Museum', { lat: 35.7, lng: 139.582 });
+  const rows = [row(a, 600), row(b, 690, leg(20))]; // at the park 10:00-11:00, leave 11:10
+
+  it("OD7 the nearest stop within 400 m (or the phone's accuracy, up to 1.5 km) is where you are", () => {
+    expect(nearestStop(rows, { lat: 35.7, lng: 139.5712 })).toMatchObject({ index: 0, there: true }); // ~110 m
+    const mid = nearestStop(rows, { lat: 35.7, lng: 139.5755 })!; // ~500 m from the park
+    expect(mid).toMatchObject({ index: 0, there: false });
+    expect(nearestStop(rows, { lat: 35.7, lng: 139.5755 }, 800)?.there).toBe(true); // a rough fix: within its accuracy
+    expect(nearestStop([], { lat: 35.7, lng: 139.57 })).toBeNull();
+  });
+
+  it('OD8 ahead, on time or late against the plan, and what it says', () => {
+    expect(hereStatus(rows, 0, 590)).toMatchObject({ kind: 'ahead', by: 10 });
+    expect(hereStatus(rows, 0, 650)).toMatchObject({ kind: 'on-time', by: 20, leaveAt: 670 });
+    expect(hereStatus(rows, 0, 685)).toMatchObject({ kind: 'late', by: 15 });
+    expect(hereStatus(rows, 1, 740)).toMatchObject({ kind: 'on-time', leaveAt: 750 }); // the last stop: until its end
+    expect(hereText(rows, { index: 0, metres: 80, there: true }, 685)).toBe('At Park, 15 min behind: you were due to leave at 11:10.');
+    expect(hereText(rows, { index: 1, metres: 2400, there: false }, 685)).toBe("You are not at any of today's stops: the nearest, Museum, is 2.4 km away.");
   });
 });

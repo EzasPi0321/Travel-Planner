@@ -9,7 +9,7 @@ import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
 import { offlineText, onHostComputer, servedByTripServer } from './hosted';
 import { NextUp, nextUp, useNow, type LateCheck } from './ui/NextUp';
-import { deadlines, dueToLeave, flightsLeaving, nextDeadline, pushBack } from './plan/onTheDay';
+import { LATE_ASK, deadlines, dueToLeave, flightsLeaving, hereStatus, hereText, nearestStop, nextDeadline, pushBack } from './plan/onTheDay';
 import { fmtDay, tripDays } from './dates';
 import { ExpensesPane, FEATURES, plainTripItinerary, resetFeatures } from './features';
 import { GroupContext } from './features/talk/PlaceTalk';
@@ -280,6 +280,9 @@ export function App() {
     const hand = Object.keys(trip.pinned ?? {}).length;
     setBanner({ text: `${why}Re-plan everyone's days?${hand ? ` The ${hand === 1 ? 'stop' : `${hand} stops`} people moved by hand stay${hand === 1 ? 's' : ''} on ${hand === 1 ? 'its' : 'their'} day.` : ''}`, replan: w });
   }, [sharedPlan, trip.days, trip.pinned, runPlan]);
+  // the day's own "no longer works" note offers the fix: one stable callback so the days do not redraw for it
+  const replanWeight = useRef(trip.weight); replanWeight.current = displayTrip.weight;
+  const onReplanDay = useCallback(() => askReplan(replanWeight.current), [askReplan]);
 
   const undoPlan = useCallback(() => {
     update((t) => (t.before ? { ...t, ...t.before, planned: false, before: undefined, unplacedWhy: undefined } : t));
@@ -451,6 +454,7 @@ export function App() {
     }, 700);
   }, []);
   const { today, nowMin } = useNow();
+  const nowMinRef = useRef(nowMin); nowMinRef.current = nowMin;
   /** the days whose plan breaks a rule, by number */
   const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT && !nightPlace(r.place) && r.place.fixed?.date !== x.date)) ? i + 1 : 0)).filter(Boolean), [sims]);
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
@@ -462,10 +466,45 @@ export function App() {
     return next;
   }), [today]);
   const todaySim = up && up.kind !== 'done' ? sims.find((s) => s.date === up.date) : undefined;
+  // "I'm here": one location check, matched to today's stops. Where you are then beats what the clock guesses.
+  const [here, setHere] = useState<{ id: string | null; msg: string; at?: number } | null>(() => { try { return JSON.parse(sessionStorage.getItem(`here:${today}`) ?? 'null'); } catch { return null; } });
+  const keepHere = useCallback((h: { id: string | null; msg: string; at?: number } | null) => {
+    setHere(h);
+    try { if (h && h.id !== undefined) sessionStorage.setItem(`here:${today}`, JSON.stringify(h)); } catch { /* private mode */ }
+  }, [today]);
+  const onHere = useCallback(() => {
+    const rows = todaySim?.rows;
+    if (!rows?.length) return;
+    if (!('geolocation' in navigator)) { setHere({ id: null, msg: 'This browser cannot share your location.' }); return; }
+    setHere({ id: null, msg: 'Finding you…' });
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const found = nearestStop(rows, { lat: p.coords.latitude, lng: p.coords.longitude }, p.coords.accuracy);
+        if (!found) { setHere(null); return; }
+        const msg = hereText(rows, found, nowMinRef.current);
+        if (!found.there) { keepHere({ id: null, msg, at: nowMinRef.current }); return; }
+        // you are at this stop, so the ones before it are behind you
+        rows.slice(0, found.index).forEach((r) => onLeft(r.place.id));
+        keepHere({ id: rows[found.index].place.id, msg, at: nowMinRef.current });
+      },
+      (e) => setHere({ id: null, msg: e.code === e.PERMISSION_DENIED
+        ? 'Location is off for this site. Allow it in your browser settings to use this.'
+        : 'Could not find your location just now. Try again in a moment.' }),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+    );
+  }, [todaySim, onLeft, keepHere]);
   const deadline = useMemo(() => (todaySim ? nextDeadline(deadlines(todaySim, flightsLeaving(viewTrip, todaySim.date, group?.me.id)), nowMin) : null),
     [todaySim, viewTrip, group?.me.id, nowMin]);
   const late: LateCheck | null = useMemo(() => {
     if (!up || up.kind === 'done' || !todaySim) return null;
+    // you said where you are (and have not left it): that stop, against the plan
+    const hi = here?.id && !leftStops.has(here.id) ? todaySim.rows.findIndex((r) => r.place.id === here.id) : -1;
+    if (hi >= 0) {
+      const at = todaySim.rows[hi], next = todaySim.rows[hi + 1];
+      if (next?.place.fixed?.date === todaySim.date) return null;
+      const st = hereStatus(todaySim.rows, hi, nowMin);
+      return { id: at.place.id, name: at.place.name, ...(st.kind === 'late' && st.by >= LATE_ASK ? { leaveAt: st.leaveAt, lateBy: st.by } : {}) };
+    }
     // a ticketed next stop cannot move: pushing back would only start the morning earlier, so its countdown says it all
     const ticketed = (r?: { place: { fixed?: { date: string } } }) => r?.place.fixed?.date === todaySim.date;
     if (up.kind === 'now') return ticketed(up.next) ? null : { id: up.row.place.id, name: up.row.place.name };
@@ -475,11 +514,20 @@ export function App() {
     if (due) return { id: due.from.place.id, name: due.from.place.name, leaveAt: due.leaveAt, lateBy: due.lateBy };
     const prev = todaySim.rows[i - 1];
     return prev && !leftStops.has(prev.place.id) ? { id: prev.place.id, name: prev.place.name } : null;
-  }, [up, todaySim, nowMin, leftStops]);
+  }, [up, todaySim, nowMin, leftStops, here]);
+  // where you said you are beats the clock's guess for the row's heading: "Now · teamLab Planets", and what is next
+  const upShown = useMemo(() => {
+    if (!up || up.kind === 'done' || !todaySim || !here?.id || leftStops.has(here.id)) return up;
+    const i = todaySim.rows.findIndex((r) => r.place.id === here.id);
+    if (i < 0) return up;
+    const next = todaySim.rows[i + 1];
+    return { kind: 'now' as const, row: todaySim.rows[i], dayIndex: up.dayIndex, date: up.date, ...(next ? { next } : {}) };
+  }, [up, todaySim, here, leftStops]);
   const onPushBack = useCallback((id: string, minutes: number) => {
     const before = live.current.trip;
     const after = pushBack(before, id, minutes);
     update(() => after);
+    setHere((h) => (h ? { ...h, msg: '' } : h));
     setBanner({ text: `Pushed the rest of today back ${minutes} min: ${live.current.byId.get(id)?.name ?? 'this stop'} runs longer.`, undo: { before, after } });
   }, [update]);
   // during the trip, open on today's day
@@ -711,6 +759,10 @@ export function App() {
           {/* the plan stays built while another tab is open: coming back to it rebuilt every day (~340 ms on this trip),
               and it keeps your place in the list */}
             <div className="pane" key="plan" hidden={tab !== 'plan'}>
+              {/* during the trip the plan is for following, not building: the planning tools fold into one line, so the
+                  day ahead is at the top and a stray tap cannot re-plan the trip */}
+              {(() => {
+                const tools = <>
               <PlanControls
                 trip={displayTrip}
                 summary={summary}
@@ -735,18 +787,20 @@ export function App() {
                   }}
                 />
               )}
-              {up && <NextUp up={up} onDir={(to) => setModal({ kind: 'dir', to, base: undefined })} onShowDay={showDay}
-                deadline={deadline} late={previewingJoin ? null : late} onPushBack={onPushBack} onLeft={onLeft} />}
+                </>;
+                return up ? (
+                  <details className="plan-tools">
+                    <summary>Plan tools<small> · add a place, auto-plan, pace, export{hotelBookings.length === 0 ? ', hotels' : ''}</small></summary>
+                    {tools}
+                  </details>
+                ) : tools;
+              })()}
+              {upShown && <NextUp up={upShown} onDir={(to) => setModal({ kind: 'dir', to, base: undefined })} onShowDay={showDay}
+                deadline={deadline} late={previewingJoin ? null : late} onPushBack={onPushBack} onLeft={onLeft}
+                onHere={previewingJoin ? undefined : onHere}
+                hereMsg={here && !(here.id && leftStops.has(here.id)) && (here.at === undefined || nowMin - here.at <= 10) ? here.msg : undefined} />}
               {/* a plan that no longer works (a new flight, a hotel, a moved stop): say which days, and offer the fix until
                   someone takes it, instead of a banner that can be missed */}
-              {!previewingJoin && brokenDays.length > 0 && banner?.replan === undefined && (
-                <div className="banner" role="status" style={{ margin: '8px 20px' }}>
-                  <span>
-                    {brokenDays.length === 1 ? `Day ${brokenDays[0]} no longer works` : `Days ${brokenDays.join(', ')} no longer work`}: a stop runs late, is closed, misses a ticket time or waits over an hour to open.{' '}
-                    <button className="linkbtn" onClick={() => askReplan(displayTrip.weight)}>Re-plan</button>
-                  </span>
-                </div>
-              )}
               {/* the other days fade while one is in focus: done in CSS so picking a day does not redraw all of them */}
               {focusDay && <style>{`.day[data-day]:not([data-day="${focusDay}"]) { opacity: 0.48; }`}</style>}
               {sims.map((s, i) => (
@@ -776,6 +830,7 @@ export function App() {
                   onStart={previewingJoin ? undefined : onStart}
                   onDur={previewingJoin ? undefined : onDur}
                   onSwap={previewingJoin ? undefined : onSwap}
+                  onReplan={!previewingJoin && banner?.replan === undefined && brokenDays.includes(i + 1) ? onReplanDay : undefined}
                 />
               ))}
               {outsideBookings.length > 0 && (

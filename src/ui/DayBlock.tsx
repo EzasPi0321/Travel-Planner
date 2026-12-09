@@ -70,6 +70,8 @@ export interface DayProps {
   onDur?: (id: string, min: number) => void;
   /** swap this day's plan with another day's */
   onSwap?: (a: ISODate, b: ISODate) => void;
+  /** the plan for this day no longer works (a stop runs late, is closed, misses a ticket, waits an hour): offer the fix here */
+  onReplan?: () => void;
 }
 
 export const DayBlock = memo(function DayBlock({
@@ -96,6 +98,7 @@ export const DayBlock = memo(function DayBlock({
   onStart,
   onDur,
   onSwap,
+  onReplan,
 }: DayProps) {
   const [over, setOver] = useState(false);
   const [naming, setNaming] = useState(false);
@@ -251,6 +254,12 @@ export const DayBlock = memo(function DayBlock({
           )}
         </span>
       </h3>
+      {onReplan && (
+        <p className="day-warn" role="status">
+          This day no longer works: a stop runs late, is closed, misses a ticket time or waits over an hour to open.{' '}
+          <button type="button" className="linkbtn" onClick={onReplan}>Re-plan</button>
+        </p>
+      )}
       {noting ? (
         <textarea
           className="day-note-input"

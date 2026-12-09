@@ -199,3 +199,18 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
     (24px), Export (28px), the trip dates button (19px, now an enlarged tap area), the Bookings Find/Add buttons
     (30px); day headers are at least 36px.
   - Checked, no change needed: every text box is 16px (no iPhone zoom on focus).
+- **During the trip, 10 Dec (owner's picks 1, 2, 3, 5):**
+  - *Planning tools in the way.* Auto-plan, Add place, pace, Export and the hotel finder sat above the day every
+    day, and one stray tap on Auto-plan could reshuffle the trip. fixed: from the first day of the trip they fold
+    into one "Plan tools" line (44px) above the Now/Next row; before the trip nothing changes.
+  - *"Day N no longer works" sat at the top of the whole list.* fixed: it shows under that day's own header, with
+    Re-plan.
+  - *"I'm here"* (new, `nearestStop`/`hereStatus`/`hereText` in `src/plan/onTheDay.ts`, tests OD7–OD8): one tap
+    asks the phone for its location once (nothing tracked), matches it to today's stops (within 400 m, or the
+    phone's accuracy up to 1.5 km), marks earlier stops left, and says "At X, 75 min ahead of the plan" / "on time:
+    leave at 15:24" / "15 min behind", or how far the nearest stop is. When behind, it asks the push-back question
+    for that stop, and the row's heading follows where you are, not the clock. Location blocked: says how to allow
+    it. The message fades after 10 min, on "I've left" or on a push-back.
+  - *No signal, checked:* with the server off, a reload still opens the trip (all days, Now/Next, every tab, the
+    Directions sheet) and says changes are saved on the phone. Not covered: map tiles come from OpenFreeMap, so the
+    map behind the pins will be blank without signal; Google Maps directions need signal (or its own offline maps).
