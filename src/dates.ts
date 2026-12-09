@@ -22,3 +22,9 @@ export const toHM = (m: number): HM => `${String(Math.floor(m / 60)).padStart(2,
 export const dur = (m: number) => (Math.round(m) < 60 ? `${Math.round(m)}m` : hm(m));
 export const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m`;
 export const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Opening hours as shown: "10:00–20:00", or "open all day" for a place that never closes (00:00–23:59). */
+export const hoursText = (open?: string, close?: string) => (!open ? '' : open === '00:00' && (!close || close >= '23:59') ? 'open all day' : `${open}–${close}`);
+
+/** A city name as typed, with a capital when it was typed all in lower case ("kyoto" → "Kyoto"). */
+export const cityName = (c: string) => (c === c.toLowerCase() ? c.replace(/(^|[\s-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()) : c);

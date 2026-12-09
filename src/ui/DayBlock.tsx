@@ -1,7 +1,7 @@
 import { memo, useContext, useState, type DragEvent, type ReactNode } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
-import { DOW, dur, fmtDay, hm, toHM, toMin, tripDays, weekday } from '../dates';
+import { DOW, dur, fmtDay, hm, hoursText, toHM, toMin, tripDays, weekday } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
@@ -515,7 +515,7 @@ export const Bucket = memo(function Bucket({
       {places.map((p) => (
         <div key={p.id} className="stop" draggable onDragStart={(e) => e.dataTransfer.setData('text/place', p.id)} style={{ gridTemplateColumns: '1fr auto' }}>
           <div>
-            <div className="n">{p.name}<small>{p.area ?? 'Your place'}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.open ? ` · ${p.open}–${p.close}` : ''}</small></div>
+            <div className="n">{p.name}<small>{p.area ?? 'Your place'}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.open ? ` · ${hoursText(p.open, p.close)}` : ''}</small></div>
             <PlaceSocial placeId={p.id} />
             {why?.[p.id] && <div className="tags"><span className="tag warn">{why[p.id]}</span></div>}
             {p.fixed && <div className="tags"><span className="tag lock">ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span></div>}

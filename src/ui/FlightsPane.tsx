@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Booking, Trip } from '../types';
 import { fmtDay } from '../dates';
-import { toBooking } from '../import/toBookings';
+import { bookingTitle, toBooking } from '../import/toBookings';
 import { AIRPORTS } from '../import/parse';
 import { IPlane, IPlus, ITrash } from './icons';
 
@@ -133,10 +133,10 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
         <div key={b.id} className="bk">
           <span className="ic" style={{ background: 'var(--accent)' }}><IPlane /></span>
           <div>
-            <b>{b.title}</b> {b.ref && <span className="code">{b.ref}</span>}
+            <b>{bookingTitle(b)}</b> {b.ref && <span className="code">{b.ref}</span>}
             {b.detail && <div className="note" style={{ margin: 0 }}>{b.detail}</div>}
             {grouped && (
-              <div className="samples" style={{ margin: '6px 0 2px' }} role="group" aria-label={`Who is on ${b.title}`}>
+              <div className="samples" style={{ margin: '6px 0 2px' }} role="group" aria-label={`Who is on ${bookingTitle(b)}`}>
                 {members.map((m) => { const on = onIt(b, m.id); return (
                   <button key={m.id} type="button" className="chip" aria-pressed={on} onClick={() => toggle(b, m.id)}
                     style={on ? { background: m.color, color: '#fff', borderColor: m.color } : undefined}>{m.name}</button>
@@ -148,7 +148,7 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
               {b.price && <div>{b.price}</div>}
             </div>
           </div>
-          <button className="icon-btn" aria-label={`Remove ${b.title}`} onClick={() => onRemoveBooking(b)}><ITrash /></button>
+          <button className="icon-btn" aria-label={`Remove ${bookingTitle(b)}`} onClick={() => onRemoveBooking(b)}><ITrash /></button>
         </div>
       )) : <div className="empty">{all.length ? 'None of these flights are yours.' : 'No flights yet. Add one, or paste a confirmation email.'}</div>}
       <p className="note">Your landing and departure times shape the plan: the first day starts after you land, the last ends three hours before you fly.</p>

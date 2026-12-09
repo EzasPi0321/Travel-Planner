@@ -484,6 +484,15 @@ export function App() {
       spotTimer.current = window.setTimeout(() => setArrived((cur) => (cur === id ? null : cur)), 800);
     });
   }, [setTall]);
+  /** the day chips over the map: keep the chosen day in view in the sideways row */
+  const pillsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = pillsRef.current, on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !on) return;
+    const l = on.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft, r = l + on.offsetWidth;
+    if (l < row.scrollLeft) row.scrollTo({ left: l - 8, behavior: 'smooth' });
+    else if (r > row.scrollLeft + row.clientWidth) row.scrollTo({ left: r - row.clientWidth + 8, behavior: 'smooth' });
+  }, [focusDay]);
   const onDirWish = useCallback((to: LatLng & { name: string }) => setModal({ kind: 'dir', to }), []);
 
   return (
@@ -739,7 +748,9 @@ export function App() {
           )}
           {sims.some((s) => s.rows.length > 0) && (
             <div className="map-hud" role="group" aria-label="Filter route by day">
-              <div className="hud-pills">
+              <div className="hud-pills" ref={pillsRef}
+                // a mouse wheel scrolls the row sideways (there is nothing to scroll up and down here)
+                onWheel={(e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
                 <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => setFocusDay(null)}>All days</button>
                 {sims.map((s, i) => (s.rows.length ? (
                   <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date} onClick={() => { if (focusDay !== s.date) showDay(s.date); onToggleDay(s.date); }}>

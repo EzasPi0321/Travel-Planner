@@ -1,5 +1,6 @@
 import { useContext, useState } from 'react';
 import type { Place, Trip } from '../../types';
+import { cityName, hoursText } from '../../dates';
 import { Spinner } from '../../ui/icons';
 import { useDelayedBusy } from '../../ui/motion';
 import { aiCityIdeas, avoidedKinds, PASS_REASONS, type Idea } from './cityIdeas';
@@ -49,7 +50,7 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
   const fromPlaces = [...new Set(trip.places.map((p) => p.city).filter((c): c is string => !!c))].filter((c) => !cities.some((x) => x.toLowerCase() === c.toLowerCase()));
 
   const addCity = (raw: string) => {
-    const c = raw.trim().replace(/\s+/g, ' ').slice(0, 60);
+    const c = cityName(raw.trim().replace(/\s+/g, ' ').slice(0, 60));
     if (!c || cities.some((x) => x.toLowerCase() === c.toLowerCase()) || cities.length >= 20) { setText(''); return; }
     onTrip((t) => ({ ...t, cities: [...(t.cities?.length ? t.cities : impliedCities(t)).filter((x) => x.toLowerCase() !== c.toLowerCase()), c] }));
     setText('');
@@ -81,7 +82,7 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
       <div className="samples" style={{ marginTop: 6 }}>
         {cities.map((c) => (
           <button key={c} type="button" className="chip" aria-label={`Remove ${c}`} onClick={() => removeCity(c)}
-            style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}>{c} ×</button>
+            style={{ background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }}>{cityName(c)} ×</button>
         ))}
         {fromPlaces.slice(0, 4).map((c) => (
           <button key={c} type="button" className="chip" onClick={() => addCity(c)}>+ {c}</button>
@@ -107,7 +108,7 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
         <div key={idea.place.id} className="stop idea" style={{ gridTemplateColumns: '1fr auto' }}>
           <div className="n">
             {idea.place.name}
-            <small>{[idea.place.city, idea.place.area].filter(Boolean).join(', ')} · {idea.kind}{idea.place.open ? ` · ${idea.place.open}–${idea.place.close}` : ''}</small>
+            <small>{[idea.place.city, idea.place.area].filter(Boolean).join(', ')} · {idea.kind}{idea.place.open ? ` · ${hoursText(idea.place.open, idea.place.close)}` : ''}</small>
             {idea.why && <small className="idea-why">{idea.why}</small>}
             {idea.dateNote && <small className="idea-date">{idea.dateNote}</small>}
             {passing === idea.place.id && (

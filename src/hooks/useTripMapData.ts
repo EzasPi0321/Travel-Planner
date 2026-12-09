@@ -77,8 +77,8 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group
       });
     }
 
+    // only real hotels: a day with no hotel starts at its first stop, so a "start area" pin would point at nothing
     const bases = [...dayBasesSeen.values()];
-    if (!bases.length && viewTrip.base) bases.push(viewTrip.base);
     bases.forEach((b, k) => outPins.push({
       id: `_base_${k}`,
       pos: b,

@@ -4,7 +4,7 @@ import { CATALOGUE } from '../data/places';
 import { Sheet } from './Sheet';
 import { Spinner } from './icons';
 import { useDelayedBusy } from './motion';
-import { DOW, isISO } from '../dates';
+import { DOW, hoursText, isISO } from '../dates';
 import { newId } from '../import/toBookings';
 import { searchJapan, type PlaceHit } from '../search/placesSearch';
 import { aiPlaceSuggestions, CityIdeas, suggestFromCatalogue } from '../features';
@@ -175,7 +175,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               <div className="sh-sub">{googleKey && !searchNote ? 'Google Places' : 'OpenStreetMap Japan'}</div>
               {liveHits.map((h) => (
                 <div key={h.id} className="stop" style={{ gridTemplateColumns: '1fr auto' }}>
-                  <div className="n">{h.name}<small>{h.subtitle}{h.open ? ` · ${h.open}–${h.close}` : ''}</small></div>
+                  <div className="n">{h.name}<small>{h.subtitle}{h.open ? ` · ${hoursText(h.open, h.close)}` : ''}</small></div>
                   {addedHits.has(h.id) ? <span className="note" style={{ paddingTop: 6 }}>Added</span> : (
                   <div className="acts">
                     <button className="chip" aria-label={`Edit ${h.name} before adding`} onClick={() => applyHit(h)}>Edit</button>
@@ -299,7 +299,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
 
 /** One line under a place's name, the same wherever the place is listed: city and area, hours, closed days, price. */
 export function placeLine(p: Place): string {
-  return `${p.city ? `${p.city}, ` : ''}${p.area ?? ''}${p.open ? ` · ${p.open}–${p.close}` : ''}${p.closedNote ? ` · ${p.closedNote}` : ''}${p.fee ? ` · ¥${p.fee.toLocaleString()}` : ''}`;
+  return `${p.city ? `${p.city}, ` : ''}${p.area ?? ''}${p.open ? ` · ${hoursText(p.open, p.close)}` : ''}${p.closedNote ? ` · ${p.closedNote}` : ''}${p.fee ? ` · ¥${p.fee.toLocaleString()}` : ''}`;
 }
 
 /** The cities this trip is about: the ones the user listed, and those of the places already in it. Tokyo when there are none. */

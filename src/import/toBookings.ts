@@ -35,10 +35,7 @@ export function toBooking(p: Parsed, hotelPos?: LatLng): Booking {
       events.push({ type: 'depart', date: l.depart.value.date, time: l.depart.value.time, where: `${l.flightNo.value} from ${airportName(l.from.value)}`, pos: airportPos(l.from.value) });
       events.push({ type: 'arrive', date: l.arrive.value.date, time: l.arrive.value.time, where: `${l.flightNo.value} lands at ${airportName(l.to.value)}`, pos: airportPos(l.to.value) });
     }
-    const first = p.legs[0], last = p.legs[p.legs.length - 1];
-    const title = p.legs.length > 1 && first.from.value === last.to.value
-      ? `${first.from.value} ⇄ ${first.to.value}`
-      : p.legs.map((l) => `${l.from.value} → ${l.to.value}`).join(', ');
+    const title = routeTitle(p.legs.map((l) => ({ from: l.from.value, to: l.to.value, arrive: `${l.arrive.value.date}T${l.arrive.value.time ?? '00:00'}`, depart: `${l.depart.value.date}T${l.depart.value.time ?? '00:00'}` })));
     return { id: newId('b'), kind: 'flight', title, ref: p.ref?.value, price: p.price?.value, detail: p.legs.map((l) => l.flightNo.value).join(' · '), events };
   }
   const title = p.name.value || 'Hotel';
@@ -66,4 +63,35 @@ export function localEvents(b: Booking): BookingEvent[] {
 export function bookingRange(bs: Booking[]): [string, string] | null {
   const ds = bs.flatMap(localEvents).map((e) => e.date).sort();
   return ds.length ? [ds[0], ds[ds.length - 1]] : null;
+}
+
+/** "SYD ⇄ HND" for a round trip, "SYD → CAN → HND" one way. A round trip's far end is where you stay longest
+ *  between flights, not the first stop: SYD → CAN → HND … HND → CAN → SYD is SYD ⇄ HND, not SYD ⇄ CAN. */
+export function routeTitle(legs: { from: string; to: string; arrive: string; depart: string }[]): string {
+  if (!legs.length) return 'Flight';
+  const first = legs[0], last = legs[legs.length - 1];
+  if (legs.length > 1 && first.from === last.to) {
+    let far = 0, longest = -1;
+    for (let i = 0; i < legs.length - 1; i++) {
+      const ground = Date.parse(legs[i + 1].depart) - Date.parse(legs[i].arrive);
+      if (ground > longest) { longest = ground; far = i; }
+    }
+    return `${first.from} ⇄ ${legs[far].to}`;
+  }
+  return [first.from, ...legs.map((l) => l.to)].join(' → ');
+}
+
+/** A flight's title as shown. Flights saved before routeTitle named a round trip after its first stop (a connection),
+ *  so a round trip is named again from its own departures and landings. */
+export function bookingTitle(b: Booking): string {
+  if (b.kind !== 'flight' || !b.title.includes('⇄')) return b.title;
+  const code = (where: string) => where.match(/\(([A-Z]{3})\)\s*$/)?.[1] ?? where.match(/\b([A-Z]{3})\s*$/)?.[1];
+  const legs: { from: string; to: string; arrive: string; depart: string }[] = [];
+  for (let i = 0; i + 1 < b.events.length; i += 2) {
+    const d = b.events[i], a = b.events[i + 1];
+    const from = code(d.where), to = code(a.where);
+    if (d.type !== 'depart' || a.type !== 'arrive' || !from || !to) return b.title;
+    legs.push({ from, to, depart: `${d.date}T${d.time ?? '00:00'}`, arrive: `${a.date}T${a.time ?? '00:00'}` });
+  }
+  return legs.length ? routeTitle(legs) : b.title;
 }
