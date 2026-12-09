@@ -291,10 +291,15 @@ function VectorMapView({
       if (pts.length > 1) {
         const bounds = new maplibregl.LngLatBounds();
         pts.forEach((p) => bounds.extend([p.pos.lng, p.pos.lat]));
+        // the day's own route lines too: a train leg bends through stations past the pins, and a
+        // line running off the edge looked like a stop was missing
+        if (active.length) {
+          for (const r of resolved) if (!r.dimmed) r.geo.points.forEach((p) => bounds.extend([p.lng, p.lat]));
+        }
         map.fitBounds(bounds, {
           padding: portraitMobile
             ? { top: 64, bottom: 26, left: 28, right: 28 }
-            : { top: 64, bottom: 48, left: 48, right: 48 }, // clear of the day chips
+            : { top: 72, bottom: 64, left: 72, right: 72 }, // clear of the day chips, and the pins off the edges
           maxZoom: 14,
           duration: 380,
         });
@@ -302,7 +307,7 @@ function VectorMapView({
         map.easeTo({ center: [pts[0].pos.lng, pts[0].pos.lat], zoom: 13, duration: 380 });
       }
     }
-  }, [pins, fitKey, spotlight]);
+  }, [pins, fitKey, spotlight, resolved]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>

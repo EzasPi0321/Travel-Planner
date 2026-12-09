@@ -13,6 +13,7 @@ import { modeLabel } from '../plan/geo';
 import { DAY_NOTE_MAX } from '../plan/trip';
 import { IChevronDown, IMove, INav } from './icons';
 import { changeText, tripConnections } from '../plan/connections';
+import { moveTargets } from '../plan/moveTargets';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   arrive: 'Land',
@@ -472,6 +473,22 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
       { type: 'divider' as const },
     ];
   })() : [];
+  const all = tripDays(trip.start, trip.end);
+  const { near, rest } = moveTargets(all, here === 'wish' ? 'wish' : here, (d) => dayCity(trip, d), mine);
+  const dayItem = (d: ISODate): DropdownMenuOption => {
+    const i = all.indexOf(d);
+    const city = dayCity(trip, d);
+    const named = trip.dayLabels?.[d];
+    return {
+      id: d,
+      label: `Day ${i + 1}${named ? ` · ${named}` : ''} · ${fmtDay(d)}${city && city !== named ? ` · ${city}` : ''}`,
+      isDisabled: d === here,
+      onClick: () => {
+        if (city && mine && city !== mine && !window.confirm(`${name} is in ${mine}, and Day ${i + 1} is in ${city}. Move it there anyway?`)) return;
+        onMove(id, d);
+      },
+    };
+  };
   const items: DropdownMenuOption[] = [
     ...talk,
     ...(PHONE && place ? [{ id: 'length', label: `Time here · ${dur(place.dur)}…`, onClick: go('length') }] : []),
@@ -480,19 +497,8 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
       { id: 'down', label: 'Later in the day', isDisabled: at === order.length - 1, onClick: go('down') },
       { type: 'divider' as const },
     ] : []),
-    ...tripDays(trip.start, trip.end).map((d, i) => {
-      const city = dayCity(trip, d);
-      const named = trip.dayLabels?.[d];
-      return {
-        id: d,
-        label: `Day ${i + 1}${named ? ` · ${named}` : ''} · ${fmtDay(d)}${city && city !== named ? ` · ${city}` : ''}`,
-        isDisabled: d === here,
-        onClick: () => {
-          if (city && mine && city !== mine && !window.confirm(`${name} is in ${mine}, and Day ${i + 1} is in ${city}. Move it there anyway?`)) return;
-          onMove(id, d);
-        },
-      };
-    }),
+    ...near.map(dayItem),
+    ...(rest.length ? [{ id: 'other-days', label: 'Other days', items: rest.map(dayItem) }] : []),
     { id: 'wish', label: 'Wishlist', isDisabled: here === 'wish', onClick: go('wish') },
     { type: 'divider' },
     { id: 'edit', label: 'Edit details…', onClick: go('edit') },

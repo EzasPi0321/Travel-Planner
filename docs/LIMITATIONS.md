@@ -214,3 +214,14 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   - *No signal, checked:* with the server off, a reload still opens the trip (all days, Now/Next, every tab, the
     Directions sheet) and says changes are saved on the phone. Not covered: map tiles come from OpenFreeMap, so the
     map behind the pins will be blank without signal; Google Maps directions need signal (or its own offline maps).
+- **Phone and desktop pass, 10 Dec (owner's picks 4, 6):**
+  - *The move menu listed all 25 days,* a long scroll on a phone. fixed (`src/plan/moveTargets.ts`, tests
+    MT1–MT4): it lists the day before and after, and the days in the stop's own city, at most six; every other day
+    is under "Other days" (a drilled-in list with Back on a phone, a flyout on a laptop). Trips of up to 7 days list
+    every day as before.
+  - *Desktop map framing:* today's route ran off the left edge, because a train leg bends through stations past the
+    pins. fixed: the map fits the day's route lines as well as its pins, with 72px of room from the edges on a
+    laptop (phone padding unchanged).
+  - Seen, left for the owner: about 10 travel legs are saved as stops named "TO BOOK · …", so the leave-by countdown
+    on travel days works from the arrival, and no list gathers what is still to book. The owner will replace them
+    once the trains, ferries and flights are booked.
