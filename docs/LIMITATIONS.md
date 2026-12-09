@@ -64,3 +64,24 @@ Status: **fixed** (in the working tree or deployed), **open** (still a limit), *
 - **The list panel covered the map when you swiped up, could not fold away, and lagged on a big trip.** fixed in
   cda0091 and 6002f66.
 - **Tapping a stop did not show which pin it was.** fixed in 6002f66: numbers on each stop, tap lights the pin.
+
+## Screens (round 2, 9 Dec)
+
+- **Four rows of controls above Day 1 on a phone.** fixed: one row (Auto-plan, Add place) and a folded "Pace,
+  calendar and itinerary" line; the pace switch sits at the top only before there is a plan.
+- **"Smart Auto-Plan" was the loudest button on a trip already planned by hand.** fixed: a quiet "Auto-plan".
+- **Setup words (API keys, .env) shown to everyone.** fixed: Settings folds both keys into "Your own API keys,
+  optional"; the hotel list no longer offers "Link Claude key"; the ideas note names Settings, not files.
+- **A 4-flight booking filled the Flights tab.** fixed: one line per flight, the flight number once, the rest folded
+  under "3 more flights".
+- **Small tap targets.** fixed: every text link gets a finger-sized hit area on touch screens, layout unchanged.
+- **Day start showed "04:30 PM" on 12-hour phones.** fixed: a 24-hour list, 05:00 to 18:00 in quarter hours.
+- **"Balanced" read as part of the dates.** fixed: the date line shows only dates.
+- **Pins on top of each other on the all-days map.** fixed: crowded pins shrink to dots in their day colour; zooming
+  in brings the numbers back.
+- **No quick way to today on a long trip.** fixed: a "Today" chip during the trip.
+- **The hotel form stayed open after leaving Bookings.** fixed: leaving the tab closes it.
+- **"Open on Sat" tags on stops with nothing wrong.** fixed: removed; tags only show something to act on.
+- **Travellers stopped at 12.** fixed: up to 30.
+- **Two day names are too long for one line on a phone** ("Kamakura and Enoshima"). open: the day's menu wraps under.
+

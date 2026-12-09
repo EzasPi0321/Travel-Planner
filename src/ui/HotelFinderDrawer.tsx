@@ -51,10 +51,11 @@ export function HotelFinderDrawer({ trip, apiKey, open, onToggle, onLinkKey, onA
         <div className="hotel-drawer" aria-label="Hotel suggestions">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
             <span className="note">{aiHotels ? `Claude suggestions (${AI_MODEL})` : 'Best areas for your stops'}</span>
-            <button className="chip" disabled={aiHotelBusy} onClick={askClaudeHotels}>
+            {/* no key: no button (a friend cannot add one; the owner finds keys in Settings) */}
+            {apiKey && <button className="chip" disabled={aiHotelBusy} onClick={askClaudeHotels}>
               {showAiHotelSpin && <Spinner />}
-              {showAiHotelSpin ? 'Asking Claude…' : apiKey ? 'Ask Claude' : 'Link Claude key'}
-            </button>
+              {showAiHotelSpin ? 'Asking Claude…' : 'Ask Claude'}
+            </button>}
           </div>
           {aiHotelErr && <p className="note" style={{ color: 'var(--err)' }}>{aiHotelErr}</p>}
           {hotelAdvice.map((s, idx) => (

@@ -46,7 +46,7 @@ describe('rough edges', () => {
     const s = applyAll(startShared(t), [envelope('dan', { kind: 'join', member: member('dan', 'Dan') }), envelope('mia', { kind: 'join', member: member('mia', 'Mia') })]);
     expect(noKeyText({ state: s, me: { id: 'mia' } })).toContain('Ask Dan');
     expect(noKeyText({ state: s, me: { id: 'mia' } })).not.toContain('Settings');
-    expect(noKeyText({ state: s, me: { id: 'dan' } })).toContain('ANTHROPIC_API_KEY');
+    expect(noKeyText({ state: s, me: { id: 'dan' } })).toContain('trip server');
     expect(noKeyText(null)).toContain('Settings');
   });
 

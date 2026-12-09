@@ -31,18 +31,9 @@ export const PlanControls = memo(function PlanControls({
   const hasStops = Object.values(trip.days).some((d) => d.length > 0);
   // On a small or sideways phone the totals and export links would push every stop off the first screen: fold them
   // into one line there, open on bigger screens.
-  const [roomy] = useState(() => typeof window === 'undefined' || (window.innerHeight >= 700 && window.innerWidth >= 420));
-  return (
-    <div className={`controls ${trip.planned ? 'planned' : ''}`}>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button className={trip.planned ? 'ghost' : 'btn'} data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>
-          {trip.planned ? 'Plan again' : 'Smart Auto-Plan'}
-        </button>
-        <button className="ghost" onClick={onAdd} style={{ whiteSpace: 'nowrap' }}>
-          <IPlus />Add place
-        </button>
-      </div>
-      <SegmentedControl
+  const [roomy] = useState(() => typeof window === 'undefined' || (window.innerHeight >= 700 && window.innerWidth >= 700));
+  const pace = (
+        <SegmentedControl
         label="Fastest, balanced or cheapest"
         className="pace"
         layout="fill"
@@ -53,9 +44,23 @@ export const PlanControls = memo(function PlanControls({
         <SegmentedControlItem value="1" label="Balanced" />
         <SegmentedControlItem value="2" label="Cheapest" />
       </SegmentedControl>
+  );
+  return (
+    <div className={`controls ${trip.planned ? 'planned' : ''}`}>
+      <div style={{ display: 'flex', gap: 8 }}>
+        {/* a trip with stops already has a plan (by hand or not): re-planning is the rare move, so it stops shouting */}
+        <button className={trip.planned || hasStops ? 'ghost' : 'btn'} data-wide="true" style={{ flex: 1 }} onClick={onPlan} disabled={!count}>
+          {trip.planned ? 'Plan again' : hasStops ? 'Auto-plan' : 'Smart Auto-Plan'}
+        </button>
+        <button className="ghost" onClick={onAdd} style={{ whiteSpace: 'nowrap' }}>
+          <IPlus />Add place
+        </button>
+      </div>
+      {!hasStops && pace}
       {(summary || hasStops) && (
       <details className="totals" open={roomy}>
-        <summary>{summary ? <>Travel <b>{dur(summary.moveMin)}</b> · fares and export</> : 'Calendar and itinerary'}</summary>
+        <summary>{summary ? <>Travel <b>{dur(summary.moveMin)}</b> · pace, fares and export</> : 'Pace, calendar and itinerary'}</summary>
+      {hasStops && <div className="ledger-line">{pace}</div>}
       {summary && (
         <div className="ledger-line">
           {/* no "time and yen saved": it compared against an order nobody would follow (round 9: F11) */}

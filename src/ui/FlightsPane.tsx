@@ -93,11 +93,11 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
             <input aria-label="To airport code" value={f.to} placeholder="HND" onChange={(e) => setF({ ...f, to: code(e.target.value) })} />
           </div></div>
           {(known(f.from) || known(f.to)) && <p className="note" style={{ margin: '0 0 6px 104px' }}>{known(f.from) ?? f.from} → {known(f.to) ?? f.to}</p>}
-          <div className="fr"><span>Leaves</span><div className="two">
+          <div className="fr"><span>Leaves</span><div className="two when">
             <input type="date" aria-label="Departure date" value={f.departDate} onChange={(e) => setF({ ...f, departDate: e.target.value, arriveDate: f.arriveDate < e.target.value ? e.target.value : f.arriveDate })} />
             <input type="time" aria-label="Departure time" value={f.departTime} onChange={(e) => setF({ ...f, departTime: e.target.value })} />
           </div></div>
-          <div className="fr"><span>Lands</span><div className="two">
+          <div className="fr"><span>Lands</span><div className="two when">
             <input type="date" aria-label="Arrival date" value={f.arriveDate} onChange={(e) => setF({ ...f, arriveDate: e.target.value })} />
             <input type="time" aria-label="Arrival time" value={f.arriveTime} onChange={(e) => setF({ ...f, arriveTime: e.target.value })} />
           </div></div>
@@ -144,7 +144,13 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
               </div>
             )}
             <div className="d">
-              {b.events.map((e, i) => <div key={i}>{e.type === 'depart' ? 'Leaves' : 'Lands'} {fmtDay(e.date)} {e.time} · {e.where}</div>)}
+              {/* one line per flight (leave → land), and past two legs the rest fold away: a 4-leg trip filled the screen */}
+              {(() => {
+                const lines = legLines(b.events);
+                const row = (t: string, i: number) => <div key={i}>{t}</div>;
+                return lines.length <= 2 ? lines.map(row) : <>{lines.slice(0, 1).map(row)}
+                  <details className="more-legs"><summary>{lines.length - 1} more flights</summary>{lines.slice(1).map(row)}</details></>;
+              })()}
               {b.price && <div>{b.price}</div>}
             </div>
           </div>
@@ -154,4 +160,24 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
       <p className="note">Your landing and departure times shape the plan: the first day starts after you land, the last ends three hours before you fly.</p>
     </div>
   );
+}
+
+const FLIGHT_IN = /^([A-Z0-9]{2}\s?\d{1,4})\s+(?:from|lands at|to|departs|leaves)\s+/i;
+
+/** "Sat, 3 Apr 10:40 Kansai → 13:05 Haneda": each take-off with the landing that follows it on one line. */
+export function legLines(events: { type: string; date: string; time?: string; where: string }[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    const next = events[i + 1];
+    if (e.type === 'depart' && next && next.type !== 'depart') {
+      const sameDay = next.date === e.date;
+      // "CZ302 from Sydney (SYD)" and "CZ302 lands at CAN": the flight number once, then just the places
+      const no = FLIGHT_IN.exec(e.where)?.[1] ?? FLIGHT_IN.exec(next.where)?.[1];
+      const place = (w: string) => w.replace(FLIGHT_IN, '').trim() || w;
+      out.push(`${no ? `${no} · ` : ''}${fmtDay(e.date)} ${e.time ?? ''} ${place(e.where)} → ${sameDay ? '' : `${fmtDay(next.date)} `}${next.time ?? ''} ${place(next.where)}`.replace(/\s+/g, ' ').trim());
+      i++;
+    } else out.push(`${e.type === 'depart' ? 'Leaves' : 'Lands'} ${fmtDay(e.date)} ${e.time ?? ''} · ${e.where}`.replace(/\s+/g, ' ').trim());
+  }
+  return out;
 }

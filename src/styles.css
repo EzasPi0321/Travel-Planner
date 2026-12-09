@@ -981,7 +981,7 @@ input::placeholder, textarea::placeholder { color: var(--mute); opacity: 0.7; }
 /* when a day starts, and how long each stop takes: small, quiet controls that read as part of the line */
 .day-start { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--mute); }
 .day-start label { display: inline-flex; align-items: center; gap: 4px; }
-.day-start input { font: inherit; font-size: 12px; color: var(--ink); padding: 1px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.day-start input, .day-start select { font: inherit; font-size: 12px; color: var(--ink); padding: 1px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
 .dur-pick { font: inherit; font-size: inherit; color: inherit; padding: 0 2px; border: 1px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; }
 .dur-pick:hover, .dur-pick:focus-visible { border-color: var(--line); background: var(--paper); }
 
@@ -1039,7 +1039,7 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 @media (pointer: coarse) {
   .day h3 .linkbtn, .hud-pill, .stop .dir, .stop .acts .astryx-more-menu button, .day-swap button, .dur-pick, .stop .tags button { position: relative; }
   .day h3 .linkbtn::after, .hud-pill::after, .stop .dir::after, .day-swap button::after, .stop .tags button::after { content: ''; position: absolute; inset: -8px -4px; }
-  .day h3 { gap: 6px 14px; }
+  .day h3 { gap: 6px 8px; }
   .day-name-btn { padding: 4px 2px; }
   .hud-pill { min-height: 32px; }
   .dur-pick { min-height: 32px; }
@@ -1069,3 +1069,19 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 /* food searches near a stop, when the app cannot search itself */
 .food-searches { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
 .food-searches .chip { text-decoration: none; }
+
+/* Settings: the optional keys fold away */
+.settings-keys summary { cursor: pointer; list-style-position: inside; }
+.settings-keys h3 { font-size: 14px; margin: 14px 0 6px; }
+.more-legs summary { cursor: pointer; color: var(--accent); }
+/* thumbs: every small text link (walking route, export, settle-up) reaches a finger-sized target, layout unchanged */
+@media (pointer: coarse) {
+  .linkbtn { position: relative; }
+  .linkbtn::after { content: ''; position: absolute; inset: -12px -4px; }
+  .ledger-line { line-height: 2; }
+}
+/* a pin crowded by another at this zoom: a small dot in its day colour, the number comes back on zoom */
+.pin.crowd { width: 10px; height: 10px; font-size: 0; border-width: 1.5px; }
+/* the day's start time reads as a tappable time, not a form box: narrow enough that the day's menu stays on its line */
+.day-start select { appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 0 2px; color: var(--accent); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.day-start select:hover { text-decoration-style: solid; }

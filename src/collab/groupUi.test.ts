@@ -446,7 +446,7 @@ describe('group member removal and share link preview/join UI', () => {
       return new Response(JSON.stringify({ code: 'trip1234', state: st, rejected: [] }), { status: 200 });
     });
     await act(async () => { root!.render(withTheme(createElement(App))); await flushMicrotasks(); });
-    const btn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Smart Auto-Plan')!;
+    const btn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Smart Auto-Plan' || b.textContent === 'Auto-plan')!;
     await act(async () => { btn.click(); await flushMicrotasks(); });
     expect(container.textContent).toContain("Re-plan everyone's days?");
     expect(container.textContent).toContain('moved by hand stays on its day');

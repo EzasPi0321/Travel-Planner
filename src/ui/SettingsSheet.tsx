@@ -113,20 +113,9 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
       <div className="pad">
         <h2>Trip</h2>
         <label className="fr"><span>Name</span><input value={name} maxLength={40} placeholder="Name your trip" onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} /></label>
-        <label className="fr"><span>Travellers</span><input type="number" min={1} max={12} value={trip.travellers} onChange={(e) => onTrip((t) => ({ ...t, travellers: Math.min(12, Math.max(1, Math.round(+e.target.value) || 1)) }))} /></label>
+        <label className="fr"><span>Travellers</span><input type="number" min={1} max={30} value={trip.travellers} onChange={(e) => onTrip((t) => ({ ...t, travellers: Math.min(30, Math.max(1, Math.round(+e.target.value) || 1)) }))} /></label>
         {/* no "start from" choice: a day with no hotel starts at its first stop whatever it is set to (owner's rule) */}
         <p className="note">Each day starts and ends at that night's hotel from Bookings, moving hotels on check-out days. A day with no hotel starts at its first stop and ends at its last.</p>
-
-        <h2>Google Maps & Places</h2>
-        <label className="fr"><span>Google key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="AIza…" value={gKey} onChange={(e) => setGKey(e.target.value.trim())} /></label>
-        {(gKey !== loadGoogleKey() || loadGoogleKey() || gSaved) && (
-          <div className="samples">
-            {gKey !== loadGoogleKey() && <button className="btn" onClick={() => { saveGoogleKey(gKey); onGoogleKey(gKey); setGSaved(true); }}>Save Google key</button>}
-            {loadGoogleKey() && <button className="ghost" onClick={() => { saveGoogleKey(''); setGKey(''); onGoogleKey(''); setGSaved(false); }}>Use OpenStreetMap</button>}
-            {gSaved && <span className="note ok-note" role="status">Saved</span>}
-          </div>
-        )}
-        <p className="note">Kept in this browser only. Without a key, OpenStreetMap and Leaflet run free.</p>
 
         {groupServer ? (<>
         <h2>Sync</h2>
@@ -159,7 +148,22 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
         <p className="note">Opened from the trip server (<code>npm run anywhere</code>), your trip is saved there by itself: its trip code opens it on any device or address. To plan with friends, use Share instead.</p>
         </>)}
 
-        <h2>Claude AI</h2>
+        {/* keys are setup, not trip planning: folded away so a friend who joined is not asked for one */}
+        <details className="settings-keys" open={!!(loadGoogleKey() || loadKey())}>
+          <summary><h2 style={{ display: 'inline' }}>Your own API keys</h2> <span className="note">optional</span></summary>
+          <p className="note">Not needed to plan. A Google key shows Google's map and places; a Claude key reads booking emails and suggests hotels. Each stays in this browser.</p>
+        <h3>Google Maps</h3>
+        <label className="fr"><span>Google key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="AIza…" value={gKey} onChange={(e) => setGKey(e.target.value.trim())} /></label>
+        {(gKey !== loadGoogleKey() || loadGoogleKey() || gSaved) && (
+          <div className="samples">
+            {gKey !== loadGoogleKey() && <button className="btn" onClick={() => { saveGoogleKey(gKey); onGoogleKey(gKey); setGSaved(true); }}>Save Google key</button>}
+            {loadGoogleKey() && <button className="ghost" onClick={() => { saveGoogleKey(''); setGKey(''); onGoogleKey(''); setGSaved(false); }}>Use OpenStreetMap</button>}
+            {gSaved && <span className="note ok-note" role="status">Saved</span>}
+          </div>
+        )}
+        <p className="note">Kept in this browser only. Without a key, OpenStreetMap and Leaflet run free.</p>
+
+        <h3>Claude AI</h3>
         <label className="fr"><span>API key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value.trim())} /></label>
         {(key !== loadKey() || loadKey() || kSaved) && (
           <div className="samples">
@@ -169,6 +173,8 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
           </div>
         )}
         <p className="note">Optional ({AI_MODEL}). Sent only to Anthropic for email import and hotel picks.</p>
+
+        </details>
 
         <h2>Backup</h2>
         <div className="samples">

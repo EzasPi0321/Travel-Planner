@@ -1,7 +1,7 @@
 import { memo, useContext, useState, type DragEvent, type ReactNode } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
-import { DOW, dur, fmtDay, hm, hoursText, toHM, toMin, tripDays, weekday } from '../dates';
+import { dur, fmtDay, hm, hoursText, toHM, toMin, tripDays } from '../dates';
 import { FEATURES, googleMapsDayUrl } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
@@ -378,8 +378,7 @@ const StopRow = memo(function StopRow({
     if (pr === 'too-late' && r.start >= closeMin(p)) tags.push(<span key={pr} className="tag bad">Closed by the time you arrive (closes {toHM(closeMin(p) % 1440)})</span>);
     else tags.push(<span key={pr} className="tag warn">{pr === 'too-late' ? `Closes at ${toHM(closeMin(p) % 1440)}, before you finish` : PROBLEM[pr]}</span>);
   });
-  // "Open on Tue" only when nothing is wrong with the visit: next to a closing warning it contradicts it
-  if (!r.problems.length && p.closedNote) tags.push(<span key="o" className="meta-inline">Open on {DOW[weekday(date)]}</span>);
+  // no "Open on Tue" tag when all is well: a tag only appears when there is something to act on (a closed day shows as a problem)
   if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
   if (meal && FEATURES.food) {
     tags.push(
@@ -560,19 +559,21 @@ export function durChoices(cur: number): number[] {
   return DUR_STEPS.includes(cur) ? DUR_STEPS : [...DUR_STEPS, cur].sort((a, b) => a - b);
 }
 
-/** When the day starts. Saved when the field is left (or Enter), so a half-typed time is not sent to the group. */
+const START_TIMES = Array.from({ length: 53 }, (_, i) => { const m = 300 + i * 15; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
+
+/** When the day starts: 05:00 to 18:00 in quarter hours. */
 function StartPick({ date, trip, n, onStart }: { date: ISODate; trip: Trip; n: number; onStart: NonNullable<DayProps['onStart']> }) {
   const at = toHM(dayStartOf(trip, date));
-  const [v, setV] = useState(at);
-  const [was, setWas] = useState(at);
-  if (was !== at) { setWas(at); setV(at); }
-  const save = () => { if (v && v !== at) onStart(date, v < '05:00' ? '05:00' : v > '18:00' ? '18:00' : v); else setV(at); };
+  // a list of 24-hour times like every other time in the app (a time field showed "04:30 PM" on 12-hour phones);
+  // picking one saves it, so nothing half-typed reaches the group
+  const times = START_TIMES.includes(at) ? START_TIMES : [...START_TIMES, at].sort();
   return (
     <span className="day-start">
       <label>
         <span>Start</span>
-        <input type="time" value={v} min="05:00" max="18:00" step={900} aria-label={`Day ${n} starts at`}
-          onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <select value={at} aria-label={`Day ${n} starts at`} onChange={(e) => { if (e.target.value !== at) onStart(date, e.target.value); }}>
+          {times.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
       </label>
     </span>
   );

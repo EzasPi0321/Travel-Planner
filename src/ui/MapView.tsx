@@ -49,8 +49,8 @@ function Fit({ pins, fitKey }: { pins: Pin[]; fitKey: string }) {
     const portraitMobile = typeof window !== 'undefined' && window.innerWidth <= 820 && window.innerHeight > window.innerWidth;
     if (pts.length > 1) {
       map.fitBounds(L.latLngBounds(pts), portraitMobile
-        ? { paddingTopLeft: [24, 54], paddingBottomRight: [24, 58], maxZoom: 14 }
-        : { padding: [48, 48], maxZoom: 14 });
+        ? { paddingTopLeft: [32, 92], paddingBottomRight: [32, 56], maxZoom: 14 }
+        : { padding: [52, 52], maxZoom: 14 });
     } else if (pts.length === 1) map.setView(pts[0], 13);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey]);
@@ -256,6 +256,24 @@ function VectorMapView({
       return marker;
     });
 
+    // Pins that would sit on top of each other (all days at country zoom) shrink to dots, so the numbers that show can
+    // be read and tapped; the hot pin and the current day's pins win, zooming in brings the numbers back.
+    const declutter = () => {
+      const taken: { x: number; y: number }[] = [];
+      const order = pins.map((_, i) => i).sort((a, b) => Number(!!pins[b].hot) - Number(!!pins[a].hot) || Number(!!pins[a].dimmed) - Number(!!pins[b].dimmed));
+      for (const i of order) {
+        const p = pins[i];
+        const el = markersRef.current[i]?.getElement().firstElementChild as HTMLElement | null;
+        if (!el) continue;
+        const pt = map.project([p.pos.lng, p.pos.lat]);
+        const crowded = !p.hot && taken.some((q) => Math.abs(q.x - pt.x) < 22 && Math.abs(q.y - pt.y) < 22);
+        el.classList.toggle('crowd', crowded);
+        if (!crowded) taken.push({ x: pt.x, y: pt.y });
+      }
+    };
+    declutter();
+    map.on('zoomend', declutter);
+
     const spot = spotlight && spotlight !== lastSpotRef.current ? pins.find((p) => p.id === spotlight) : undefined;
     lastSpotRef.current = spotlight ?? null;
     if (spot) {
@@ -281,6 +299,7 @@ function VectorMapView({
         map.easeTo({ center: [pts[0].pos.lng, pts[0].pos.lat], zoom: 13, duration: 380 });
       }
     }
+    return () => { map.off('zoomend', declutter); };
   }, [pins, resolved, ready, fitKey, onPick, spotlight]);
 
   return (

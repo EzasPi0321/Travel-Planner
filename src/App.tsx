@@ -99,6 +99,9 @@ export function App() {
   const [dragTarget, setDragTarget] = useState<{ id: string; to: ISODate | 'wish'; index?: number } | null>(null);
   const dragIdRef = useRef<string | null>(null);
   const [addingHotel, setAddingHotel] = useState(false);
+  // a half-filled hotel form does not wait on the Bookings tab for days: leaving the tab closes it
+  const [hotelTab, setHotelTab] = useState(tab);
+  if (hotelTab !== tab) { setHotelTab(tab); if (tab !== 'bookings' && addingHotel) setAddingHotel(false); }
   const [hotelForm, setHotelForm] = useState<{ name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string }>({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
   const pullingRef = useRef(false);
 
@@ -523,7 +526,7 @@ export function App() {
                   {viewTrip.travellers} traveller{viewTrip.travellers > 1 ? 's' : ''}{group && groupMembers.length < viewTrip.travellers ? ` (${groupMembers.length} in the app)` : ''}, {days.length} day{days.length === 1 ? '' : 's'}
                   {hotelBookings.length === 1 ? `, ${hotelBookings[0].title}` : hotelBookings.length > 1 ? `, ${hotelBookings.length} hotels` : ''}
                   <button type="button" className="mobile-meta-toggle" aria-expanded={datesOpenMobile} onClick={() => setDatesOpenMobile(!datesOpenMobile)}>
-                    {datesOpenMobile ? 'Hide dates' : `${fmtDay(displayTrip.start)} – ${fmtDay(displayTrip.end)} · ${(['Fastest', 'Balanced', 'Cheapest'] as const)[displayTrip.weight]}`}
+                    {datesOpenMobile ? 'Hide dates' : `${fmtDay(displayTrip.start)} – ${fmtDay(displayTrip.end)}`}
                   </button>
                 </div>
               </div>
@@ -758,6 +761,11 @@ export function App() {
                 // a mouse wheel scrolls the row sideways (there is nothing to scroll up and down here)
                 onWheel={(e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
                 <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => setFocusDay(null)}>All days</button>
+                {/* during the trip, one tap to today: on a 25-day trip, Day 18 is far along the row */}
+                {(() => { const ti = sims.findIndex((s) => s.date === today && s.rows.length); return ti < 0 ? null : (
+                  <button type="button" className="hud-pill today" aria-pressed={focusDay === today} aria-label={`Today, Day ${ti + 1}`}
+                    onClick={() => { if (focusDay !== today) showDay(today); onToggleDay(today); }}>Today</button>
+                ); })()}
                 {sims.map((s, i) => (s.rows.length ? (
                   <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date} onClick={() => { if (focusDay !== s.date) showDay(s.date); onToggleDay(s.date); }}>
                     <i style={{ background: dayColor(i) }} />Day {i + 1}
