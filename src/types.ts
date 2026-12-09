@@ -81,6 +81,8 @@ export interface Trip {
   pinned?: Record<string, ISODate>;
   /** a name someone gave a day, like "Kyoto" or "Disney day": shown as "Day 8 · Kyoto" */
   dayLabels?: Record<ISODate, string>;
+  /** a free note for a whole day ("JR pass from Shinjuku, cash for the onsen"), not tied to one stop */
+  dayNotes?: Record<ISODate, string>;
   /** when days start ("08:00"); 9:00 if unset */
   dayStart?: HM;
   /** a start time for one day, over dayStart */

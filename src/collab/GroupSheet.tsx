@@ -37,6 +37,7 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'removeTodo': return `${who} removed a checklist item`;
     case 'datePoll': return `${who} updated their available dates`;
     case 'dayLabel': return c.label ? `${who} named ${dayName(s, c.date)} "${c.label}"` : `${who} took the name off ${dayName(s, c.date)}`;
+    case 'dayNote': return c.note ? `${who} wrote a note on ${dayName(s, c.date)}` : `${who} cleared the note on ${dayName(s, c.date)}`;
     case 'dayStart': return c.at ? `${who} set ${dayName(s, c.date)} to start at ${c.at}` : `${who} set ${dayName(s, c.date)} back to the usual start`;
     case 'expenseFx': return ''; // a rate correction, not news
     case 'bookingWho': return `${who} changed who is on ${s.trip.bookings.find((b) => b.id === c.id)?.title ?? 'a flight'}`;

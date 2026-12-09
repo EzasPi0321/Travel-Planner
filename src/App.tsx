@@ -18,7 +18,7 @@ import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
 import { applyPlan, autoPlan, LONG_WAIT } from './plan/autoplan';
 import { dayEndpoints, nightPlace } from './plan/schedule';
-import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updatePlace } from './plan/trip';
+import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayNote, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { useTrip } from './store';
 import { createSyncedTrip, joinSyncedTrip, loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import { hostOpenLink, hostTripLine, hostTrips, type HostTrip } from './collab/hostTrips';
@@ -349,6 +349,7 @@ export function App() {
     setBanner({ text: `Swapped Day ${all.indexOf(a) + 1} and Day ${all.indexOf(b) + 1}.${kept ? ` ${kept === 1 ? 'A ticketed stop stays' : `${kept} ticketed stops stay`} on ${kept === 1 ? 'its' : 'their'} date.` : ''}`, undo: { before, after } });
   }, [trip, update, byId]);
   const onLabel = useCallback((d: ISODate, label: string) => update((t) => setDayLabel(t, d, label)), [update]);
+  const onNote = useCallback((d: ISODate, note: string) => update((t) => setDayNote(t, d, note)), [update]);
 
   // the picked day's chip scrolls into the one-row day filter on phones
   useEffect(() => {
@@ -589,6 +590,7 @@ export function App() {
                   onDir={dayDir[s.date]}
                   onFood={onFood}
                   onLabel={previewingJoin ? undefined : onLabel}
+                  onNote={previewingJoin ? undefined : onNote}
                   onStart={previewingJoin ? undefined : onStart}
                   onDur={previewingJoin ? undefined : onDur}
                   onSwap={previewingJoin ? undefined : onSwap}

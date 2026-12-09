@@ -84,7 +84,7 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
     while (si < s.rows.length) rows.push(stopRow(s.rows[si++]));
     if (!rows.length) rows.push('<tr><td class=time></td><td colspan=2 class=muted>Nothing planned</td></tr>');
     const title = `Day ${i + 1}${label(s.date) ? ` · ${esc(label(s.date))}` : ''}`;
-    return `<section class=day><h3><span>${title}</span><span class=date>${esc(fmtDay(s.date))}</span></h3><table class=stops>${rows.join('')}</table></section>`;
+    return `<section class=day><h3><span>${title}</span><span class=date>${esc(fmtDay(s.date))}</span></h3>${trip.dayNotes?.[s.date]?.trim() ? `<p class=dnote>${esc(trip.dayNotes[s.date].trim()).replace(/\n/g, '<br>')}</p>` : ''}<table class=stops>${rows.join('')}</table></section>`;
   }).join('');
 
   const wish = trip.wishlist.map((id) => trip.places.find((p) => p.id === id)?.name).filter(Boolean)
@@ -116,6 +116,7 @@ h2 { font-size: 13pt; margin: 16pt 0 6pt; padding-bottom: 3pt; border-bottom: 1.
 p { margin: 0 0 4pt; }
 .sub { color: #57606a; font-size: 10.5pt; margin-bottom: 8pt; }
 .note { color: #57606a; font-size: 8.6pt; }
+.dnote { margin: 2pt 0 4pt; padding: 3pt 6pt; border-left: 2pt solid #B45309; font-size: 8.6pt; }
 .muted { color: #8b949e; }
 table { border-collapse: collapse; width: 100%; }
 .glance td, .books td { padding: 3pt 5pt; border-bottom: 0.5pt solid #d0d7de; vertical-align: top; }

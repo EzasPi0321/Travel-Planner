@@ -10,6 +10,7 @@ import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
 import { modeLabel } from '../plan/geo';
+import { DAY_NOTE_MAX } from '../plan/trip';
 import { IMove, INav, ISwap } from './icons';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
@@ -47,6 +48,8 @@ export interface DayProps {
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => void;
   /** name a day ("Kyoto"); blank clears it */
   onLabel?: (d: ISODate, label: string) => void;
+  /** a note for the whole day; blank clears it */
+  onNote?: (d: ISODate, note: string) => void;
   /** when a day starts ("07:30"), for one day or 'all'; null goes back to the usual */
   onStart?: (d: ISODate | 'all', at: string | null) => void;
   /** how long to spend at a stop, in minutes */
@@ -73,6 +76,7 @@ export const DayBlock = memo(function DayBlock({
   onDir,
   onFood,
   onLabel,
+  onNote,
   onStart,
   onDur,
   onSwap,
@@ -81,6 +85,9 @@ export const DayBlock = memo(function DayBlock({
   const [naming, setNaming] = useState(false);
   const label = trip.dayLabels?.[sim.date] ?? '';
   const saveLabel = (v: string) => { setNaming(false); if (v.trim() !== label) onLabel?.(sim.date, v); };
+  const [noting, setNoting] = useState(false);
+  const dayNote = trip.dayNotes?.[sim.date] ?? '';
+  const saveNote = (v: string) => { setNoting(false); if (v.trim() !== dayNote) onNote?.(sim.date, v); };
   // every flight leg on this day shows, abroad ones too ("Fly out of Sydney"): only legs in Japan shape the plan
   const events = trip.bookings.flatMap((b) => (b.kind === 'flight' ? b.events : localEvents(b)).filter((e) => e.date === sim.date).map((e) => ({ b, e })));
   type Item = { at: number; node: ReactNode };
@@ -203,6 +210,9 @@ export const DayBlock = memo(function DayBlock({
             {label ? 'Rename' : '+ Name'}
           </button>
         ))}
+        {onNote && !dayNote && !noting && (
+          <button type="button" className="linkbtn day-name-btn" onClick={() => setNoting(true)} title={`Add a note for Day ${index + 1}: tickets, cash, what to pack`}>+ Note</button>
+        )}
         {/* a landing day starts when you are in from the airport, not at a time you pick */}
         {onSwap && <SwapMenu date={sim.date} n={index + 1} trip={trip} onSwap={onSwap} />}
         {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />}
@@ -225,6 +235,26 @@ export const DayBlock = memo(function DayBlock({
           )}
         </span>
       </h3>
+      {noting ? (
+        <textarea
+          className="day-note-input"
+          autoFocus
+          defaultValue={dayNote}
+          maxLength={DAY_NOTE_MAX}
+          rows={Math.min(8, Math.max(3, dayNote.split('\n').length + 1))}
+          placeholder="Anything for the whole day: tickets to collect, cash for the onsen, meet at the hotel lobby at 8"
+          aria-label={`Note for Day ${index + 1}`}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') { e.currentTarget.value = dayNote; e.currentTarget.blur(); }
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.blur();
+          }}
+          onBlur={(e) => saveNote(e.currentTarget.value)}
+        />
+      ) : dayNote ? (
+        onNote
+          ? <button type="button" className="day-note" onClick={() => setNoting(true)} title={`Edit the note for Day ${index + 1} (clear it to remove)`} aria-label={`Note for Day ${index + 1}: ${dayNote}. Edit`}>{dayNote}</button>
+          : <p className="day-note">{dayNote}</p>
+      ) : null}
       {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
       {ep.far && sim.rows.length > 0 && <div className="zone">{ep.move ? `Travel day: the train from ${ep.start?.name ?? 'your start point'} comes first. ` : ''}No hotel booked here yet, so {ep.move ? 'the day ends' : 'this day starts and ends'} at its {ep.move ? 'last stop' : 'own stops'}. Book one in Bookings to plan the rides to and from it.</div>}
       {(w.why || movedHotel) && !w.notHere && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `${sim.rows.length ? 'Day runs' : 'Free'} ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}

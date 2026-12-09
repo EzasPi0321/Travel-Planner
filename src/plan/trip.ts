@@ -69,6 +69,16 @@ export function setDayLabel(t: Trip, date: ISODate, label: string | null): Trip 
   return Object.keys(labels).length ? { ...rest, dayLabels: labels } : rest;
 }
 
+/** A note for a whole day; blank clears it. Line breaks are kept, ends trimmed, at most 1000 characters. */
+export const DAY_NOTE_MAX = 1000;
+export function setDayNote(t: Trip, date: ISODate, note: string | null): Trip {
+  const text = (note ?? '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, DAY_NOTE_MAX);
+  const notes = { ...(t.dayNotes ?? {}) };
+  if (text) notes[date] = text; else delete notes[date];
+  const { dayNotes: _old, ...rest } = t; void _old;
+  return Object.keys(notes).length ? { ...rest, dayNotes: notes } : rest;
+}
+
 /** When a day starts: one day ("07:30"), or every day with 'all', which also clears each day's own time.
  *  null, or the time days already start, goes back to the usual. */
 export function setDayStart(t: Trip, date: ISODate | 'all', at: string | null): Trip {
@@ -83,7 +93,7 @@ export function setDayStart(t: Trip, date: ISODate | 'all', at: string | null): 
   return Object.keys(starts).length ? { ...rest, dayStarts: starts } : rest;
 }
 
-/** Swap two days' plans: their stops (in order), names and start times. A stop with a ticket for its date stays on
+/** Swap two days' plans: their stops (in order), names, notes and start times. A stop with a ticket for its date stays on
  *  that date. Each moved stop is kept on its new day by the next Auto-Plan, as a move by hand is. */
 export function swapDays(t: Trip, a: ISODate, b: ISODate): Trip {
   const all = tripDays(t.start, t.end);
@@ -106,9 +116,9 @@ export function swapDays(t: Trip, a: ISODate, b: ISODate): Trip {
   const days = { ...t.days, [a]: toA, [b]: toB };
   if (!toA.length) delete days[a];
   if (!toB.length) delete days[b];
-  const { dayLabels: _l, dayStarts: _s, pinned: _p, ...rest } = t; void _l; void _s; void _p;
-  const labels = swapIn(t.dayLabels), starts = swapIn(t.dayStarts);
-  return { ...rest, days, planned: false, ...(Object.keys(pinned).length ? { pinned } : {}), ...(labels ? { dayLabels: labels } : {}), ...(starts ? { dayStarts: starts } : {}) };
+  const { dayLabels: _l, dayStarts: _s, dayNotes: _n, pinned: _p, ...rest } = t; void _l; void _s; void _n; void _p;
+  const labels = swapIn(t.dayLabels), starts = swapIn(t.dayStarts), notes = swapIn(t.dayNotes);
+  return { ...rest, days, planned: false, ...(Object.keys(pinned).length ? { pinned } : {}), ...(labels ? { dayLabels: labels } : {}), ...(starts ? { dayStarts: starts } : {}), ...(notes ? { dayNotes: notes } : {}) };
 }
 
 /** Change dates. Places on days that no longer exist go back to the wishlist, never lost. */
@@ -165,8 +175,9 @@ export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
   // a day's name moves with its stops: "Kyoto" stays on the Kyoto day
   const labels = Object.fromEntries(Object.entries(t.dayLabels ?? {}).map(([d, l]) => [shiftISO(d), l]));
   const starts = Object.fromEntries(Object.entries(t.dayStarts ?? {}).map(([d, s]) => [shiftISO(d), s]));
-  const { dayLabels: _l, dayStarts: _s, ...rest } = out; void _l; void _s;
-  return { ...rest, planned: t.planned, ...(Object.keys(labels).length ? { dayLabels: labels } : {}), ...(Object.keys(starts).length ? { dayStarts: starts } : {}) };
+  const notes = Object.fromEntries(Object.entries(t.dayNotes ?? {}).map(([d, s]) => [shiftISO(d), s]));
+  const { dayLabels: _l, dayStarts: _s, dayNotes: _n, ...rest } = out; void _l; void _s; void _n;
+  return { ...rest, planned: t.planned, ...(Object.keys(labels).length ? { dayLabels: labels } : {}), ...(Object.keys(starts).length ? { dayStarts: starts } : {}), ...(Object.keys(notes).length ? { dayNotes: notes } : {}) };
 }
 
 /** Add bookings, skip ones already here (same kind and reference), stretch the dates to fit. */

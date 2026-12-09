@@ -63,6 +63,8 @@ export function formatTripItinerary(trip: Trip): string {
     const dayLabel = days[i] ? fmtDay(days[i]) : sim.date;
     const name = trip.dayLabels?.[sim.date]?.trim();
     lines.push('', `## Day ${i + 1}${name ? ` · ${name}` : ''} · ${dayLabel}`);
+    const note = trip.dayNotes?.[sim.date]?.trim();
+    if (note) lines.push(...note.split('\n').map((l, k) => `> ${k ? '' : 'Note: '}${l}`));
     if (!sim.rows.length && !trip.bookings.some((b) => b.events.some((e) => e.date === sim.date))) {
       lines.push('_Nothing planned yet_');
       return;
@@ -105,7 +107,7 @@ export function plainTripItinerary(trip: Trip): string {
   return formatTripItinerary(trip)
     .split('\n')
     .filter((l) => !/^\s*\[Open route in Google Maps\]\(/.test(l))
-    .map((l) => l.replace(/^#+ /, '').replace(/\*\*/g, '').replace(/^- /, '• ').replace(/^(\s*)_(.*)_$/, '$1$2'))
+    .map((l) => l.replace(/^#+ /, '').replace(/\*\*/g, '').replace(/^- /, '• ').replace(/^> /, '').replace(/^(\s*)_(.*)_$/, '$1$2'))
     .join('\n');
 }
 

@@ -1011,3 +1011,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
   textarea,
   [contenteditable="true"] { font-size: 16px !important; }
 }
+
+/* a note for the whole day, under its heading */
+.day-note { display: block; width: calc(100% - 18px); margin: 0 0 10px 18px; padding: 8px 10px; text-align: left; font: inherit; font-size: 13px; line-height: 1.45; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--day-note-accent, var(--warn, #B45309)); border-radius: 6px; }
+button.day-note { cursor: text; }
+button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute); }
+.day-note-input { display: block; width: calc(100% - 18px); margin: 0 0 10px 18px; padding: 8px 10px; font: inherit; font-size: 13px; line-height: 1.45; color: inherit; background: var(--paper); border: 1px solid var(--mute); border-radius: 6px; resize: vertical; box-sizing: border-box; }
