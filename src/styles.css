@@ -1065,3 +1065,7 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .stop-num { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--day-color, var(--accent)); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .stop.hot .stop-num { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--day-color, var(--accent)); }
 @media (pointer: coarse) { .stop { cursor: pointer; } }
+
+/* food searches near a stop, when the app cannot search itself */
+.food-searches { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.food-searches .chip { text-decoration: none; }

@@ -3,6 +3,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { balances, convert, dayRate, DEFAULT_RATES, fmtAud, fmtYen, settle, toCents, type Currency, type Expense, type Wallet } from './money';
 import { Expander, RollingNumber, useShake } from '../../ui/motion';
+import { fmtDay } from '../../dates';
 import { activeMembers } from '../../collab/changes';
 import { GroupContext } from '../talk/PlaceTalk';
 
@@ -29,16 +30,24 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   // In a group trip the costs are the group's: shared through the change log and credited to members by id.
   // Removed members only stay in the list when an existing cost names them, so past costs still settle.
   const g = useContext(GroupContext)?.group ?? null;
-  const members = g ? (() => {
+  // Travellers who have not joined in the app still pay and share costs: the trip's traveller count beyond the
+  // members becomes "Traveller 3", "Traveller 4", with ids guest-1, guest-2 that every device works out the same way.
+  const guestCount = g ? Math.max(0, travellers - activeMembers(g.state).filter((m) => m.id !== 'email').length) : 0;
+  const guestIds = new Set(Array.from({ length: guestCount }, (_, i) => `guest-${i + 1}`));
+  const members: { id: string; name: string }[] = g ? (() => {
     const active = new Set(activeMembers(g.state).map((m) => m.id));
     const inCost = new Set(g.state.expenses.flatMap((x) => [x.paidBy, ...x.split]));
-    return g.state.members.filter((m) => m.id !== 'email' && (active.has(m.id) || inCost.has(m.id)));
+    const real = g.state.members.filter((m) => m.id !== 'email' && (active.has(m.id) || inCost.has(m.id)));
+    const guests = [...new Set([...guestIds, ...[...inCost].filter((id) => id.startsWith('guest-'))])]
+      .sort((a, b) => +a.slice(6) - +b.slice(6))
+      .map((id) => ({ id, name: `Traveller ${activeMembers(g.state).filter((m) => m.id !== 'email').length + +id.slice(6)}` }));
+    return [...real, ...guests];
   })() : [];
   const indexOf = (id: string) => { const i = members.findIndex((m) => m.id === id); return i < 0 ? members.length : i; };
   /** who is still in the group: only they can pay or share a new cost. People who left keep their old costs, marked (left) */
-  const activeIds = g ? new Set(activeMembers(g.state).map((m) => m.id)) : null;
+  const activeIds = g ? new Set([...activeMembers(g.state).map((m) => m.id), ...guestIds]) : null;
   const w: Wallet = g ? {
-    people: members.map((m) => (activeIds!.has(m.id) ? m.name : `${m.name} (left)`)),
+    people: members.map((m) => (activeIds!.has(m.id) ? m.name : m.id.startsWith('guest-') ? `${m.name} (no longer in the trip)` : `${m.name} (left)`)),
     rates: g.state.rates,
     expenses: [...g.state.expenses].reverse().map((x) => ({ id: x.id, what: x.what, amount: x.amount, currency: x.currency, date: x.date, paidBy: indexOf(x.paidBy), split: x.split.map(indexOf), fx: x.fx })),
   } : own;
@@ -147,7 +156,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
           <b style={{ fontSize: 24, fontWeight: 600 }}><RollingNumber value={total} format={fmtAud} /></b>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div className="note">{g ? `${everyone.length} ${everyone.length === 1 ? 'person' : 'people'} in the group` : `${w.people.length} traveller${w.people.length > 1 ? 's' : ''}`}</div>
+          <div className="note">{g ? `${everyone.length} ${everyone.length === 1 ? 'traveller' : 'travellers'}${guestCount ? ` (${guestCount} not in the app)` : ''}` : `${w.people.length} traveller${w.people.length > 1 ? 's' : ''}`}</div>
           {g && myIndex >= 0
             ? <div className="note">Your share <b>{fmtAud(shareOf(myIndex))}</b></div>
             : w.people.length <= 4 && w.expenses.length > 0 && <div className="note">{w.people.map((p, i) => <span key={i}>{i ? ' · ' : ''}{p} <b>{fmtAud(shareOf(i))}</b></span>)}</div>}
@@ -197,13 +206,13 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       {w.expenses.length ? w.expenses.map((e, i) => (
         <div key={e.id} className="stop" style={{ gridTemplateColumns: '1fr auto auto' }}>
           <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === everyone.length && e.split.every((x) => everyone.includes(x)) ? 'between everyone' : e.split.map((x) => w.people[x]).join(', ')}</small></div>
-          <div style={{ textAlign: 'right' }}><b>{fmtAud(toCents(e, w.rates))}</b>{e.currency !== 'AUD' && <div className="note" title={e.fx ? `1 ${e.currency} = A$${e.fx.rate} (${e.fx.live ? 'published rate' : 'rate set in the app'}, ${e.fx.on})` : 'Converted at the rates set below'}>{e.currency === 'JPY' ? fmtYen(e.amount) : `US$${e.amount.toFixed(2)}`}{e.fx ? (e.fx.live ? ` · rate of ${e.fx.on.slice(8, 10)}/${e.fx.on.slice(5, 7)}` : ' · fallback rate, updates when online') : ''}</div>}</div>
+          <div style={{ textAlign: 'right' }}><b>{fmtAud(toCents(e, w.rates))}</b>{e.currency !== 'AUD' && <div className="note" title={e.fx ? `1 ${e.currency} = A$${e.fx.rate} (${e.fx.live ? 'published rate' : 'rate set in the app'}, ${e.fx.on})` : 'Converted at the rates set below'}>{e.currency === 'JPY' ? fmtYen(e.amount) : `US$${e.amount.toFixed(2)}`}{e.fx ? (e.fx.live ? ` · rate of ${fmtDay(e.fx.on.slice(0, 10)).replace(/^\w+,?\s*/, '')}` : ' · fallback rate, updates when online') : ''}</div>}</div>
           <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => removeExpense(e, i)}>×</button>
         </div>
       )) : <div className="empty">No costs logged</div>}
 
       <h2>Names and rates</h2>
-      {g ? <p className="note">Names come from each person's profile in the group.</p> : <>{w.people.map((p, i) => <label key={i} className="fr"><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}</>}
+      {g ? <p className="note">Names come from each person's profile in the group.{guestCount ? ` Travellers who have not joined show as Traveller ${everyone.length - guestCount + 1}${guestCount > 1 ? `–${everyone.length}` : ''}: share the trip link so they can join under their own name.` : ''}</p> : <>{w.people.map((p, i) => <label key={i} className="fr"><span>Traveller {i + 1}</span><input value={p} maxLength={20} onChange={(e) => setW({ ...w, people: w.people.map((x, j) => (j === i ? e.target.value : x)) })} /></label>)}</>}
       {(['AUD', 'USD'] as Currency[]).map((c) => (
         <RateInput key={`${c}-${w.rates[c]}`} c={c} value={w.rates[c]} onSet={(v) => { if (v !== w.rates[c]) setW({ ...w, rates: { ...w.rates, [c]: v } }); }} />
       ))}

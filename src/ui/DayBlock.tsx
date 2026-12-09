@@ -401,6 +401,9 @@ const StopRow = memo(function StopRow({
         draggable
         onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHot(p.id); }}
         onPointerLeave={(e) => { if (e.pointerType === 'mouse') onHot(null); }}
+        // the keyboard gets what the mouse gets: tabbing into a stop lights its pin, tabbing out turns it off
+        onFocus={(e) => { if ((e.target as Element).matches?.(':focus-visible')) onHot(p.id); }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onHot(null); }}
         onDragStart={(e) => { e.dataTransfer.setData('text/place', p.id); e.dataTransfer.effectAllowed = 'move'; onDragStartId(p.id); setDragging(true); }}
         onDragEnd={() => { setDragging(false); onDragFinish(); }}
         onDragEnter={(e) => { e.stopPropagation(); onDragPreview(date, j); }}

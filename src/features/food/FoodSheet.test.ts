@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Food sheet: real Google places from the trip server, ranked by rating and review count, with a Tabelog search
-// link in place of a score; labelled sample cards when the server has no key or can't be reached.
+// link in place of a score; searches around the stop when the server has no key or can't be reached.
 import { createElement, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -58,19 +58,23 @@ describe('FoodSheet', () => {
     expect(text).not.toMatch(/\b3\.\d\d\b/);
   });
 
-  it('FS2 with no Google key on the server, shows sample cards and says they are samples', async () => {
+  it('FS2 with no Google key on the server, offers real searches around the stop instead of made-up places', async () => {
     await show(jsonResponse({ error: 'no key', reason: 'no-key' }, 503));
     const text = host!.textContent!;
-    expect(text).toContain('Sample restaurants, not real places.');
+    expect(text).toContain('No ratings here right now.');
     expect(text).toContain('no Google key');
-    expect(names()).toHaveLength(4);
-    expect(text).toContain('Google (sample)');
+    expect(names()).toHaveLength(0);
+    expect(text).not.toMatch(/sample/i);
+    const links = [...host!.querySelectorAll<HTMLAnchorElement>('.food-searches a')].map((a) => a.href);
+    expect(links.length).toBeGreaterThan(4);
+    expect(links[0]).toContain('/maps/search/Ramen/@34.96710,135.77270,17z');
   });
 
-  it('FS3 when the server cannot be reached, falls back to labelled samples', async () => {
+  it('FS3 when the server cannot be reached, still offers the searches', async () => {
     await show(async () => { throw new TypeError('Failed to fetch'); });
-    expect(host!.textContent).toContain('Sample restaurants, not real places.');
+    expect(host!.textContent).toContain('No ratings here right now.');
     expect(host!.textContent).toContain('not reachable');
+    expect(host!.querySelectorAll('.food-searches a').length).toBeGreaterThan(4);
   });
 
   it('FS4 says it is loading while the search runs', async () => {

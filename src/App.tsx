@@ -43,6 +43,12 @@ const GroupSheet = lazy(() => import('./collab/GroupSheet').then((m) => ({ defau
 const JoinSheet = lazy(() => import('./collab/GroupSheet').then((m) => ({ default: m.JoinSheet })));
 const TalkSheet = lazy(() => import('./features/talk/PlaceTalk').then((m) => ({ default: m.TalkSheet })));
 const FoodSheet = FEATURES.food ? lazy(() => import('./features/food/FoodSheet').then((m) => ({ default: m.FoodSheet }))) : null;
+/** Fetch every sheet once the app is idle, so the service worker has them for later with no signal (on the subway,
+ *  a sheet never opened before used to fail to load). Only in a built app; errors are ignored (it is a bonus). */
+if (import.meta.env.PROD && typeof window !== 'undefined') {
+  const warm = () => { void Promise.allSettled([import('./ui/ImportSheet'), import('./ui/AddPlaceSheet'), import('./ui/DirectionsSheet'), import('./ui/SettingsSheet'), import('./collab/GroupSheet'), import('./features/talk/PlaceTalk'), ...(FEATURES.food ? [import('./features/food/FoodSheet')] : [])]); };
+  window.addEventListener('load', () => { const idle = (window as Window & { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback; if (idle) idle(warm); else window.setTimeout(warm, 3000); }, { once: true });
+}
 
 type Modal =
   | { kind: 'import' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
@@ -797,7 +803,7 @@ export function App() {
               onAdd={(p) => { update((t) => updatePlace(t, p)); setModal(null); flash(`${p.name} updated`); }}
             />
           )}
-          {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.day ? shownModal.base : shownModal.base ?? trip.base} prev={shownModal.prev} isBack={shownModal.back} onClose={() => setModal(null)} />}
+          {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.day ? shownModal.base : shownModal.base ?? (today >= viewTrip.start && today <= viewTrip.end ? dayEndpoints(viewTrip, today).start ?? undefined : undefined)} prev={shownModal.prev} isBack={shownModal.back} onClose={() => setModal(null)} />}
           {shownModal?.kind === 'food' && FoodSheet && <FoodSheet open={modal?.kind === 'food'} place={shownModal.place} meal={shownModal.meal} at={shownModal.at} date={shownModal.date} onClose={() => setModal(null)} />}
           {shownModal?.kind === 'group' && (
             <GroupSheet

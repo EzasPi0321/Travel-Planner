@@ -1,7 +1,8 @@
 // Feature: food near a stop. Cut by deleting src/features/food and its line in src/features/index.ts.
 // Real restaurants with Google ratings come from the trip server (GET /api/food/nearby), which keeps the Google key.
 // Tabelog has no public API and its terms forbid scraping, so each card links to a Tabelog search instead of a score.
-// With no server key, or when the search fails, the sheet shows made-up sample cards and says so.
+// With no server key, or when the search fails, the sheet offers searches near the stop that open Google Maps there:
+// real restaurants, just without ratings in the app (made-up sample cards were no use to someone standing there).
 import { useEffect, useState } from 'react';
 import type { ISODate, Place } from '../../types';
 import { Sheet } from '../../ui/Sheet';
@@ -36,7 +37,15 @@ const KINDS: [string, string, number][] = [
 function rng(seed: string) { let s = 7; for (const c of seed) s = (s * 31 + c.charCodeAt(0)) % 2147483647; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 const hueOf = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
-/** Made-up restaurants near a stop, for when real ones can't be fetched. Always shown labelled as samples. */
+/** What to look for near a stop when the app cannot search itself: each opens a Google Maps search right there. */
+export const SEARCHES: Record<'lunch' | 'dinner', string[]> = {
+  lunch: ['Ramen', 'Soba', 'Udon', 'Sushi', 'Tonkatsu', 'Teishoku', 'Curry rice', 'Cafe'],
+  dinner: ['Izakaya', 'Yakitori', 'Sushi', 'Ramen', 'Yakiniku', 'Okonomiyaki', 'Tempura', 'Shabu-shabu'],
+};
+export const searchNear = (what: string, p: Pick<Place, 'lat' | 'lng'>) =>
+  `https://www.google.com/maps/search/${encodeURIComponent(what)}/@${p.lat.toFixed(5)},${p.lng.toFixed(5)},17z`;
+
+/** Made-up restaurants near a stop. No longer shown; kept for the ranking tests' shape. */
 export function spotsNear(p: Place, meal: 'lunch' | 'dinner'): Spot[] {
   const r = rng(p.id + meal);
   return [...KINDS].sort(() => r() - 0.5).slice(0, 4).map(([kind, name, hue], i) => {
@@ -99,7 +108,7 @@ export function FoodSheet({ open = true, place, meal, at, date, onClose }: { ope
     return () => ctl.abort();
   }, [place.lat, place.lng, at, dow]);
 
-  const spots = load.state === 'live' ? load.spots : load.state === 'sample' ? spotsNear(place, meal) : [];
+  const spots = load.state === 'live' ? load.spots : [];
   const when = `${meal} at ${toHM(at % 1440)}`;
   return (
     <Sheet open={open} eyebrow={`${meal === 'lunch' ? 'Lunch' : 'Dinner'} near stop · ${toHM(at % 1440)}`} title={`Food near ${place.name}`} onClose={onClose}>
@@ -110,7 +119,16 @@ export function FoodSheet({ open = true, place, meal, at, date, onClose }: { ope
         </p>
         {load.state === 'loading' && <p className="note" role="status">Finding restaurants near {place.name}…</p>}
         {load.state === 'sample' && (
-          <p className="notes" role="status"><b>Sample restaurants, not real places.</b> {load.why} Real Google ratings show here once the server can search.</p>
+          <>
+            <p className="notes" role="status"><b>No ratings here right now.</b> {load.why} Search right around {place.name} instead: each opens Google Maps there, with real places, ratings and opening hours.</p>
+            <div className="food-searches" role="list" aria-label={`Food searches near ${place.name}`}>
+              {SEARCHES[meal].map((k) => (
+                <a key={k} role="listitem" className="chip" href={searchNear(k, place)} target="_blank" rel="noopener noreferrer">{k} nearby</a>
+              ))}
+              <a role="listitem" className="chip" href={searchNear(meal === 'lunch' ? 'lunch' : 'dinner', place)} target="_blank" rel="noopener noreferrer">Any {meal} nearby</a>
+            </div>
+            <p className="note">On Tabelog, search the station or area name: 3.5+ there is top tier. <a href={tabelogSearch(place.area ?? place.name)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 500 }}>Tabelog for {place.area ?? place.name}</a></p>
+          </>
         )}
         {load.state === 'live' && (
           <p className="note" role="status">

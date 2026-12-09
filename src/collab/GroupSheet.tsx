@@ -209,7 +209,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
     set('manual'); input?.focus(); input?.select();
   };
   return (
-    <Sheet open={open} eyebrow={`${people.length} ${people.length === 1 ? 'person' : 'people'} in this trip`} title="Plan with friends" onClose={onClose}>
+    <Sheet open={open} eyebrow={(group?.state.trip.travellers ?? 0) > people.length ? `${people.length} of ${group!.state.trip.travellers} travellers have joined` : `${people.length} ${people.length === 1 ? 'person' : 'people'} in this trip`} title="Plan with friends" onClose={onClose}>
       <div className="pad">
         <div className="sharebox">
           <ILink />

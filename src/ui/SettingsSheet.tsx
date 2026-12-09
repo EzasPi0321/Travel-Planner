@@ -114,13 +114,8 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
         <h2>Trip</h2>
         <label className="fr"><span>Name</span><input value={name} maxLength={40} placeholder="Name your trip" onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} /></label>
         <label className="fr"><span>Travellers</span><input type="number" min={1} max={12} value={trip.travellers} onChange={(e) => onTrip((t) => ({ ...t, travellers: Math.min(12, Math.max(1, Math.round(+e.target.value) || 1)) }))} /></label>
-        <div className="fr"><span>Start from</span>
-          {trip.base ? (
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ fontWeight: 500 }}>{trip.base.name}</b>
-              <button type="button" className="linkbtn" onClick={() => onTrip((t) => { const { base: _drop, ...rest } = t; void _drop; return rest; })}>Clear</button></span>
-          ) : <span className="note" style={{ margin: 0 }}>No start: each day begins at its first stop</span>}
-        </div>
-        <p className="note">Routes follow your booked hotels in Bookings (checkout to check-in on move days). With no hotel and no start, each day begins at its first stop.</p>
+        {/* no "start from" choice: a day with no hotel starts at its first stop whatever it is set to (owner's rule) */}
+        <p className="note">Each day starts and ends at that night's hotel from Bookings, moving hotels on check-out days. A day with no hotel starts at its first stop and ends at its last.</p>
 
         <h2>Google Maps & Places</h2>
         <label className="fr"><span>Google key</span><input type="password" autoComplete="off" spellCheck={false} placeholder="AIza…" value={gKey} onChange={(e) => setGKey(e.target.value.trim())} /></label>
