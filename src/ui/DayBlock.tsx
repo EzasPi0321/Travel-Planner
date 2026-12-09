@@ -483,10 +483,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
       id: d,
       label: `Day ${i + 1}${named ? ` · ${named}` : ''} · ${fmtDay(d)}${city && city !== named ? ` · ${city}` : ''}`,
       isDisabled: d === here,
-      onClick: () => {
-        if (city && mine && city !== mine && !window.confirm(`${name} is in ${mine}, and Day ${i + 1} is in ${city}. Move it there anyway?`)) return;
-        onMove(id, d);
-      },
+      onClick: () => onMove(id, d),
     };
   };
   const items: DropdownMenuOption[] = [

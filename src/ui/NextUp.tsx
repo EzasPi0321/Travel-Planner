@@ -5,7 +5,8 @@ import type { DaySim, Row } from '../plan/schedule';
 import type { ISODate, LatLng } from '../types';
 import { toHM } from '../dates';
 import { modeLabel } from '../plan/geo';
-import { INav } from './icons';
+import { INav, Spinner } from './icons';
+import { Expander, useDelayedBusy } from './motion';
 import { countdownText, type Deadline, type Tone } from '../plan/onTheDay';
 import { clock } from './DayBlock';
 
@@ -45,7 +46,7 @@ export function useNow(): { today: ISODate; nowMin: number } {
 /** Running late: the stop to push back from, and, when the clock says you should have left it, by how much. */
 export interface LateCheck { id: string; name: string; leaveAt?: number; lateBy?: number }
 
-export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLeft, onHere, hereMsg }: {
+export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLeft, onHere, hereBusy = false, hereMsg }: {
   up: Up; onDir: (to: LatLng & { name: string }) => void; onShowDay: (d: ISODate) => void;
   /** the next thing today that will not wait, with its countdown */
   deadline?: (Deadline & { left: number; tone: Tone; now: number }) | null;
@@ -55,11 +56,21 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
   onLeft?: (placeId: string) => void;
   /** "I'm here": check the phone's location once against today's stops */
   onHere?: () => void;
-  /** what the last "I'm here" found, or that it is looking */
+  /** geolocation check in flight */
+  hereBusy?: boolean;
+  /** what the last "I'm here" found */
   hereMsg?: string;
 }) {
   const [askLate, setAskLate] = useState(false);
-  const asking = !!late && (late.lateBy !== undefined || askLate);
+  const asking = !!late && !!onPushBack && (late.lateBy !== undefined || askLate);
+  const [shownLate, setShownLate] = useState<LateCheck | null>(late ?? null);
+  useEffect(() => {
+    if (asking && late) { setShownLate(late); return; }
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const t = window.setTimeout(() => setShownLate(null), reduced ? 0 : 190);
+    return () => window.clearTimeout(t);
+  }, [asking, late]);
+  const showHereSpin = useDelayedBusy(hereBusy);
   const label = up.kind === 'now' ? 'Now' : up.kind === 'next' ? 'Next' : 'Today is done';
   const row = up.kind === 'done' ? up.tomorrow?.row : up.row;
   // while you are at a stop, what matters is the next one: when to leave and how to get there
@@ -98,24 +109,31 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
           <b>{deadline.kind === 'flight' ? 'Your flight' : deadline.name}</b> · {countdownText(deadline)}
         </p>
       )}
-      {late && onPushBack && (asking ? (
-        <div className="next-up-late" role="group" aria-label="Running late">
-          <span>{late.lateBy !== undefined
-            ? <>Still at <b>{late.name}</b>? You were due to leave at {toHM(late.leaveAt!)}.</>
-            : <>Running late at <b>{late.name}</b>? Push the rest of today back:</>}</span>
-          <span className="next-up-late-acts">
-            {[15, 30, 60].map((m) => <button key={m} type="button" className="chip" onClick={() => { onPushBack(late.id, m); setAskLate(false); }}>+{m} min</button>)}
-            {late.lateBy !== undefined
-              ? <button type="button" className="chip next-up-left" onClick={() => onLeft?.(late.id)}>I've left</button>
-              : <button type="button" className="chip next-up-left" onClick={() => setAskLate(false)}>Not late</button>}
-          </span>
-        </div>
-      ) : null)}
+      <Expander open={asking} className="next-up-exp">
+        {shownLate && onPushBack && (
+          <div className="next-up-late" role="group" aria-label="Running late">
+            <span>{shownLate.lateBy !== undefined
+              ? <>Still at <b>{shownLate.name}</b>? You were due to leave at {toHM(shownLate.leaveAt!)}.</>
+              : <>Running late at <b>{shownLate.name}</b>? Push the rest of today back:</>}</span>
+            <span className="next-up-late-acts">
+              {[15, 30, 60].map((m) => <button key={m} type="button" className="chip" onClick={() => { onPushBack(shownLate.id, m); setAskLate(false); }}>+{m} min</button>)}
+              {shownLate.lateBy !== undefined
+                ? <button type="button" className="chip next-up-left" onClick={() => onLeft?.(shownLate.id)}>I've left</button>
+                : <button type="button" className="chip next-up-left" onClick={() => setAskLate(false)}>Not late</button>}
+            </span>
+          </div>
+        )}
+      </Expander>
       {/* the late question already says where you are and by how much */}
-      {hereMsg && !(asking && late?.lateBy !== undefined) && <p className="next-up-here" role="status">{hereMsg}</p>}
+      {hereMsg && !showHereSpin && !(asking && late?.lateBy !== undefined) && <p className="next-up-here" role="status">{hereMsg}</p>}
       {up.kind !== 'done' && !asking && (onHere || (late && onPushBack)) && (
         <span className="next-up-tools">
-          {onHere && <button type="button" className="linkbtn" onClick={onHere}>I'm here</button>}
+          {onHere && (
+            <button type="button" className="linkbtn" disabled={hereBusy} onClick={onHere} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {showHereSpin && <Spinner />}
+              {showHereSpin ? 'Finding you…' : "I'm here"}
+            </button>
+          )}
           {late && onPushBack && <button type="button" className="linkbtn" onClick={() => setAskLate(true)}>Running late?</button>}
         </span>
       )}

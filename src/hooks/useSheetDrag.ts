@@ -57,7 +57,12 @@ export function useSheetDrag() {
     side.parentElement?.classList.toggle('map-only', l === 2);
     side.querySelector('.handle')?.setAttribute('aria-label', l === 1 ? 'Show more list' : 'Show the map with the list');
   }, []);
-  const setSheetDragging = (on: boolean) => sideRef.current?.classList.toggle('dragging', on);
+  const setSheetDragging = (on: boolean) => {
+    const side = sideRef.current;
+    if (!side) return;
+    if (on) side.style.removeProperty('transition-duration');
+    side.classList.toggle('dragging', on);
+  };
   /** raise the sheet (true), or bring a raised one back to half so the map shows (false) */
   const setTall = useCallback((v: boolean) => setLevel((cur) => (v ? 0 : cur === 0 ? 1 : cur)), [setLevel]);
   const dragRef = useRef<Drag | null>(null);
@@ -76,12 +81,24 @@ export function useSheetDrag() {
   };
 
   const finish = (d: Drag, y: number) => {
+    const side = sideRef.current;
+    const from = levelRef.current;
+    const next = d.moved ? settle(d, y, from) : from;
+    if (side && d.moved) {
+      const curY = levelY(from) + sheetOffset(y - d.y0, from);
+      const dist = Math.abs(levelY(next) - curY);
+      const speed = Math.max(0.55, Math.abs(d.vy));
+      const ms = Math.round(Math.max(120, Math.min(280, dist / speed)));
+      side.style.transitionDuration = `${ms}ms`;
+      const clear = () => { side.style.removeProperty('transition-duration'); side.removeEventListener('transitionend', clear); };
+      side.addEventListener('transitionend', clear, { once: true });
+    }
     setSheetDragging(false);
-    sideRef.current?.style.removeProperty('transform');
+    side?.style.removeProperty('transform');
     if (!d.moved) return;
     suppressClickRef.current = true;
     window.setTimeout(() => { suppressClickRef.current = false; }, 80);
-    setLevel(settle(d, y, levelRef.current));
+    setLevel(next);
   };
 
   // Touch: native listeners, because a sheet drag must be able to stop the list from scrolling (passive: false).

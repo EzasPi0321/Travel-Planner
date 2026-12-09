@@ -215,7 +215,10 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
         <div className="sharebox">
           <ILink />
           <input ref={linkRef} readOnly value={link} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
-          <button className="ghost" onClick={() => shareOrCopy(link, `Join our trip: ${group.state.trip.name}`, linkRef.current, setCopied, true)}>{copied === 'yes' ? <><ICheck />Copied</> : <><ICopy />Share</>}</button>
+          <button className="ghost" style={{ minWidth: 84 }} onClick={() => shareOrCopy(link, `Join our trip: ${group.state.trip.name}`, linkRef.current, setCopied, true)}>
+            <span className={`swap ${copied === 'yes' ? 'done' : ''}`}><span className="swap-a"><ICopy /></span><span className="swap-b"><ICheck /></span></span>
+            <span>{copied === 'yes' ? 'Copied' : 'Share'}</span>
+          </button>
         </div>
         {copied === 'manual' && <p className="note" role="status" style={{ color: 'var(--err)' }}>This browser would not copy the link. Press and hold the link above, then choose Copy.</p>}
         <p className="note">{localOnly
@@ -271,7 +274,10 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
             <div className="sharebox">
               <ILink />
               <input ref={deviceRef} readOnly value={myDeviceLink} aria-label="Your link for another device" onFocus={(e) => e.currentTarget.select()} />
-              <button className="ghost" onClick={() => shareOrCopy(myDeviceLink, `${group.state.trip.name}: me on another device`, deviceRef.current, setDeviceCopied, false)}>{deviceCopied === 'yes' ? <><ICheck />Copied</> : <><ICopy />Copy</>}</button>
+              <button className="ghost" style={{ minWidth: 84 }} onClick={() => shareOrCopy(myDeviceLink, `${group.state.trip.name}: me on another device`, deviceRef.current, setDeviceCopied, false)}>
+                <span className={`swap ${deviceCopied === 'yes' ? 'done' : ''}`}><span className="swap-a"><ICopy /></span><span className="swap-b"><ICheck /></span></span>
+                <span>{deviceCopied === 'yes' ? 'Copied' : 'Copy'}</span>
+              </button>
             </div>
             {deviceCopied === 'manual' && <p className="note" role="status" style={{ color: 'var(--err)' }}>This browser would not copy the link. Press and hold it, then choose Copy.</p>}
           </>

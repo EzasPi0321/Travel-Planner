@@ -26,6 +26,10 @@ interface Props {
   spotlight?: string | null;
 }
 
+const MAP_SPOT_MS = 400;
+const MAP_FIT_MS = 360;
+const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 function hasWebGL(): boolean {
   if (typeof document === 'undefined') return false;
   try {
@@ -282,12 +286,13 @@ function VectorMapView({
     if (spot) {
       // a friend's new place: bring it to the middle instead of refitting everything
       lastFitRef.current = fitKey;
-      map.easeTo({ center: [spot.pos.lng, spot.pos.lat], zoom: Math.max(map.getZoom(), 12.5), offset: [0, 40], duration: 450 }); // a little low, clear of the toast
+      map.easeTo({ center: [spot.pos.lng, spot.pos.lat], zoom: Math.max(map.getZoom(), 12.5), offset: [0, 40], duration: prefersReducedMotion() ? 0 : MAP_SPOT_MS }); // a little low, clear of the toast
     } else if (lastFitRef.current !== fitKey) {
       lastFitRef.current = fitKey;
       const active = pins.filter((p) => p.kind !== 'air' && !p.dimmed);
       const pts = active.length ? active : pins.filter((p) => p.kind !== 'air');
       const portraitMobile = window.innerWidth <= 820 && window.innerHeight > window.innerWidth;
+      const dur = prefersReducedMotion() ? 0 : MAP_FIT_MS;
       if (pts.length > 1) {
         const bounds = new maplibregl.LngLatBounds();
         pts.forEach((p) => bounds.extend([p.pos.lng, p.pos.lat]));
@@ -301,10 +306,10 @@ function VectorMapView({
             ? { top: 64, bottom: 26, left: 28, right: 28 }
             : { top: 72, bottom: 64, left: 72, right: 72 }, // clear of the day chips, and the pins off the edges
           maxZoom: 14,
-          duration: 380,
+          duration: dur,
         });
       } else if (pts.length === 1) {
-        map.easeTo({ center: [pts[0].pos.lng, pts[0].pos.lat], zoom: 13, duration: 380 });
+        map.easeTo({ center: [pts[0].pos.lng, pts[0].pos.lat], zoom: 13, duration: dur });
       }
     }
   }, [pins, fitKey, spotlight, resolved]);

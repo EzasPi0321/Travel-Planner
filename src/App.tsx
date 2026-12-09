@@ -79,6 +79,14 @@ export function App() {
   const [modal, setModal] = useState<Modal>(null);
   const [shownModal, setShownModal] = useState<Modal>(null);
   const [banner, setBanner] = useState<{ text: string; undo?: { before: Trip; after: Trip }; settings?: boolean; /** offer to re-plan at this pace */ replan?: 0 | 1 | 2 } | null>(null);
+  const [shownBanner, setShownBanner] = useState<typeof banner>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  useEffect(() => {
+    if (banner) { setShownBanner(banner); return; }
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const t = window.setTimeout(() => setShownBanner(null), reduced ? 0 : 190);
+    return () => window.clearTimeout(t);
+  }, [banner]);
   const [toastText, setToastText] = useState('');
   const [toastOpen, setToastOpen] = useState(false);
   const toastTimerRef = useRef<number | undefined>(undefined);
@@ -87,23 +95,32 @@ export function App() {
   const { sideRef, setTall, onHandleDown, onHandleMove, onHandleEnd, onHandleClick } = useSheetDrag();
   // phones: once a list is scrolled, the trip's title block folds away so the list gets that room; near the top it
   // comes back. Set on the element (no redraw); the gap between 24 and 96 keeps it from flickering at one spot.
+  const setHeadFolded = useCallback((side: HTMLElement, on: boolean) => {
+    if (on) side.setAttribute('data-scrolled', '');
+    else side.removeAttribute('data-scrolled');
+    const head = side.querySelector<HTMLElement & { inert: boolean }>('.head');
+    if (head) {
+      head.inert = on;
+      head.setAttribute('aria-hidden', on ? 'true' : 'false');
+    }
+  }, []);
   useEffect(() => {
     const side = sideRef.current;
     if (!side) return;
     const onScroll = (e: Event) => {
       const el = e.target as HTMLElement;
       if (!el.classList?.contains('pane')) return;
-      if (el.scrollTop > 96) side.setAttribute('data-scrolled', '');
-      else if (el.scrollTop < 24) side.removeAttribute('data-scrolled');
+      if (el.scrollTop > 96) setHeadFolded(side, true);
+      else if (el.scrollTop < 24) setHeadFolded(side, false);
     };
     side.addEventListener('scroll', onScroll, { capture: true, passive: true });
     return () => side.removeEventListener('scroll', onScroll, { capture: true });
-  }, [sideRef]);
+  }, [sideRef, setHeadFolded]);
   // another tab has its own scroll: show the title again when it opens near its top
   useEffect(() => {
     const side = sideRef.current, pane = side?.querySelector<HTMLElement>('.pane:not([hidden])');
-    if (side && (!pane || pane.scrollTop < 24)) side.removeAttribute('data-scrolled');
-  }, [sideRef, tab]);
+    if (side && (!pane || pane.scrollTop < 24)) setHeadFolded(side, false);
+  }, [sideRef, tab, setHeadFolded]);
 
   const [apiKey, setApiKey] = useState(loadKey);
   const [googleKey, setGoogleKey] = useState(loadGoogleKey);
@@ -380,13 +397,10 @@ export function App() {
     setBanner({ text: `Removed ${b.title}.`, undo: { before, after: removeBooking(before, b.id) } });
   };
 
-  /** one day's start, or every day's: "every day" replaces each day's own start, so it asks first and offers Undo */
+  /** one day's start, or every day's: applies immediately with Undo in the banner (no blocking confirm) */
   const onStart = useCallback((d: ISODate | 'all', at: string | null) => {
-    const { trip, group } = live.current;
+    const { trip } = live.current;
     if (d !== 'all') { update((t) => setDayStart(t, d, at)); return; }
-    const own = Object.keys(trip.dayStarts ?? {}).length;
-    const n = tripDays(trip.start, trip.end).length;
-    if (!window.confirm(`Start all ${n} days at ${at}?${own ? ` This replaces the start time you set on ${own === 1 ? '1 day' : `${own} days`}.` : ''}${group ? ' It changes the plan for everyone in the group.' : ''}`)) return;
     const before = trip, after = setDayStart(trip, 'all', at);
     update((t) => setDayStart(t, 'all', at));
     setBanner({ text: `Every day now starts at ${at}.`, undo: { before, after } });
@@ -468,17 +482,19 @@ export function App() {
   const todaySim = up && up.kind !== 'done' ? sims.find((s) => s.date === up.date) : undefined;
   // "I'm here": one location check, matched to today's stops. Where you are then beats what the clock guesses.
   const [here, setHere] = useState<{ id: string | null; msg: string; at?: number } | null>(() => { try { return JSON.parse(sessionStorage.getItem(`here:${today}`) ?? 'null'); } catch { return null; } });
+  const [hereBusy, setHereBusy] = useState(false);
   const keepHere = useCallback((h: { id: string | null; msg: string; at?: number } | null) => {
     setHere(h);
     try { if (h && h.id !== undefined) sessionStorage.setItem(`here:${today}`, JSON.stringify(h)); } catch { /* private mode */ }
   }, [today]);
   const onHere = useCallback(() => {
     const rows = todaySim?.rows;
-    if (!rows?.length) return;
+    if (!rows?.length || hereBusy) return;
     if (!('geolocation' in navigator)) { setHere({ id: null, msg: 'This browser cannot share your location.' }); return; }
-    setHere({ id: null, msg: 'Finding you…' });
+    setHereBusy(true);
     navigator.geolocation.getCurrentPosition(
       (p) => {
+        setHereBusy(false);
         const found = nearestStop(rows, { lat: p.coords.latitude, lng: p.coords.longitude }, p.coords.accuracy);
         if (!found) { setHere(null); return; }
         const msg = hereText(rows, found, nowMinRef.current);
@@ -487,12 +503,15 @@ export function App() {
         rows.slice(0, found.index).forEach((r) => onLeft(r.place.id));
         keepHere({ id: rows[found.index].place.id, msg, at: nowMinRef.current });
       },
-      (e) => setHere({ id: null, msg: e.code === e.PERMISSION_DENIED
-        ? 'Location is off for this site. Allow it in your browser settings to use this.'
-        : 'Could not find your location just now. Try again in a moment.' }),
+      (e) => {
+        setHereBusy(false);
+        setHere({ id: null, msg: e.code === e.PERMISSION_DENIED
+          ? 'Location is off for this site. Allow it in your browser settings to use this.'
+          : 'Could not find your location just now. Try again in a moment.' });
+      },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
     );
-  }, [todaySim, onLeft, keepHere]);
+  }, [todaySim, hereBusy, onLeft, keepHere]);
   const deadline = useMemo(() => (todaySim ? nextDeadline(deadlines(todaySim, flightsLeaving(viewTrip, todaySim.date, group?.me.id)), nowMin) : null),
     [todaySim, viewTrip, group?.me.id, nowMin]);
   const late: LateCheck | null = useMemo(() => {
@@ -629,6 +648,7 @@ export function App() {
             onClick={onHandleClick}
             aria-label="Show more list"
           />
+          <div className="head-fold">
           <div className="head">
             <div className="title-row">
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -672,13 +692,13 @@ export function App() {
               </SegmentedControl>
             </div>
             <Expander open={!!banner}>
-              {banner && (
+              {shownBanner && (
                 <div className="banner">
                   <span>
-                    {banner.text}
-                    {banner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}
-                    {banner.replan !== undefined && <> <button className="linkbtn" onClick={() => { const w = banner.replan!; setBanner(null); runPlan(w); }}>Re-plan</button></>}
-                    {banner.undo && <>{banner.replan !== undefined ? ' · ' : ' '}<button className="linkbtn" onClick={() => { const u = banner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
+                    {shownBanner.text}
+                    {shownBanner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}
+                    {shownBanner.replan !== undefined && <> <button className="linkbtn" onClick={() => { const w = shownBanner.replan!; setBanner(null); runPlan(w); }}>Re-plan</button></>}
+                    {shownBanner.undo && <>{shownBanner.replan !== undefined ? ' · ' : ' '}<button className="linkbtn" onClick={() => { const u = shownBanner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
                   </span>
                   <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss"><IX /></button>
                 </div>
@@ -720,6 +740,7 @@ export function App() {
               </div>
             )}
             {!saved && <div className="banner"><span>Browser storage blocked — changes will not survive reload</span></div>}
+          </div>
           </div>
 
           <TabList role="tablist" aria-label="Trip sections" className="trip-tabs" hasDivider value={tab} onChange={(v) => setTab(v as typeof tab)}>
@@ -789,15 +810,18 @@ export function App() {
               )}
                 </>;
                 return up ? (
-                  <details className="plan-tools">
-                    <summary>Plan tools<small> · add a place, auto-plan, pace, export{hotelBookings.length === 0 ? ', hotels' : ''}</small></summary>
-                    {tools}
-                  </details>
+                  <div className="plan-tools">
+                    <button type="button" className="plan-tools-btn" aria-expanded={toolsOpen} onClick={() => setToolsOpen((o) => !o)}>
+                      Plan tools<small> · add a place, auto-plan, pace, export{hotelBookings.length === 0 ? ', hotels' : ''}</small>
+                    </button>
+                    <Expander open={toolsOpen}>{tools}</Expander>
+                  </div>
                 ) : tools;
               })()}
               {upShown && <NextUp up={upShown} onDir={(to) => setModal({ kind: 'dir', to, base: undefined })} onShowDay={showDay}
                 deadline={deadline} late={previewingJoin ? null : late} onPushBack={onPushBack} onLeft={onLeft}
                 onHere={previewingJoin ? undefined : onHere}
+                hereBusy={hereBusy}
                 hereMsg={here && !(here.id && leftStops.has(here.id)) && (here.at === undefined || nowMin - here.at <= 10) ? here.msg : undefined} />}
               {/* a plan that no longer works (a new flight, a hotel, a moved stop): say which days, and offer the fix until
                   someone takes it, instead of a banner that can be missed */}

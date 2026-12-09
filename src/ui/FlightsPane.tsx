@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Booking, Trip } from '../types';
 import { fmtDay } from '../dates';
 import { bookingTitle, toBooking } from '../import/toBookings';
 import { AIRPORTS } from '../import/parse';
 import { IPlane, IPlus, ITrash } from './icons';
+import { useShake } from './motion';
 
 /** A flight entered by hand, checked before it is added. Pure, so the rules are tested without a screen. */
 export interface FlightForm { flightNo: string; from: string; to: string; departDate: string; departTime: string; arriveDate: string; arriveTime: string; ref: string }
@@ -74,6 +75,12 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState<FlightForm>(() => emptyFlight(trip.start));
   const [tried, setTried] = useState(false);
+  const [shaking, triggerShake] = useShake();
+  const flightNoRef = useRef<HTMLInputElement>(null);
+  const fromRef = useRef<HTMLInputElement>(null);
+  const toRef = useRef<HTMLInputElement>(null);
+  const depTimeRef = useRef<HTMLInputElement>(null);
+  const arrTimeRef = useRef<HTMLInputElement>(null);
   const problem = flightProblem(f);
   const code = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
   const known = (c: string) => (CODE.test(c) ? AIRPORTS[c]?.name : undefined);
@@ -86,26 +93,34 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
       </div>
 
       {adding && (
-        <div className="form-pane" style={{ marginTop: 12 }}>
-          <label className="fr"><span>Flight</span><input value={f.flightNo} maxLength={10} placeholder="QF25" autoFocus onChange={(e) => setF({ ...f, flightNo: e.target.value })} /></label>
+        <div className={`form-pane ${shaking ? 'shake' : ''}`} style={{ marginTop: 12 }}>
+          <label className="fr"><span>Flight</span><input ref={flightNoRef} value={f.flightNo} maxLength={10} placeholder="QF25" autoFocus onChange={(e) => setF({ ...f, flightNo: e.target.value })} /></label>
           <div className="fr"><span>From → to</span><div className="two">
-            <input aria-label="From airport code" value={f.from} placeholder="SYD" onChange={(e) => setF({ ...f, from: code(e.target.value) })} />
-            <input aria-label="To airport code" value={f.to} placeholder="HND" onChange={(e) => setF({ ...f, to: code(e.target.value) })} />
+            <input ref={fromRef} aria-label="From airport code" value={f.from} placeholder="SYD" onChange={(e) => setF({ ...f, from: code(e.target.value) })} />
+            <input ref={toRef} aria-label="To airport code" value={f.to} placeholder="HND" onChange={(e) => setF({ ...f, to: code(e.target.value) })} />
           </div></div>
           {(known(f.from) || known(f.to)) && <p className="note" style={{ margin: '0 0 6px 104px' }}>{known(f.from) ?? f.from} → {known(f.to) ?? f.to}</p>}
           <div className="fr"><span>Leaves</span><div className="two when">
             <input type="date" aria-label="Departure date" value={f.departDate} onChange={(e) => setF({ ...f, departDate: e.target.value, arriveDate: f.arriveDate < e.target.value ? e.target.value : f.arriveDate })} />
-            <input type="time" aria-label="Departure time" value={f.departTime} onChange={(e) => setF({ ...f, departTime: e.target.value })} />
+            <input ref={depTimeRef} type="time" aria-label="Departure time" value={f.departTime} onChange={(e) => setF({ ...f, departTime: e.target.value })} />
           </div></div>
           <div className="fr"><span>Lands</span><div className="two when">
             <input type="date" aria-label="Arrival date" value={f.arriveDate} onChange={(e) => setF({ ...f, arriveDate: e.target.value })} />
-            <input type="time" aria-label="Arrival time" value={f.arriveTime} onChange={(e) => setF({ ...f, arriveTime: e.target.value })} />
+            <input ref={arrTimeRef} type="time" aria-label="Arrival time" value={f.arriveTime} onChange={(e) => setF({ ...f, arriveTime: e.target.value })} />
           </div></div>
           <label className="fr"><span>Booking ref</span><input value={f.ref} maxLength={20} placeholder="Optional" onChange={(e) => setF({ ...f, ref: e.target.value })} /></label>
           {tried && problem && <p className="note" role="status" style={{ color: 'var(--err)' }}>{problem}</p>}
           <button className="btn wide" data-wide="true" style={{ marginTop: 8 }} onClick={() => {
             setTried(true);
-            if (problem) return;
+            if (problem) {
+              triggerShake();
+              if (!f.flightNo.trim()) flightNoRef.current?.focus();
+              else if (!CODE.test(f.from)) fromRef.current?.focus();
+              else if (!CODE.test(f.to) || f.from === f.to) toRef.current?.focus();
+              else if (!TIME.test(f.departTime)) depTimeRef.current?.focus();
+              else arrTimeRef.current?.focus();
+              return;
+            }
             onAddBookings([flightFromForm(f)]);
             setF(emptyFlight(f.arriveDate)); setTried(false); setAdding(false);
           }}>Add flight</button>

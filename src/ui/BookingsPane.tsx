@@ -6,8 +6,8 @@ import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
 import { pullSyncedTrip, type SyncConfig } from '../sync';
 import type { Booking, Trip } from '../types';
 import { EVENT_LABEL } from './DayBlock';
-import { IBed, ICheck, ICopy, IPlane, ITrash } from './icons';
-import { Expander } from './motion';
+import { IBed, ICheck, ICopy, IPlane, ITrash, Spinner } from './icons';
+import { Expander, useDelayedBusy } from './motion';
 import { copyTextFallback } from '../utils/clipboard';
 
 interface Props {
@@ -49,6 +49,7 @@ export function BookingsPane({
 }: Props) {
   const [hotelHits, setHotelHits] = useState<PlaceHit[]>([]);
   const [hotelBusy, setHotelBusy] = useState(false);
+  const showHotelSpin = useDelayedBusy(hotelBusy);
   /** what the last hotel search found, in words, so an empty search never looks like nothing happened */
   const [hotelFindMsg, setHotelFindMsg] = useState('');
   const [copiedAddr, setCopiedAddr] = useState(false);
@@ -109,7 +110,7 @@ export function BookingsPane({
                     finally { setHotelBusy(false); }
                   }}
                 >
-                  {hotelBusy ? '…' : 'Find'}
+                  {showHotelSpin ? <Spinner /> : 'Find'}
                 </button>
               </div>
             </div>
@@ -191,6 +192,7 @@ export function BookingsPane({
               <button
                 type="button"
                 className="chip"
+                style={{ minWidth: 74, justifyContent: 'center' }}
                 onClick={() => {
                   if (!groupInboundEmail) return;
                   copyTextFallback(groupInboundEmail).then((ok) => {
@@ -201,7 +203,8 @@ export function BookingsPane({
                   }).catch(() => {});
                 }}
               >
-                {copiedAddr ? <ICheck /> : <ICopy />} {copiedAddr ? 'Copied' : 'Copy'}
+                <span className={`swap ${copiedAddr ? 'done' : ''}`}><span className="swap-a"><ICopy /></span><span className="swap-b"><ICheck /></span></span>
+                <span>{copiedAddr ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
           </div>
@@ -213,6 +216,7 @@ export function BookingsPane({
               <button
                 type="button"
                 className="chip"
+                style={{ minWidth: 74, justifyContent: 'center' }}
                 onClick={() => {
                   copyTextFallback(sync.inboundEmail).then((ok) => {
                     if (!ok) return;
@@ -222,7 +226,8 @@ export function BookingsPane({
                   }).catch(() => {});
                 }}
               >
-                {copiedAddr ? <ICheck /> : <ICopy />} {copiedAddr ? 'Copied' : 'Copy'}
+                <span className={`swap ${copiedAddr ? 'done' : ''}`}><span className="swap-a"><ICopy /></span><span className="swap-b"><ICheck /></span></span>
+                <span>{copiedAddr ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>

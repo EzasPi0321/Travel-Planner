@@ -65,7 +65,14 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   };
   const [draft, setDraft] = useState({ what: '', amount: '', currency: 'JPY' as Currency, paidBy: 0, split: [] as number[] });
   const [deleted, setDeleted] = useState<{ item: Expense; index: number } | null>(null);
+  const [shownDeleted, setShownDeleted] = useState<{ item: Expense; index: number } | null>(null);
   const undoTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (deleted) { setShownDeleted(deleted); return; }
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const t = window.setTimeout(() => setShownDeleted(null), reduced ? 0 : 190);
+    return () => window.clearTimeout(t);
+  }, [deleted]);
   const [shaking, triggerShake] = useShake();
   const whatRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -198,9 +205,9 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
 
       <h2>Costs</h2>
       <Expander open={!!deleted}>
-        {deleted && (
+        {shownDeleted && (
           <div className="banner" style={{ marginTop: 0, marginBottom: 8 }}>
-            <span>Removed “{deleted.item.what}” · <button className="linkbtn" onClick={undoDelete}>Undo</button></span>
+            <span>Removed “{shownDeleted.item.what}” · <button className="linkbtn" onClick={undoDelete}>Undo</button></span>
             <button className="xbtn" onClick={() => setDeleted(null)} aria-label="Dismiss"><IX /></button>
           </div>
         )}
