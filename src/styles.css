@@ -768,6 +768,9 @@ h2:first-child { margin-top: 0; }
     transform: translateY(var(--sheet-drag, 0px));
     transition-duration: var(--dur-sheet-in);
   }
+  /* lowered: only the handle and trip name show, and the map fills the screen above them */
+  .side.low { transform: translateY(calc(max(24dvh, 92dvh - 92px) + var(--sheet-drag, 0px))); }
+  .app.map-only .mapwrap { height: calc(100dvh - 92px + 16px); }
   .side.dragging { transition: none; }
   .side:not(.tall) .pane { padding-bottom: calc(24dvh + 24px + env(safe-area-inset-bottom, 0px)); }
   .side.tall .pane { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }

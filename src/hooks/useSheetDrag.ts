@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 
 function rubberBand(overshoot: number) {
   const deadZone = 12;
@@ -11,41 +11,46 @@ function rubberBand(overshoot: number) {
 
 interface Drag { y0: number; lastY: number; lastT: number; vy: number; moved: boolean }
 
-/** How far the sheet follows the finger: 1:1 inside its travel, rubber-banded past either end. */
-function sheetOffset(raw: number, tall: boolean) {
-  const span = window.innerHeight * 0.24;
-  if (tall) {
-    if (raw < 0) return rubberBand(raw);
-    if (raw > span) return span + rubberBand(raw - span);
-  } else {
-    if (raw > 0) return rubberBand(raw);
-    if (raw < -span) return -span + rubberBand(raw + span);
-  }
-  return raw;
+/** The sheet's three resting places, as how far it sits below its raised position:
+ *  0 raised (the list fills the screen), 1 half (map above, list below), 2 lowered (only its header shows). */
+export type SheetLevel = 0 | 1 | 2;
+/** how much of the lowered sheet stays on screen: the handle and the trip name */
+export const PEEK = 92;
+function levelY(l: SheetLevel) {
+  const h = window.innerHeight;
+  return l === 0 ? 0 : l === 1 ? h * 0.24 : Math.max(h * 0.24, h * 0.92 - PEEK);
 }
 
-/** Where the sheet settles: a flick wins, else past a third of the travel. null = stay. */
-function settle(d: Drag, y: number): boolean | null {
-  const dy = y - d.y0;
-  const span = window.innerHeight * 0.24;
-  if (Math.abs(d.vy) > 0.1) return d.vy < 0;
-  if (Math.abs(dy) > span * 0.35) return dy < 0;
-  return null;
+/** How far the sheet follows the finger: 1:1 between raised and lowered, rubber-banded past either end. */
+function sheetOffset(raw: number, from: SheetLevel) {
+  const y = levelY(from) + raw, top = 0, bottom = levelY(2);
+  const at = y < top ? top + rubberBand(y - top) : y > bottom ? bottom + rubberBand(y - bottom) : y;
+  return at - levelY(from);
+}
+
+/** Where the sheet settles: a flick goes one place in its direction, else the nearest resting place. */
+function settle(d: Drag, y: number, from: SheetLevel): SheetLevel {
+  if (Math.abs(d.vy) > 0.1) return Math.max(0, Math.min(2, from + (d.vy < 0 ? -1 : 1))) as SheetLevel;
+  const at = levelY(from) + (y - d.y0);
+  return ([0, 1, 2] as SheetLevel[]).reduce((best, l) => Math.abs(levelY(l) - at) < Math.abs(levelY(best) - at) ? l : best, from);
 }
 
 const NO_DRAG = 'input, select, textarea, [contenteditable="true"], .leaflet-container';
 
 /**
- * Phone bottom sheet. Drag it by the handle, by its header, or by the list itself:
- * pulling the list down when it is scrolled to the top lowers the sheet, and pushing
- * the low sheet up raises it, the way map apps do. 1:1 tracking, flick, rubber band.
+ * Phone bottom sheet. Drag it by the handle or its header. In the list a swipe up only scrolls
+ * the list (it never covers the map), and pulling the list down when it is scrolled to the top
+ * lowers a raised sheet. 1:1 tracking, flick, rubber band.
  */
 export function useSheetDrag() {
-  const [tall, setTall] = useState(false);
+  const [level, setLevel] = useState<SheetLevel>(1);
+  const tall = level === 0;
+  /** raise the sheet (true) or put it back to half (false) */
+  const setTall = useCallback((v: boolean | ((cur: boolean) => boolean)) => setLevel((cur) => ((typeof v === 'function' ? v(cur === 0) : v) ? 0 : 1)), []);
   const [sheetDragging, setSheetDragging] = useState(false);
   const sideRef = useRef<HTMLElement>(null);
-  const tallRef = useRef(tall);
-  tallRef.current = tall;
+  const levelRef = useRef(level);
+  levelRef.current = level;
   const dragRef = useRef<Drag | null>(null);
   const suppressClickRef = useRef(false);
 
@@ -54,7 +59,7 @@ export function useSheetDrag() {
     d.vy = (y - d.lastY) / Math.max(1, now - d.lastT);
     d.lastY = y;
     d.lastT = now;
-    sideRef.current?.style.setProperty('--sheet-drag', `${sheetOffset(y - d.y0, tallRef.current).toFixed(1)}px`);
+    sideRef.current?.style.setProperty('--sheet-drag', `${sheetOffset(y - d.y0, levelRef.current).toFixed(1)}px`);
   };
 
   const finish = (d: Drag, y: number) => {
@@ -63,8 +68,7 @@ export function useSheetDrag() {
     if (!d.moved) return;
     suppressClickRef.current = true;
     window.setTimeout(() => { suppressClickRef.current = false; }, 80);
-    const to = settle(d, y);
-    if (to !== null) setTall(to);
+    setLevel(settle(d, y, levelRef.current));
   };
 
   // Touch: native listeners, because a sheet drag must be able to stop the list from scrolling (passive: false).
@@ -81,6 +85,8 @@ export function useSheetDrag() {
       const t = e.target as Element;
       if (t.closest(NO_DRAG)) return;
       const p = e.touches[0];
+      // the bottom edge belongs to the phone (the home bar swipe): never start a sheet drag there
+      if (p.clientY > window.innerHeight - 28) return;
       if (t.closest('.handle, .head, .trip-tabs')) start = { x: p.clientX, y: p.clientY, zone: 'head', pane: null };
       else {
         const pane = t.closest<HTMLElement>('.pane');
@@ -98,9 +104,10 @@ export function useSheetDrag() {
         if (Math.abs(dx) > Math.abs(dy)) { start = null; return; }
         if (start.zone === 'pane') {
           const atTop = (start.pane?.scrollTop ?? 0) <= 0;
-          const lower = tallRef.current && dy > 0 && atTop;
-          const raise = !tallRef.current && dy < 0;
-          if (!lower && !raise) { start = null; return; }
+          // the list only ever lowers the sheet (pulled down at its top); a swipe up scrolls the list and never covers
+          // the map: raise the sheet by its handle or header
+          const lower = levelRef.current < 2 && dy > 0 && atTop;
+          if (!lower) { start = null; return; }
         }
         drag = { y0: p.clientY, lastY: p.clientY, lastT: performance.now(), vy: 0, moved: true };
         setSheetDragging(true);
@@ -153,8 +160,9 @@ export function useSheetDrag() {
   };
 
   const onHandleClick = () => {
-    if (!suppressClickRef.current) setTall((cur) => !cur);
+    // a tap: a lowered sheet comes back to half, half goes up, raised goes back to half
+    if (!suppressClickRef.current) setLevel((cur) => (cur === 1 ? 0 : 1));
   };
 
-  return { sideRef, tall, setTall, sheetDragging, onHandleDown, onHandleMove, onHandleEnd, onHandleClick };
+  return { sideRef, level, tall, setTall, sheetDragging, onHandleDown, onHandleMove, onHandleEnd, onHandleClick };
 }

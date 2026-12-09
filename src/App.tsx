@@ -74,7 +74,7 @@ export function App() {
   const toastTimerRef = useRef<number | undefined>(undefined);
   const [picking, setPicking] = useState<{ edit?: Place; draft?: Partial<Place> } | null>(null);
 
-  const { sideRef, tall, setTall, sheetDragging, onHandleDown, onHandleMove, onHandleEnd, onHandleClick } = useSheetDrag();
+  const { sideRef, level: sheetLevel, tall, setTall, sheetDragging, onHandleDown, onHandleMove, onHandleEnd, onHandleClick } = useSheetDrag();
 
   const [apiKey, setApiKey] = useState(loadKey);
   const [googleKey, setGoogleKey] = useState(loadGoogleKey);
@@ -471,8 +471,8 @@ export function App() {
 
   return (
     <GroupContext.Provider value={!previewingJoin && group && FEATURES.group ? { group, openTalk: (placeId) => setModal({ kind: 'talk', placeId }), talk: FEATURES.talk } : null}>
-      <div className="app">
-        <aside ref={sideRef} className={`side ${tall ? 'tall' : ''} ${sheetDragging ? 'dragging' : ''}`}>
+      <div className={`app ${sheetLevel === 2 ? 'map-only' : ''}`}>
+        <aside ref={sideRef} className={`side ${tall ? 'tall' : ''} ${sheetLevel === 2 ? 'low' : ''} ${sheetDragging ? 'dragging' : ''}`}>
           <button
             className="handle"
             onPointerDown={onHandleDown}
@@ -480,7 +480,7 @@ export function App() {
             onPointerUp={onHandleEnd}
             onPointerCancel={onHandleEnd}
             onClick={onHandleClick}
-            aria-label={tall ? 'Show more map' : 'Show more list'}
+            aria-label={sheetLevel === 1 ? 'Show more list' : 'Show the map with the list'}
           />
           <div className="head">
             <div className="title-row">
