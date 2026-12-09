@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { IX } from './icons';
 
 interface SheetProps {
   title: ReactNode;
@@ -78,7 +79,7 @@ export function Sheet({ title, eyebrow, onClose, children, foot, narrow = true, 
         role="dialog" aria-modal="true" aria-hidden={!open} aria-label={typeof title === 'string' ? title : eyebrow}>
         <div className="sh">
           <div>{eyebrow && <div className="sh-sub">{eyebrow}</div>}<b>{title}</b></div>
-          <button className="xbtn" onClick={onClose} aria-label="Close">×</button>
+          <button className="xbtn" onClick={onClose} aria-label="Close"><IX /></button>
         </div>
         <div className={bodyClass}>{children}</div>
         {foot && <div className="sf">{foot}</div>}

@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Polyline, CircleMarker, Tooltip, useMap, useMapEvents } from 'react-leaflet';
-import L from 'leaflet';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+const LeafletMap = lazy(() => import('./LeafletMap'));
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -11,6 +10,8 @@ import { fetchWalkGeometry, resolveLegGeometry } from '../plan/routeGeo';
 import { TELEMETRY_STYLE } from './mapStyle';
 
 export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air'; dimmed?: boolean; hot?: boolean }
+/** A pin on the map, kept between renders and updated in place. */
+interface PinEl { marker: maplibregl.Marker; wrap: HTMLDivElement; el: HTMLDivElement; callout: HTMLSpanElement | null; pin: Pin; sig: string }
 export interface Line { id: string; points: LatLng[]; color: string; dashed?: boolean; dimmed?: boolean; lane?: number }
 
 interface Props {
@@ -35,34 +36,6 @@ function hasWebGL(): boolean {
   }
 }
 
-const icon = (p: Pin) => L.divIcon({
-  className: '',
-  html: `<div class="pin ${p.kind === 'base' ? 'base' : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}" style="background:${p.color}">${p.text}</div>`,
-  iconSize: [26, 26], iconAnchor: [13, 13],
-});
-
-function Fit({ pins, fitKey }: { pins: Pin[]; fitKey: string }) {
-  const map = useMap();
-  useEffect(() => {
-    const active = pins.filter((p) => p.kind !== 'air' && !p.dimmed);
-    const pts = (active.length ? active : pins.filter((p) => p.kind !== 'air')).map((p) => [p.pos.lat, p.pos.lng] as [number, number]);
-    const portraitMobile = typeof window !== 'undefined' && window.innerWidth <= 820 && window.innerHeight > window.innerWidth;
-    if (pts.length > 1) {
-      map.fitBounds(L.latLngBounds(pts), portraitMobile
-        ? { paddingTopLeft: [32, 92], paddingBottomRight: [32, 56], maxZoom: 14 }
-        : { padding: [52, 52], maxZoom: 14 });
-    } else if (pts.length === 1) map.setView(pts[0], 13);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitKey]);
-  useEffect(() => { const t = setTimeout(() => map.invalidateSize(), 200); return () => clearTimeout(t); }, [map]);
-  return null;
-}
-
-function Picker({ onPick }: { onPick?: (p: LatLng) => void }) {
-  useMapEvents({ click: (e) => onPick?.({ lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5) }) });
-  return null;
-}
-
 // ---- MapLibre GL custom vector cartography ----
 function VectorMapView({
   pins, resolved, onPick, onPin, onHover, fitKey, spotlight, onFallback,
@@ -80,6 +53,7 @@ function VectorMapView({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
+  const pinEls = useRef(new Map<string, PinEl>());
   const pickRef = useRef(onPick);
   const pinRef = useRef(onPin);
   const hoverRef = useRef(onHover);
@@ -181,18 +155,17 @@ function VectorMapView({
 
     return () => {
       ro.disconnect();
-      markersRef.current.forEach((m) => m.remove());
+      markersRef.current.forEach((m) => m.remove()); pinEls.current.clear();
       map.remove();
       mapRef.current = null;
       setReady(false);
     };
   }, []);
 
-  // Sync route GeoJSON, transfer stations, markers & bounds
+  // Routes and transfer stations: only when the lines change, not on every pin highlight
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-
     if (ready) {
       const routeFeatures: GeoJSON.Feature[] = [];
       const stationFeatures: GeoJSON.Feature[] = [];
@@ -225,36 +198,60 @@ function VectorMapView({
       (map.getSource('stations') as maplibregl.GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: stationFeatures });
     }
 
-    markersRef.current.forEach((m) => m.remove());
+  }, [resolved, ready]);
+
+  // Pins are kept and updated in place: rebuilding all ~130 markers on every change (lighting one pin, a stop's
+  // length) took ~180 ms each time. Only pins that appear or go away are added or removed.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const seen = new Map<string, number>();
+    const keyOf = (p: Pin) => { const k = `${p.kind ?? ''}:${p.id}`; const n = seen.get(k) ?? 0; seen.set(k, n + 1); return `${k}:${n}`; };
+    const old = pinEls.current;
+    const next = new Map<string, PinEl>();
     markersRef.current = pins.map((p) => {
-      const wrap = document.createElement('div');
-      wrap.className = 'pin-wrap';
-      const el = document.createElement('div');
-      el.className = `pin ${p.kind === 'base' ? 'base' : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}`;
-      el.style.background = p.color;
-      el.style.opacity = p.dimmed ? '0.24' : '1';
-      el.style.cursor = onPick ? 'crosshair' : 'pointer';
-      el.textContent = p.text;
-      el.title = p.label;
-      wrap.appendChild(el);
-      if (p.hot) {
-        const tag = document.createElement('span');
-        tag.className = 'pin-callout';
-        tag.textContent = p.label.replace(/^[^·]+·\s*/, '');
-        wrap.appendChild(tag);
+      const key = keyOf(p);
+      let it = old.get(key);
+      if (!it) {
+        const wrap = document.createElement('div');
+        wrap.className = 'pin-wrap';
+        const el = document.createElement('div');
+        wrap.appendChild(el);
+        const marker = new maplibregl.Marker({ element: wrap }).setLngLat([p.pos.lng, p.pos.lat]).addTo(map);
+        it = { marker, wrap, el, callout: null, pin: p, sig: '' };
+        const self = it;
+        wrap.addEventListener('click', (ev) => {
+          if (pickRef.current) return;
+          ev.stopPropagation();
+          pinRef.current?.(self.pin.id);
+        });
+        // a finger has no hover: a tap would leave the name stuck open
+        wrap.addEventListener('pointerenter', (ev) => { if (!pickRef.current && ev.pointerType === 'mouse') hoverRef.current?.(self.pin.id); });
+        wrap.addEventListener('pointerleave', (ev) => { if (!pickRef.current && ev.pointerType === 'mouse') hoverRef.current?.(null); });
       }
-      wrap.addEventListener('click', (ev) => {
-        if (pickRef.current) return;
-        ev.stopPropagation();
-        pinRef.current?.(p.id);
-      });
-      // a finger has no hover: a tap would leave the name stuck open
-      wrap.addEventListener('pointerenter', (ev) => { if (!pickRef.current && ev.pointerType === 'mouse') hoverRef.current?.(p.id); });
-      wrap.addEventListener('pointerleave', (ev) => { if (!pickRef.current && ev.pointerType === 'mouse') hoverRef.current?.(null); });
-      const marker = new maplibregl.Marker({ element: wrap }).setLngLat([p.pos.lng, p.pos.lat]).addTo(map);
-      if (p.hot) wrap.style.zIndex = '90';
-      return marker;
+      old.delete(key);
+      it.pin = p;
+      const sig = `${p.pos.lat},${p.pos.lng}|${p.color}|${p.text}|${p.label}|${p.kind}|${p.hot}|${p.dimmed}|${!!onPick}`;
+      if (sig !== it.sig) {
+        const { el, wrap } = it;
+        el.className = `pin ${p.kind === 'base' ? 'base' : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}`;
+        el.style.background = p.color;
+        el.style.opacity = p.dimmed ? '0.24' : '1';
+        el.style.cursor = onPick ? 'crosshair' : 'pointer';
+        el.textContent = p.text;
+        el.title = p.label;
+        if (p.hot && !it.callout) { it.callout = document.createElement('span'); it.callout.className = 'pin-callout'; wrap.appendChild(it.callout); }
+        if (!p.hot && it.callout) { it.callout.remove(); it.callout = null; }
+        if (it.callout) it.callout.textContent = p.label.replace(/^[^·]+·\s*/, '');
+        wrap.style.zIndex = p.hot ? '90' : '';
+        it.marker.setLngLat([p.pos.lng, p.pos.lat]);
+        it.sig = sig;
+      }
+      next.set(key, it);
+      return it.marker;
     });
+    old.forEach((it) => it.marker.remove());
+    pinEls.current = next;
 
     // Pins that would sit on top of each other (all days at country zoom) shrink to dots, so the numbers that show can
     // be read and tapped; the hot pin and the current day's pins win, zooming in brings the numbers back.
@@ -273,7 +270,13 @@ function VectorMapView({
     };
     declutter();
     map.on('zoomend', declutter);
+    return () => { map.off('zoomend', declutter); };
+  }, [pins, onPick]);
 
+  // Bring a friend's new place into view, or fit the map when the day shown changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
     const spot = spotlight && spotlight !== lastSpotRef.current ? pins.find((p) => p.id === spotlight) : undefined;
     lastSpotRef.current = spotlight ?? null;
     if (spot) {
@@ -299,8 +302,7 @@ function VectorMapView({
         map.easeTo({ center: [pts[0].pos.lng, pts[0].pos.lat], zoom: 13, duration: 380 });
       }
     }
-    return () => { map.off('zoomend', declutter); };
-  }, [pins, resolved, ready, fitKey, onPick, spotlight]);
+  }, [pins, fitKey, spotlight]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
@@ -531,7 +533,6 @@ export function MapView({ pins, lines, onPick, onPin, onHover, fitKey, googleKey
     [lines, walkRev],
   );
 
-  const icons = useMemo(() => new Map(pins.map((p) => [p.id, icon(p)])), [pins]);
   useEffect(() => { setGoogleFallback(false); }, [googleKey]);
 
   if (googleKey && !googleFallback) {
@@ -542,37 +543,6 @@ export function MapView({ pins, lines, onPick, onPin, onHover, fitKey, googleKey
     return <VectorMapView pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />;
   }
 
-  return (
-    <MapContainer center={[35.68, 139.76]} zoom={12} style={{ height: '100%', width: '100%' }} zoomControl={false} attributionControl>
-      <TileLayer
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        maxZoom={18}
-      />
-      {resolved.filter((l) => !l.dimmed).map((l) => (
-        <Polyline key={`${l.id}-halo`} positions={l.geo.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: '#FFFFFF', weight: l.dashed ? 5 : 6.5, opacity: 0.9, dashArray: l.dashed ? '2 8' : undefined, lineCap: 'round' }} interactive={false} />
-      ))}
-      {resolved.map((l) => (
-        <Polyline key={l.id} positions={l.geo.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: l.color, weight: l.dimmed ? 2.5 : (l.dashed ? 3 : 4), opacity: l.dimmed ? 0.16 : 0.92, dashArray: l.dashed ? '2 8' : undefined, lineCap: 'round' }} interactive={false} />
-      ))}
-      {resolved.flatMap((l) => l.geo.connectors.map((c, idx) => (
-        <Polyline key={`${l.id}-conn-${idx}`} positions={c.map((p) => [p.lat, p.lng])} pathOptions={{ color: l.color, weight: 2.5, opacity: l.dimmed ? 0.16 : 0.78, dashArray: '2 6', lineCap: 'round' }} interactive={false} />
-      )))}
-      {resolved.flatMap((l) => l.geo.stations.slice(1, -1).map((st) => (
-        <CircleMarker key={`${l.id}-st-${st.id}`} center={[st.lat, st.lng]} radius={3.5} pathOptions={{ color: l.color, weight: 2, fillColor: '#FFFFFF', fillOpacity: 1, opacity: l.dimmed ? 0.2 : 1 }} interactive={false} />
-      )))}
-      {pins.map((p) => (
-        <Marker key={p.id} position={[p.pos.lat, p.pos.lng]} icon={icons.get(p.id)!} zIndexOffset={p.hot ? 900 : p.dimmed ? -100 : 0} interactive={!onPick}
-          eventHandlers={onPick ? undefined : {
-            click: () => onPin?.(p.id),
-            mouseover: () => onHover?.(p.id),
-            mouseout: () => onHover?.(null),
-          }}>
-          <Tooltip direction="right" offset={[12, 0]} opacity={0.95}>{p.label}</Tooltip>
-        </Marker>
-      ))}
-      <Fit pins={pins} fitKey={fitKey} />
-      <Picker onPick={onPick} />
-    </MapContainer>
-  );
+  // the plain-tiles backup for a phone without WebGL: its own file, loaded only then
+  return <Suspense fallback={null}><LeafletMap pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} /></Suspense>;
 }

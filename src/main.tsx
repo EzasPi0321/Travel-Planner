@@ -6,7 +6,6 @@ import '@astryxdesign/core/astryx.css';
 import { Theme } from '@astryxdesign/core/theme';
 import { themes, defaultThemeSlug } from './astryx-themes';
 // the app's own styles come last so they win where they set the same thing
-import 'leaflet/dist/leaflet.css';
 import './styles.css';
 import { App } from './App';
 import { installMapsLinks } from './ui/openMaps';

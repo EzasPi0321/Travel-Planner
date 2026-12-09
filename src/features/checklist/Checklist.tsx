@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from 'react';
 import { GroupContext } from '../talk/PlaceTalk';
 import { changeId, type Todo } from '../../collab/changes';
 import { Avatar } from '../../collab/GroupSheet';
-import { ICheck, IPlus } from '../../ui/icons';
+import { ICheck, IPlus, IX } from '../../ui/icons';
 
 const KEY = 'travel-planner.todos.v1';
 /** Common things to sort out before a Japan trip; one tap adds one. */
@@ -40,7 +40,7 @@ export function Checklist() {
               <button className="tick" role="checkbox" aria-checked={x.done} aria-label={x.text} onClick={() => toggle(x)}>{x.done && <ICheck />}</button>
               <span className="t">{x.text}</span>
               {x.done && by && <span className="note by-done"><Avatar m={by} size={16} />{by.id === me ? 'you' : by.name}</span>}
-              <button className="xbtn" aria-label={`Remove ${x.text}`} onClick={() => remove(x)}>×</button>
+              <button className="xbtn" aria-label={`Remove ${x.text}`} onClick={() => remove(x)}><IX /></button>
             </li>
           ); })}
         </ul>

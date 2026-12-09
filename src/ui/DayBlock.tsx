@@ -567,7 +567,8 @@ function DayMenu({ date, n, trip, label, onName, onNote, onAllStart, onSwap }: {
   const more: DropdownMenuOption[] = hidden ? [{ id: 'more', label: `Swap with another day (${hidden} more)…`, onClick: () => { reopening.current = true; setWide(true); window.setTimeout(() => { setOpen(true); reopening.current = false; }, 0); } }] : [];
   const items = [...head, ...(head.length && swaps.length ? [{ type: 'divider' as const }] : []), ...swaps, ...more];
   if (!items.length) return null;
-  return <span className="day-swap"><MoreMenu label={`Day ${n} options`} icon={<IMove />} size="sm" items={items}
+  // the menu's lines are built only while it is open: 25 menus kept ~230 hidden lines in the page
+  return <span className="day-swap"><MoreMenu label={`Day ${n} options`} icon={<IMove />} size="sm" items={open ? items : items.slice(0, 1)}
     isMenuOpen={open} onOpenChange={(o) => { setOpen(o); if (!o && !reopening.current) setWide(false); }} /></span>;
 }
 
@@ -584,7 +585,9 @@ function StartPick({ date, trip, n, onStart }: { date: ISODate; trip: Trip; n: n
   const at = toHM(dayStartOf(trip, date));
   // a list of 24-hour times like every other time in the app (a time field showed "04:30 PM" on 12-hour phones);
   // picking one saves it, so nothing half-typed reaches the group
-  const times = START_TIMES.includes(at) ? START_TIMES : [...START_TIMES, at].sort();
+  // only the chosen time until someone reaches for it: 53 times on each of 25 days was 1,300 hidden options
+  const [open, setOpen] = useState(false);
+  const times = !open ? [at] : START_TIMES.includes(at) ? START_TIMES : [...START_TIMES, at].sort();
   return (
     <span className="day-start">
       <label>
@@ -593,7 +596,7 @@ function StartPick({ date, trip, n, onStart }: { date: ISODate; trip: Trip; n: n
             16px text in form fields, which looked out of place in a 12px line) */}
         <span className="start-pick">
           <span className="start-shown" aria-hidden="true">{at}</span>
-          <select value={at} aria-label={`Day ${n} starts at`} onChange={(e) => { if (e.target.value !== at) onStart(date, e.target.value); }}>
+          <select value={at} aria-label={`Day ${n} starts at`} onPointerDown={() => setOpen(true)} onFocus={() => setOpen(true)} onKeyDown={() => setOpen(true)} onChange={(e) => { if (e.target.value !== at) onStart(date, e.target.value); }}>
             {times.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </span>

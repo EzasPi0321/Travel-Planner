@@ -1111,3 +1111,7 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .map-pick .btn { text-decoration: none; text-align: center; min-height: 44px; }
 .btn.outline { background: var(--paper); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line); }
 .btn.outline:active:not(:disabled) { background: var(--accent-soft); }
+.pane[hidden] { display: none; }
+/* the close/delete X icon, centred in its button */
+.xbtn { display: inline-flex; align-items: center; justify-content: center; }
+.xbtn svg { width: 18px; height: 18px; }

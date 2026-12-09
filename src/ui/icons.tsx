@@ -18,6 +18,7 @@ import {
   Trash2,
   Users,
   Utensils,
+  X,
 } from 'lucide-react';
 
 // Crisp uniform-stroke icons aligned with Astryx (@astryxdesign/template-icons/lucide).
@@ -45,3 +46,5 @@ export const IHeart = ({ filled = false }: { filled?: boolean }) => (
 );
 export const IChat = () => <MessageSquare {...P} />;
 export const ILink = () => <Link2 {...P} />;
+/** close, dismiss and delete: the same X everywhere, not a typed × that each phone's font draws differently */
+export const IX = () => <X {...P} />;

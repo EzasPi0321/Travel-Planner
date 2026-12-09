@@ -27,14 +27,15 @@ import { FlightsPane } from './ui/FlightsPane';
 import { BookingsPane } from './ui/BookingsPane';
 import { Bucket, DayBlock, dayRenderKeys, EVENT_LABEL } from './ui/DayBlock';
 import { HotelFinderDrawer } from './ui/HotelFinderDrawer';
-import { IGear, INav, IUsers } from './ui/icons';
+import { IGear, INav, IUsers, IX } from './ui/icons';
 import { MapErrorBoundary } from './ui/MapErrorBoundary';
-import { MapView } from './ui/MapView';
 import { Expander } from './ui/motion';
 import { canShare, PlanControls } from './ui/PlanControls';
 import { loadGoogleKey, loadKey } from './ui/SettingsSheet';
 import { copyTextFallback } from './utils/clipboard';
 
+// the map engine (MapLibre) is the biggest part of the app: the list shows first, the map follows a moment later
+const MapView = lazy(() => import('./ui/MapView').then((m) => ({ default: m.MapView })));
 const ImportSheet = lazy(() => import('./ui/ImportSheet').then((m) => ({ default: m.ImportSheet })));
 const AddPlaceSheet = lazy(() => import('./ui/AddPlaceSheet').then((m) => ({ default: m.AddPlaceSheet })));
 const DirectionsSheet = lazy(() => import('./ui/DirectionsSheet').then((m) => ({ default: m.DirectionsSheet })));
@@ -506,8 +507,12 @@ export function App() {
   }, [focusDay]);
   const onDirWish = useCallback((to: LatLng & { name: string }) => setModal({ kind: 'dir', to }), []);
 
+  // one value per group change: a new object on every render redrew every stop's menu and votes on each tab switch
+  const groupCtx = useMemo(() => (!previewingJoin && group && FEATURES.group
+    ? { group, openTalk: (placeId: string) => setModal({ kind: 'talk', placeId }), talk: FEATURES.talk } : null), [previewingJoin, group]);
+
   return (
-    <GroupContext.Provider value={!previewingJoin && group && FEATURES.group ? { group, openTalk: (placeId) => setModal({ kind: 'talk', placeId }), talk: FEATURES.talk } : null}>
+    <GroupContext.Provider value={groupCtx}>
       <div className="app">
         {/* the sheet's place (tall, low, dragging, map-only) is set on these by useSheetDrag, never by a redraw */}
         <aside ref={sideRef} className="side">
@@ -571,7 +576,7 @@ export function App() {
                     {banner.replan !== undefined && <> <button className="linkbtn" onClick={() => { const w = banner.replan!; setBanner(null); runPlan(w); }}>Re-plan</button></>}
                     {banner.undo && <>{banner.replan !== undefined ? ' · ' : ' '}<button className="linkbtn" onClick={() => { const u = banner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
                   </span>
-                  <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss">×</button>
+                  <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss"><IX /></button>
                 </div>
               )}
             </Expander>
@@ -583,7 +588,7 @@ export function App() {
             {groupApi.removedFrom && (
               <div className="banner" role="status">
                 <span>An admin removed you from {groupApi.removedFrom.name}. Your own trip is back on this device.{groupApi.removedFrom.money.length ? ` Still to settle: ${groupApi.removedFrom.money.join('; ')}.` : ''} If the group wants you back, open the trip's link again and join as someone new.</span>
-                <button className="xbtn" onClick={groupApi.clearRemoved} aria-label="Close">×</button>
+                <button className="xbtn" onClick={groupApi.clearRemoved} aria-label="Close"><IX /></button>
               </div>
             )}
             {servedByTripServer() && onHostComputer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
@@ -627,8 +632,29 @@ export function App() {
               onAddBookings={(bs) => { onAddBookings(bs); setTab('flights'); }} onRemoveBooking={removeBookingWithUndo} onOpenImport={() => setModal({ kind: 'import' })} /></div>
           ) : tab === 'money' && ExpensesPane ? (
             <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? displayTrip.start} /></div>
-          ) : tab === 'plan' ? (
-            <div className="pane" key="plan">
+          ) : tab === 'bookings' || (tab === 'money' && !ExpensesPane) ? (
+            <BookingsPane
+              trip={displayTrip}
+              googleKey={mapsKey}
+              sync={sync}
+              groupActive={!!group}
+              groupInboundEmail={groupApi.inboundEmail}
+              resets={resets}
+              addingHotel={addingHotel}
+              setAddingHotel={setAddingHotel}
+              hotelForm={hotelForm}
+              setHotelForm={setHotelForm}
+              onOpenImport={() => setModal({ kind: 'import' })}
+              onOpenSettings={() => setModal({ kind: 'settings' })}
+              onAddBookings={onAddBookings}
+              onRemoveBooking={removeBookingWithUndo}
+              onSyncRemoteBookings={(remoteTrip) => update(() => remoteTrip)}
+              onFlash={flash}
+            />
+          ) : null}
+          {/* the plan stays built while another tab is open: coming back to it rebuilt every day (~340 ms on this trip),
+              and it keeps your place in the list */}
+            <div className="pane" key="plan" hidden={tab !== 'plan'}>
               <PlanControls
                 trip={displayTrip}
                 summary={summary}
@@ -714,30 +740,11 @@ export function App() {
               <Bucket title="Wishlist" note={displayTrip.wishlist.length ? 'Not assigned to a day yet' : 'Empty'} ids={displayTrip.wishlist} trip={displayTrip} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} />
               <p className="note" style={{ padding: '8px 20px 32px' }}>Times and fares are estimates from distance. Opening hours are typical values.</p>
             </div>
-          ) : (
-            <BookingsPane
-              trip={displayTrip}
-              googleKey={mapsKey}
-              sync={sync}
-              groupActive={!!group}
-              groupInboundEmail={groupApi.inboundEmail}
-              resets={resets}
-              addingHotel={addingHotel}
-              setAddingHotel={setAddingHotel}
-              hotelForm={hotelForm}
-              setHotelForm={setHotelForm}
-              onOpenImport={() => setModal({ kind: 'import' })}
-              onOpenSettings={() => setModal({ kind: 'settings' })}
-              onAddBookings={onAddBookings}
-              onRemoveBooking={removeBookingWithUndo}
-              onSyncRemoteBookings={(remoteTrip) => update(() => remoteTrip)}
-              onFlash={flash}
-            />
-          )}
         </aside>
 
         <main className="mapwrap">
           <MapErrorBoundary>
+            <Suspense fallback={null}>
             <MapView
               pins={displayPins}
               lines={lines}
@@ -748,6 +755,7 @@ export function App() {
               onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
               onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }}
             />
+            </Suspense>
           </MapErrorBoundary>
           {createPortal(
             <div className="toast" data-open={picking || toastOpen ? 'true' : 'false'} style={picking ? { pointerEvents: 'auto' } : undefined} role="status" aria-live="polite">

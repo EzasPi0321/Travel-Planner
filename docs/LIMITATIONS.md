@@ -115,3 +115,21 @@ Status: **fixed** (in the working tree or deployed), **open** (still a limit), *
 - **Start time and stop lengths showed in bigger text than their line on phones** (phones force 16px in form
   fields). fixed: they show as text the size of the line, with the picker invisibly over it.
 
+
+## Speed (round 3, 9 Dec)
+
+Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is several times slower).
+
+- **Every change rebuilt all map pins.** Changing a stop's length meant four ~180 ms freezes; lighting a pin or tapping a
+  day chip rebuilt them too. fixed: pins are kept and updated in place, and routes redraw only when they change. A
+  length change and a stop tap now cause no freeze; a day chip went from ~460 ms to none.
+- **Every tab switch redrew all 134 stops** (their ⋮ menu and votes), because the group's shared data was rebuilt on
+  every render. fixed: it changes only when the group does. Tab switches went from ~190 ms to none.
+- **Coming back to Plan rebuilt the whole list** (~340 ms) and lost your place. fixed: the list stays built while
+  another tab is open; back to Plan now takes ~50 ms and keeps where you were.
+- **Hidden pickers and menus filled the page** (1,325 start-time options, 230 menu lines). fixed: built only when you
+  reach for them. 7,494 page elements down to about 5,600.
+- **The app was one 2.4 MB script.** fixed: the list loads first (1.1 MB), the map follows, and the backup map
+  (Leaflet, for phones without WebGL) loads only on such a phone.
+- **Close and delete buttons were a typed ×** that each phone's font drew differently. fixed: the same X icon as the
+  rest of the app.

@@ -1,5 +1,6 @@
 // Feature: shared expenses. Cut by deleting src/features/expenses and its line in src/features/index.ts.
 // Stored under its own browser key, so the trip model knows nothing about it.
+import { IX } from '../../ui/icons';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { balances, convert, dayRate, DEFAULT_RATES, fmtAud, fmtYen, settle, toCents, type Currency, type Expense, type Wallet } from './money';
 import { Expander, RollingNumber, useShake } from '../../ui/motion';
@@ -200,7 +201,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
         {deleted && (
           <div className="banner" style={{ marginTop: 0, marginBottom: 8 }}>
             <span>Removed “{deleted.item.what}” · <button className="linkbtn" onClick={undoDelete}>Undo</button></span>
-            <button className="xbtn" onClick={() => setDeleted(null)} aria-label="Dismiss">×</button>
+            <button className="xbtn" onClick={() => setDeleted(null)} aria-label="Dismiss"><IX /></button>
           </div>
         )}
       </Expander>
@@ -208,7 +209,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
         <div key={e.id} className="stop" style={{ gridTemplateColumns: '1fr auto auto' }}>
           <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === everyone.length && e.split.every((x) => everyone.includes(x)) ? 'between everyone' : e.split.map((x) => w.people[x]).join(', ')}</small></div>
           <div style={{ textAlign: 'right' }}><b>{fmtAud(toCents(e, w.rates))}</b>{e.currency !== 'AUD' && <div className="note" title={e.fx ? `1 ${e.currency} = A$${e.fx.rate} (${e.fx.live ? 'published rate' : 'rate set in the app'}, ${e.fx.on})` : 'Converted at the rates set below'}>{e.currency === 'JPY' ? fmtYen(e.amount) : `US$${e.amount.toFixed(2)}`}{e.fx ? (e.fx.live ? ` · rate of ${fmtDay(e.fx.on.slice(0, 10)).replace(/^\w+,?\s*/, '')}` : ' · fallback rate, updates when online') : ''}</div>}</div>
-          <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => removeExpense(e, i)}>×</button>
+          <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => removeExpense(e, i)}><IX /></button>
         </div>
       )) : <div className="empty">No costs logged</div>}
 

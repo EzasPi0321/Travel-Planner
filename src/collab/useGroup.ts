@@ -338,7 +338,13 @@ export function useGroup(local: Local) {
     if (backup) { local.update(() => backup); write(SOLO_BACKUP_KEY, null); }
   }, [wasRemoved]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const group: Group | null = session && me && view && !wasRemoved ? { session, me, state: view, pending: pending.length, online, act: (c) => send([c]), leave } : null;
+  // the same object until something in it changes: a new one on every render redrew every stop's menu and votes
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+  const pendingCount = pending.length;
+  const group: Group | null = useMemo(() => (session && me && view && !wasRemoved
+    ? { session, me, state: view, pending: pendingCount, online, act: (c: Change) => send([c]), leave: () => leaveRef.current() } : null),
+  [session, me, view, wasRemoved, pendingCount, online, send]);
   return { trip: view?.trip ?? local.trip, update, group, session, online, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '', refused,
     /** Claude through the trip server with the host's key, when it shares one; empty otherwise */
     groupClaude: session && sessionToken && hostKeys.claude ? groupClaude(session.serverUrl, session.code, sessionToken) : '',
