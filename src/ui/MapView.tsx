@@ -68,6 +68,7 @@ function VectorMapView({
   fallbackRef.current = onFallback;
   const lastFitRef = useRef('');
   const [ready, setReady] = useState(false);
+  const [tileOffline, setTileOffline] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -89,7 +90,9 @@ function VectorMapView({
     map.on('error', (e: maplibregl.ErrorEvent) => {
       const msg = String(e.error?.message ?? '').toLowerCase();
       if (msg.includes('webgl') || msg.includes('worker')) fallbackRef.current();
+      else if (msg.includes('fetch') || msg.includes('network') || msg.includes('tile') || (typeof navigator !== 'undefined' && !navigator.onLine)) setTileOffline(true);
     });
+    map.on('sourcedata', (e) => { if (e.sourceId === 'openmaptiles' && e.isSourceLoaded) setTileOffline(false); });
 
     map.on('load', () => {
       map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -303,7 +306,7 @@ function VectorMapView({
         }
         map.fitBounds(bounds, {
           padding: portraitMobile
-            ? { top: 64, bottom: 26, left: 28, right: 28 }
+            ? { top: 64, bottom: 44, left: 28, right: 28 }
             : { top: 72, bottom: 64, left: 72, right: 72 }, // clear of the day chips, and the pins off the edges
           maxZoom: 14,
           duration: dur,
@@ -317,7 +320,7 @@ function VectorMapView({
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
-      <div className="map-attr">© OpenFreeMap · © OpenStreetMap</div>
+      <div className="map-attr">{tileOffline ? 'Offline map · ' : ''}© OpenFreeMap · © OpenStreetMap</div>
     </div>
   );
 }

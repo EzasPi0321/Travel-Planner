@@ -242,8 +242,8 @@ export const DayBlock = memo(function DayBlock({
         <span className="meta">
           {/* a landing day starts when you are in from the airport, not at a time you pick */}
           {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <><StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />{sim.rows.length ? ' · ' : ''}</>}
-          {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span className="num" title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
-            {tr.total ? <><b>{dur(tr.total)}</b> travel</> : 'No travel'}{sim.yen ? ` · ¥${sim.yen.toLocaleString()}` : ''}</span>; })() : ''}
+          {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
+            {tr.total ? <><b className="num">{dur(tr.total)}</b> travel</> : 'No travel'}{sim.yen ? <> · <span className="num">¥{sim.yen.toLocaleString()}</span></> : ''}</span>; })() : ''}
           {routes.length > 0 && (
             <>
               {' · '}
@@ -418,9 +418,9 @@ const StopRow = memo(function StopRow({
   const leaveAt = r.arrive - r.leg.min;
   return (
     <>
-      {!r.leg.none && <div className={`leg num ${r.leg.walk ? 'walk' : ''}`}>
-        {j === 0 ? <>dep <b>{toHM(leaveAt)}</b> → <b>{toHM(r.arrive)}</b> · </> : ''}
-        {modeLabel(r.leg.mode)} · {r.leg.min}m{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}
+      {!r.leg.none && <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
+        {j === 0 ? <>leave <b className="num">{toHM(leaveAt)}</b> → <b className="num">{toHM(r.arrive)}</b> · </> : ''}
+        {modeLabel(r.leg.mode)} · <span className="num">{r.leg.min}m{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}</span>
       </div>}
       <div
         className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`}

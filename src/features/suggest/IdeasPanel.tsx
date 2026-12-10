@@ -10,9 +10,9 @@ import { adminsOf, type SharedState } from '../../collab/changes';
 /** What to do with no Claude key. A friend in a group uses the host's key through the trip server, so they are told
  *  to ask the host, not to buy a key of their own. */
 export function noKeyText(group: { state: SharedState; me: { id: string } } | null | undefined): string {
-  if (!group) return 'Add a Claude key under Settings, Your own API keys, to get ideas for these cities.';
+  if (!group) return 'Add a Claude key in Settings → API keys to get ideas for these cities.';
   const host = group.state.members.find((m) => adminsOf(group.state).includes(m.id));
-  if (host && host.id === group.me.id) return 'Ideas need a Claude key. Add one under Settings, Your own API keys, or put it on the trip server so everyone in the group gets ideas.';
+  if (host && host.id === group.me.id) return 'Ideas need a Claude key. Add one in Settings → API keys, or put it on the trip server so everyone in the group gets ideas.';
   return `${host ? `Ask ${host.name}` : 'Ask whoever runs this trip'} to add a Claude key to the trip server, and everyone in the group gets ideas.`;
 }
 
