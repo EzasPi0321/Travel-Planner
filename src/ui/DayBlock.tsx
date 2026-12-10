@@ -54,9 +54,8 @@ export interface DayProps {
   onDragStartId: (id: string) => void;
   onDragPreview: (to: ISODate | 'wish', i?: number) => void;
   onDragFinish: () => void;
-  /** 'up' and 'down' move a stop one place earlier or later in its day: drag-and-drop does not work with a finger */
   /** 'length': on a touch screen the stop's length is picked from its menu (an inline picker in the middle of the row got hit by thumbs) */
-  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down' | 'length') => void;
+  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length') => void;
   /** directions to a place; `from` when the start is known (the last stop, for the ride back to the hotel) */
   onDir: (to: LatLng & { name: string }, from?: LatLng & { name: string }) => void;
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => void;
@@ -468,9 +467,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   const social = useContext(GroupContext);
   const place = trip.places.find((p) => p.id === id);
   const name = place?.name ?? '';
-  const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down' | 'length') => () => onMove(id, v);
-  const order = here === 'wish' ? [] : trip.days[here] ?? [];
-  const at = order.indexOf(id);
+  const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'length') => () => onMove(id, v);
   // each day says which city it is in, and moving a stop to a day in another city asks first
   const mine = place ? place.city ?? 'Tokyo' : '';
   const talk: DropdownMenuOption[] = social?.talk ? (() => {
@@ -496,12 +493,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   };
   const items: DropdownMenuOption[] = [
     ...talk,
-    ...(PHONE && place ? [{ id: 'length', label: `Time here · ${dur(place.dur)}…`, onClick: go('length') }] : []),
-    ...(at >= 0 && order.length > 1 ? [
-      { id: 'up', label: 'Earlier in the day', isDisabled: at === 0, onClick: go('up') },
-      { id: 'down', label: 'Later in the day', isDisabled: at === order.length - 1, onClick: go('down') },
-      { type: 'divider' as const },
-    ] : []),
+    ...(PHONE && place ? [{ id: 'length', label: `Time here · ${dur(place.dur)}…`, onClick: go('length') }, { type: 'divider' as const }] : []),
     ...near.map(dayItem),
     ...(rest.length ? [{ id: 'other-days', label: 'Other days', items: rest.map(dayItem) }] : []),
     { id: 'wish', label: 'Wishlist', isDisabled: here === 'wish', onClick: go('wish') },

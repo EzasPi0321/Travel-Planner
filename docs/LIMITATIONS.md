@@ -244,3 +244,5 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
     a fresh screen matrix; swap and "every day" still offer past days.
 - **iPhone directions (10 Dec, owner's pick):** Apple Maps is now the first, solid button and Google Maps sits beside it;
   the sheet's small print names both on an iPhone. Other phones and laptops still get one Google Maps button.
+- **Stop menu (10 Dec, owner's call):** "Earlier in the day" and "Later in the day" removed; the owner would not use
+  them. Order within a day now changes by dragging (laptop), "Re-order this day" on a broken day, or Auto-plan.

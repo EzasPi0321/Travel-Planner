@@ -357,18 +357,9 @@ export function App() {
   // the day handlers read the trip from here, so they stay the same functions and an edit redraws only the days it changes
   const live = useRef({ trip, byId, group });
   live.current = { trip, byId, group };
-  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'up' | 'down' | 'length') => {
+  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length') => {
     const { trip, byId } = live.current;
     if (to === 'length') { setModal({ kind: 'length', placeId: id }); return; }
-    if (to === 'up' || to === 'down') {
-      update((t) => {
-        const d = Object.keys(t.days).find((k) => t.days[k].includes(id));
-        if (!d) return t;
-        const j = t.days[d].indexOf(id) + (to === 'up' ? -1 : 1);
-        return j < 0 || j >= t.days[d].length ? t : movePlace(t, id, d, j);
-      });
-      return;
-    }
     if (to === 'edit') {
       const p = byId.get(id);
       if (p) setModal({ kind: 'edit', place: p, picked: null });
