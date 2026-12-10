@@ -97,7 +97,7 @@ export function pushBack(trip: Trip, placeId: string, minutes: number): Trip {
 export function flightsLeaving(trip: Trip, date: ISODate, me?: string): { name: string; time: string }[] {
   return trip.bookings
     .filter((b) => b.kind === 'flight' && (!me || !b.who || b.who.includes(me)))
-    .flatMap((b) => b.events.filter((e) => e.type === 'depart' && e.date === date).map((e) => ({ name: `your flight from ${e.where}`, time: e.time })));
+    .flatMap((b) => b.events.filter((e) => e.type === 'depart' && e.date === date).map((e) => ({ name: /^[A-Z0-9]{2}\d{1,4} from /.test(e.where) ? `flight ${e.where}` : `your flight from ${e.where}`, time: e.time })));
 }
 
 /** "I'm here": a stop counts as where you are within 400 m, or the phone's accuracy when that is worse (up to 1.5 km). */

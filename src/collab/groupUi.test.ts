@@ -449,7 +449,8 @@ describe('group member removal and share link preview/join UI', () => {
     const btn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Smart Auto-Plan' || b.textContent === 'Auto-plan')!;
     await act(async () => { btn.click(); await flushMicrotasks(); });
     expect(container.textContent).toContain("Re-plan everyone's days?");
-    expect(container.textContent).toContain('moved by hand stays on its day');
+    // the confirm names what would leave the plan, not a promise: here nothing does
+    expect(container.textContent).not.toContain('would leave the plan');
     const replan = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Re-plan')!;
     await act(async () => { replan.click(); await flushMicrotasks(); });
     expect(st.trip.days[target]).toContain(hand);

@@ -14,6 +14,7 @@ import { DAY_NOTE_MAX } from '../plan/trip';
 import { IChevronDown, IMove, INav } from './icons';
 import { changeText, tripConnections } from '../plan/connections';
 import { moveTargets } from '../plan/moveTargets';
+import { todayISO } from './NextUp';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   arrive: 'Land',
@@ -72,7 +73,8 @@ export interface DayProps {
   /** swap this day's plan with another day's */
   onSwap?: (a: ISODate, b: ISODate) => void;
   /** the plan for this day no longer works (a stop runs late, is closed, misses a ticket, waits an hour): offer the fix here */
-  onReplan?: () => void;
+  /** re-order this day's own stops; other days are not touched */
+  onReplan?: (date: ISODate) => void;
 }
 
 export const DayBlock = memo(function DayBlock({
@@ -257,8 +259,14 @@ export const DayBlock = memo(function DayBlock({
       </h3>
       {onReplan && (
         <p className="day-warn" role="status">
-          This day no longer works: a stop runs late, is closed, misses a ticket time or waits over an hour to open.{' '}
-          <button type="button" className="linkbtn" onClick={onReplan}>Re-plan</button>
+          {(() => {
+            const bad = sim.rows.find((r) => r.problems.length);
+            const wait = sim.rows.find((r) => r.wait >= 60);
+            const what = bad ? `${bad.place.name}: ${(bad.problems[0] === 'too-late' && bad.start >= closeMin(bad.place) ? `closed by the time you arrive (closes ${toHM(closeMin(bad.place) % 1440)})` : PROBLEM[bad.problems[0]] ?? 'does not fit').toLowerCase()}`
+              : wait ? `${wait.place.name}: you wait ${dur(wait.wait)} for it to open` : 'a stop does not fit';
+            return <>This day no longer works. {what}.{' '}</>;
+          })()}
+          <button type="button" className="linkbtn" onClick={() => onReplan(sim.date)}>Re-order this day</button>
         </p>
       )}
       {noting ? (
@@ -474,7 +482,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
     ];
   })() : [];
   const all = tripDays(trip.start, trip.end);
-  const { near, rest } = moveTargets(all, here === 'wish' ? 'wish' : here, (d) => dayCity(trip, d), mine);
+  const { near, rest } = moveTargets(all, here === 'wish' ? 'wish' : here, (d) => dayCity(trip, d), mine, 6, todayISO());
   const dayItem = (d: ISODate): DropdownMenuOption => {
     const i = all.indexOf(d);
     const city = dayCity(trip, d);

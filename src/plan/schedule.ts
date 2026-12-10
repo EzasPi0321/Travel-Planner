@@ -109,9 +109,10 @@ export interface Row { place: Place; leg: Leg; arrive: number; start: number; en
 /** pre: on a move day, the ride to the new hotel first thing (drop the bags, then the day's stops) */
 export interface DaySim { date: ISODate; rows: Row[]; back: Leg | null; backAt: number; moveMin: number; yen: number; window: Window; ok: boolean; pre?: { leg: Leg; to: BasePoint; at: number } }
 
-/** A stop the traveller made for lunch: named "Lunch" ("Lunch", "Lunch · Kichijoji"). A place merely tagged as a food
+/** A stop the traveller made for lunch: named "Lunch" ("Lunch", "Lunch · Kichijoji", "Nishiki Market food crawl
+ *  (lunch)", "Ramen · lunch"). "After lunch" does not count. A place merely tagged as a food
  *  stop (a morning market) is not one: it only counts as lunch when the day is at it around lunchtime. */
-export const isLunchStop = (p: Pick<Place, 'name'>) => /^lunch\b/i.test(p.name.trim());
+export const isLunchStop = (p: Pick<Place, 'name'>) => /^lunch\b|\(lunch\)|[·:–—-]\s*lunch\b/i.test(p.name.trim());
 
 /** Lunch gets real time in the plan: 45 minutes between 11:30 and 14:00. */
 export const LUNCH_FROM = 11 * 60 + 30, LUNCH_TO = 14 * 60, LUNCH_MIN = 45;

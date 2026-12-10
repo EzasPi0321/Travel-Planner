@@ -5,6 +5,7 @@ import type { Leg } from '../../plan/geo';
 import { LUNCH_MIN, type Row } from '../../plan/schedule';
 import type { Booking, BookingEvent, ISODate, Trip } from '../../types';
 import { whoOnFlight } from '../../plan/who';
+import { bookingTitle } from '../../import/toBookings';
 
 // A printable itinerary to share: at a glance, what is still to book, then each day's stops with times and how to get
 // between them. It is one self-contained HTML page; printItinerary opens the browser's print dialog on it, where
@@ -56,7 +57,7 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
   const toBook = sims.flatMap((s, i) => s.rows.filter((r) => isBook(r.place.name)).map((r) =>
     `<tr><td class=box></td><td class=n>${i + 1}</td><td class=dt>${esc(fmtDay(s.date))}</td><td>${esc(r.place.name.replace(BOOK, ''))}</td></tr>`)).join('');
   const booked = trip.bookings.map((b) =>
-    `<li><b>${esc(b.title)}</b>${b.ref ? ` ${esc(b.ref)}` : ''}${b.detail ? ` <span class=muted>${esc(b.detail)}</span>` : ''}${who(b) ? ` · ${esc(who(b)!)}` : ''}</li>`).join('');
+    `<li><b>${esc(bookingTitle(b))}</b>${b.ref ? ` ${esc(b.ref)}` : ''}${b.detail ? ` <span class=muted>${esc(b.detail)}</span>` : ''}${who(b) ? ` · ${esc(who(b)!)}` : ''}</li>`).join('');
 
   const stopRow = (r: Row) => {
     const name = r.place.name;

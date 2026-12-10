@@ -1,3 +1,4 @@
+import { bookingTitle } from '../../import/toBookings';
 import { fmtDay, hm, toHM, toMin, tripDays } from '../../dates';
 import { changeText, tripConnections } from '../../plan/connections';
 import { crowKm } from '../../plan/geo';
@@ -74,7 +75,7 @@ export function formatTripItinerary(trip: Trip): string {
   if (trip.bookings.length) {
     lines.push('', '## Bookings');
     for (const b of trip.bookings) {
-      lines.push(`- ${b.kind.toUpperCase()}: ${b.title}${b.ref ? ` (${b.ref})` : ''}`);
+      lines.push(`- ${b.kind.toUpperCase()}: ${bookingTitle(b)}${b.ref ? ` (${b.ref})` : ''}`);
     }
   }
 

@@ -225,3 +225,20 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   - Seen, left for the owner: about 10 travel legs are saved as stops named "TO BOOK · …", so the leave-by countdown
     on travel days works from the arrival, and no list gathers what is still to book. The owner will replace them
     once the trains, ferries and flights are booked.
+- **Ship test, round 11 (10 Dec), judge said not ready; fixed:**
+  - *Re-plan from a day's warning re-planned all 25 days* and dropped hand-placed stops (the Zamami ferry, the rental
+    car), while its confirm promised they stay. fixed: the warning names the stop that breaks the day and offers
+    "Re-order this day", which re-orders that day only, keeps the stops already done today, and drops nothing
+    (`replanDay`, tests R11-1/2). The trip-wide re-plan's confirm now lists the stops that would leave the plan.
+  - *Flying days said "Today is done"* and never showed the flight countdown. fixed: "Still today · Flight CZ302 from
+    Sydney (SYD) at 22:05" and the leave-by line.
+  - *"I'm here" froze the Now row for the day.* fixed: a check-in counts for 90 min at most and not past the stop
+    after it; then the clock decides again.
+  - *Undo and confirm banners were hidden on a scrolled phone* (inside the folding title). fixed: they sit above the
+    tabs, outside the fold.
+  - *The PDF was 4 hidden taps deep during the trip.* fixed: "PDF & share" beside "Plan tools", PDF first.
+  - *A lunch break before "Nishiki Market food crawl (lunch)".* fixed: names with "(lunch)" or "· lunch" are lunch.
+  - *Move menu offered days already lived.* fixed: they go under "Other days".
+  - *PDF said SYD ⇄ CAN, the app SYD ⇄ HND.* fixed in the PDF and .md.
+  - Deferred: pinned day header height at 320px; server-side stop length checks (0 accepted, Edit caps at 600 min);
+    a fresh screen matrix; swap and "every day" still offer past days.

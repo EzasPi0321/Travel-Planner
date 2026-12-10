@@ -10,14 +10,14 @@ import { emptyTrip, seedTrip } from './data/seed';
 import { offlineText, onHostComputer, servedByTripServer } from './hosted';
 import { NextUp, nextUp, useNow, type LateCheck } from './ui/NextUp';
 import { LATE_ASK, deadlines, dueToLeave, flightsLeaving, hereStatus, hereText, nearestStop, nextDeadline, pushBack } from './plan/onTheDay';
-import { fmtDay, tripDays } from './dates';
+import { fmtDay, toMin, tripDays } from './dates';
 import { ExpensesPane, FEATURES, plainTripItinerary, resetFeatures } from './features';
 import { GroupContext } from './features/talk/PlaceTalk';
 import { useSheetDrag } from './hooks/useSheetDrag';
 import { useTripMapData, dayColor } from './hooks/useTripMapData';
 import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
-import { applyPlan, autoPlan, LONG_WAIT } from './plan/autoplan';
+import { applyPlan, autoPlan, LONG_WAIT, replanDay } from './plan/autoplan';
 import { dayEndpoints, nightPlace } from './plan/schedule';
 import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayNote, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { useTrip } from './store';
@@ -31,7 +31,7 @@ import { HotelFinderDrawer } from './ui/HotelFinderDrawer';
 import { IGear, INav, IUsers, IX } from './ui/icons';
 import { MapErrorBoundary } from './ui/MapErrorBoundary';
 import { Expander } from './ui/motion';
-import { canShare, PlanControls } from './ui/PlanControls';
+import { canShare, PlanControls, ShareMenu } from './ui/PlanControls';
 import { loadGoogleKey, loadKey } from './ui/SettingsSheet';
 import { copyTextFallback } from './utils/clipboard';
 
@@ -294,12 +294,12 @@ export function App() {
     // ask whenever anything is on a day, planned or moved by hand: a hand move must never be undone without a word
     const anyPlanned = Object.values(trip.days).some((d) => d.length > 0);
     if (!sharedPlan || !anyPlanned) { runPlan(w); return; }
-    const hand = Object.keys(trip.pinned ?? {}).length;
-    setBanner({ text: `${why}Re-plan everyone's days?${hand ? ` The ${hand === 1 ? 'stop' : `${hand} stops`} people moved by hand stay${hand === 1 ? 's' : ''} on ${hand === 1 ? 'its' : 'their'} day.` : ''}`, replan: w });
-  }, [sharedPlan, trip.days, trip.pinned, runPlan]);
-  // the day's own "no longer works" note offers the fix: one stable callback so the days do not redraw for it
-  const replanWeight = useRef(trip.weight); replanWeight.current = displayTrip.weight;
-  const onReplanDay = useCallback(() => askReplan(replanWeight.current), [askReplan]);
+    // say what really leaves the plan: a stop moved by hand can still be dropped when its day no longer fits it
+    const onDay = new Set(Object.values(trip.days).flat());
+    const out = autoPlan(trip, w).unplaced.filter((u) => onDay.has(u.id)).map((u) => trip.places.find((p) => p.id === u.id)?.name).filter(Boolean);
+    const lost = out.length ? ` ${out.length === 1 ? '1 stop' : `${out.length} stops`} would leave the plan for "Did not fit": ${out.slice(0, 5).join(', ')}${out.length > 5 ? ` and ${out.length - 5} more` : ''}.` : '';
+    setBanner({ text: `${why}Re-plan everyone's days?${lost}`, replan: w });
+  }, [sharedPlan, trip, runPlan]);
 
   const undoPlan = useCallback(() => {
     update((t) => (t.before ? { ...t, ...t.before, planned: false, before: undefined, unplacedWhy: undefined } : t));
@@ -469,6 +469,21 @@ export function App() {
   }, []);
   const { today, nowMin } = useNow();
   const nowMinRef = useRef(nowMin); nowMinRef.current = nowMin;
+  // The day's own "no longer works" note re-orders that day only: never the whole trip, never a stop dropped.
+  // Today, the stops already over stay where they were. One stable callback, so the days do not redraw for it.
+  const todayRef = useRef(today); todayRef.current = today;
+  const onReplanDay = useCallback((date: ISODate) => {
+    const before = live.current.trip;
+    const n = tripDays(before.start, before.end).indexOf(date) + 1;
+    const done = date === todayRef.current ? (simsRef.current.find((x) => x.date === date)?.rows.filter((r) => r.end <= nowMinRef.current).length ?? 0) : 0;
+    const r = replanDay(before, date, before.weight, done);
+    const name = (id: string) => live.current.byId.get(id)?.name ?? 'a stop';
+    const stuck = r.stuck.length ? ` ${r.stuck.map(name).join(', ')} still ${r.stuck.length === 1 ? 'does' : 'do'} not fit: move ${r.stuck.length === 1 ? 'it' : 'them'} to another day from the stop's menu.` : '';
+    if (!r.changed) { setBanner({ text: `No better order for Day ${n}.${stuck || ' Move a stop to another day from its menu.'}` }); return; }
+    const after = { ...before, days: { ...before.days, [date]: r.order } };
+    update(() => after);
+    setBanner({ text: `Re-ordered Day ${n}. Other days are unchanged.${stuck}`, undo: { before, after } });
+  }, [update]);
   /** the days whose plan breaks a rule, by number */
   const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT && !nightPlace(r.place) && r.place.fixed?.date !== x.date)) ? i + 1 : 0)).filter(Boolean), [sims]);
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
@@ -512,12 +527,27 @@ export function App() {
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
     );
   }, [todaySim, hereBusy, onLeft, keepHere]);
-  const deadline = useMemo(() => (todaySim ? nextDeadline(deadlines(todaySim, flightsLeaving(viewTrip, todaySim.date, group?.me.id)), nowMin) : null),
-    [todaySim, viewTrip, group?.me.id, nowMin]);
+  // a flying day can have no stops left (or none at all): its flight still counts, so read today's own day, not the row's
+  const todayOwnSim = up ? sims.find((s) => s.date === today) : undefined;
+  const flightsToday = useMemo(() => (todayOwnSim ? flightsLeaving(viewTrip, todayOwnSim.date, group?.me.id) : []), [todayOwnSim, viewTrip, group?.me.id]);
+  const deadline = useMemo(() => (todayOwnSim ? nextDeadline(deadlines(todayOwnSim, flightsToday), nowMin) : null),
+    [todayOwnSim, flightsToday, nowMin]);
+  /** a flight still to come today, however far off: "Today is done" must not hide it */
+  const flightLater = useMemo(() => flightsToday.map((f) => ({ ...f, at: toMin(f.time) })).find((f) => f.at > nowMin) ?? null, [flightsToday, nowMin]);
+  // "I'm here" holds only while it can still be true: for up to 90 minutes, and never past the end of the stop after
+  // the one you checked in at. After that the clock decides again (a morning check-in must not pin the whole day).
+  const hereId = useMemo(() => {
+    if (!here?.id || leftStops.has(here.id) || !todaySim) return null;
+    const i = todaySim.rows.findIndex((r) => r.place.id === here.id);
+    if (i < 0) return null;
+    const until = (todaySim.rows[i + 1] ?? todaySim.rows[i]).end;
+    if ((here.at !== undefined && nowMin - here.at > 90) || nowMin >= until) return null;
+    return here.id;
+  }, [here, leftStops, todaySim, nowMin]);
   const late: LateCheck | null = useMemo(() => {
     if (!up || up.kind === 'done' || !todaySim) return null;
     // you said where you are (and have not left it): that stop, against the plan
-    const hi = here?.id && !leftStops.has(here.id) ? todaySim.rows.findIndex((r) => r.place.id === here.id) : -1;
+    const hi = hereId ? todaySim.rows.findIndex((r) => r.place.id === hereId) : -1;
     if (hi >= 0) {
       const at = todaySim.rows[hi], next = todaySim.rows[hi + 1];
       if (next?.place.fixed?.date === todaySim.date) return null;
@@ -533,15 +563,15 @@ export function App() {
     if (due) return { id: due.from.place.id, name: due.from.place.name, leaveAt: due.leaveAt, lateBy: due.lateBy };
     const prev = todaySim.rows[i - 1];
     return prev && !leftStops.has(prev.place.id) ? { id: prev.place.id, name: prev.place.name } : null;
-  }, [up, todaySim, nowMin, leftStops, here]);
+  }, [up, todaySim, nowMin, leftStops, hereId]);
   // where you said you are beats the clock's guess for the row's heading: "Now · teamLab Planets", and what is next
   const upShown = useMemo(() => {
-    if (!up || up.kind === 'done' || !todaySim || !here?.id || leftStops.has(here.id)) return up;
-    const i = todaySim.rows.findIndex((r) => r.place.id === here.id);
+    if (!up || up.kind === 'done' || !todaySim || !hereId) return up;
+    const i = todaySim.rows.findIndex((r) => r.place.id === hereId);
     if (i < 0) return up;
     const next = todaySim.rows[i + 1];
     return { kind: 'now' as const, row: todaySim.rows[i], dayIndex: up.dayIndex, date: up.date, ...(next ? { next } : {}) };
-  }, [up, todaySim, here, leftStops]);
+  }, [up, todaySim, hereId]);
   const onPushBack = useCallback((id: string, minutes: number) => {
     const before = live.current.trip;
     const after = pushBack(before, id, minutes);
@@ -691,19 +721,6 @@ export function App() {
                 <SegmentedControlItem value="2" label="Cheapest" />
               </SegmentedControl>
             </div>
-            <Expander open={!!banner}>
-              {shownBanner && (
-                <div className="banner">
-                  <span>
-                    {shownBanner.text}
-                    {shownBanner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}
-                    {shownBanner.replan !== undefined && <> <button className="linkbtn" onClick={() => { const w = shownBanner.replan!; setBanner(null); runPlan(w); }}>Re-plan</button></>}
-                    {shownBanner.undo && <>{shownBanner.replan !== undefined ? ' · ' : ' '}<button className="linkbtn" onClick={() => { const u = shownBanner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
-                  </span>
-                  <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss"><IX /></button>
-                </div>
-              )}
-            </Expander>
             {group && !group.online && !previewingJoin && (
               <div className="banner" role="status">
                 <span>{offlineText(group.pending, typeof navigator !== 'undefined' && !navigator.onLine)}</span>
@@ -741,6 +758,22 @@ export function App() {
             )}
             {!saved && <div className="banner"><span>Browser storage blocked — changes will not survive reload</span></div>}
           </div>
+          </div>
+          {/* outside the title block that folds away on a scrolled phone: an Undo or a question must stay in sight */}
+          <div className="head-banner">
+              <Expander open={!!banner}>
+                {shownBanner && (
+                  <div className="banner">
+                    <span>
+                      {shownBanner.text}
+                      {shownBanner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}
+                      {shownBanner.replan !== undefined && <> <button className="linkbtn" onClick={() => { const w = shownBanner.replan!; setBanner(null); runPlan(w); }}>Re-plan</button></>}
+                      {shownBanner.undo && <>{shownBanner.replan !== undefined ? ' · ' : ' '}<button className="linkbtn" onClick={() => { const u = shownBanner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
+                    </span>
+                    <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss"><IX /></button>
+                  </div>
+                )}
+              </Expander>
           </div>
 
           <TabList role="tablist" aria-label="Trip sections" className="trip-tabs" hasDivider value={tab} onChange={(v) => setTab(v as typeof tab)}>
@@ -811,15 +844,18 @@ export function App() {
                 </>;
                 return up ? (
                   <div className="plan-tools">
-                    <button type="button" className="plan-tools-btn" aria-expanded={toolsOpen} onClick={() => setToolsOpen((o) => !o)}>
-                      Plan tools<small> · add a place, auto-plan, pace, export{hotelBookings.length === 0 ? ', hotels' : ''}</small>
-                    </button>
+                    <span className="plan-tools-row">
+                      <button type="button" className="plan-tools-btn" aria-expanded={toolsOpen} onClick={() => setToolsOpen((o) => !o)}>
+                        Plan tools<small> · add a place, auto-plan, pace{hotelBookings.length === 0 ? ', hotels' : ''}</small>
+                      </button>
+                      <ShareMenu trip={displayTrip} onCopyItinerary={onCopyItinerary} />
+                    </span>
                     <Expander open={toolsOpen}>{tools}</Expander>
                   </div>
                 ) : tools;
               })()}
               {upShown && <NextUp up={upShown} onDir={(to) => setModal({ kind: 'dir', to, base: undefined })} onShowDay={showDay}
-                deadline={deadline} late={previewingJoin ? null : late} onPushBack={onPushBack} onLeft={onLeft}
+                deadline={deadline} flightLater={flightLater} late={previewingJoin ? null : late} onPushBack={onPushBack} onLeft={onLeft}
                 onHere={previewingJoin ? undefined : onHere}
                 hereBusy={hereBusy}
                 hereMsg={here && !(here.id && leftStops.has(here.id)) && (here.at === undefined || nowMin - here.at <= 10) ? here.msg : undefined} />}

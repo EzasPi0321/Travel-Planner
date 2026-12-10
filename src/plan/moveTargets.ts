@@ -9,7 +9,13 @@ export function moveTargets(
   cityOf: (d: ISODate) => string | undefined,
   city: string | undefined,
   max = 6,
+  today?: ISODate,
 ): { near: ISODate[]; rest: ISODate[] } {
+  // during the trip, the days already lived are no place to move a stop to: they go last, under "Other days"
+  if (today && days.some((d) => d < today) && days.some((d) => d >= today)) {
+    const r = moveTargets(days.filter((d) => d >= today), here, cityOf, city, max);
+    return { near: r.near, rest: [...r.rest, ...days.filter((d) => d < today && d !== here)] };
+  }
   if (days.length <= max + 1) return { near: days, rest: [] };
   const at = here === 'wish' ? -1 : days.indexOf(here);
   const picked = days

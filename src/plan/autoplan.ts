@@ -423,3 +423,22 @@ export function applyPlan(t: Trip, r: PlanResult, weight: 0 | 1 | 2): Trip {
   const before = t.planned && t.before ? t.before : { days: t.days, wishlist: t.wishlist, unplaced: t.unplaced };
   return { ...t, days: r.days, wishlist: [], unplaced: r.unplaced.map((u) => u.id), weight, planned: true, before };
 }
+
+/** Re-plan one day only, for the "This day no longer works" note: put that day's own stops back in a working order,
+ *  and drop nothing. A stop that still cannot fit stays on the day, at the end, and is named so the traveller can move
+ *  it; other days are never touched. `from` keeps the stops before it (already done today) where they are. */
+export function replanDay(t: Trip, date: ISODate, weight: 0 | 1 | 2 = t.weight, from = 0): { order: string[]; stuck: string[]; changed: boolean } {
+  const ids = t.days[date] ?? [];
+  const byId = new Map(t.places.map((p) => [p.id, p]));
+  const ps = ids.map((id) => byId.get(id)).filter((p): p is Place => !!p);
+  const keep = ps.slice(0, from), rest = ps.slice(from);
+  const prev = (t.days[addDays(date, -1)] ?? []).map((id) => byId.get(id)!).filter(Boolean);
+  const ep = dayEndpoints(t, date, ps, prev);
+  const w = tripDayWindow(t, date);
+  // the stops already done today stay as they were: start the rest from where the last of them ends
+  const startSim = keep.length ? simulateDay(date, keep, ep.start, w, weight, false, ep.end, ep.via ?? null) : null;
+  const lastKept = startSim?.rows[startSim.rows.length - 1];
+  const r = buildDay(date, rest, lastKept ? lastKept.place : ep.start, lastKept ? { ...w, start: lastKept.end } : w, weight, ep.end, keep.length ? null : ep.via ?? null);
+  const order = [...keep, ...r.order, ...r.left].map((p) => p.id);
+  return { order, stuck: r.left.map((p) => p.id), changed: order.some((id, i) => id !== ids[i]) };
+}

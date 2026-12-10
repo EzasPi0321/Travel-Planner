@@ -1,6 +1,6 @@
 import { memo, useContext, useState } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
-import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
+import { DropdownMenu, type DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { dur } from '../dates';
 import { downloadIcs, downloadItinerary, printItinerary } from '../features';
@@ -29,7 +29,6 @@ export const PlanControls = memo(function PlanControls({
   onCopyItinerary,
 }: PlanControlsProps) {
   const count = trip.places.length;
-  const members = useContext(GroupContext)?.group.state.members;
   const hasStops = Object.values(trip.days).some((d) => d.length > 0);
   // On a small or sideways phone the totals and export links would push every stop off the first screen: fold them
   // into one line there, open on bigger screens.
@@ -47,12 +46,7 @@ export const PlanControls = memo(function PlanControls({
         <SegmentedControlItem value="2" label="Cheapest" />
       </SegmentedControl>
   );
-  const exportItems: DropdownMenuOption[] = [
-    ...(downloadIcs ? [{ id: 'ics', label: 'Add to calendar (.ics)', onClick: () => downloadIcs?.(trip) }] : []),
-    ...(onCopyItinerary ? [{ id: 'copy', label: canShare() ? 'Share itinerary' : 'Copy itinerary', onClick: () => { void onCopyItinerary(); } }] : []),
-    ...(downloadItinerary ? [{ id: 'txt', label: 'Save as text (.md)', onClick: () => downloadItinerary?.(trip) }] : []),
-    ...(printItinerary ? [{ id: 'pdf', label: 'Print / Save as PDF', onClick: () => printItinerary?.(trip, Object.fromEntries((members ?? []).map((m) => [m.id, m.name]))) }] : []),
-  ];
+  const exportItems = useExportItems(trip, onCopyItinerary);
   return (
     <div className={`controls ${trip.planned ? 'planned' : ''}`}>
       <div style={{ display: 'flex', gap: 8 }}>
@@ -106,3 +100,22 @@ export const PlanControls = memo(function PlanControls({
 
 /** On a phone the itinerary goes to the share sheet (Messages, WhatsApp, Notes); elsewhere it is copied. */
 export const canShare = () => typeof navigator !== 'undefined' && !!navigator.share && !!window.matchMedia?.('(pointer: coarse)').matches;
+
+/** The ways out of the app: PDF first, it is what friends get sent. */
+function useExportItems(trip: Trip, onCopyItinerary?: () => void): DropdownMenuOption[] {
+  const members = useContext(GroupContext)?.group.state.members;
+  return [
+    ...(printItinerary ? [{ id: 'pdf', label: 'Print / Save as PDF', onClick: () => printItinerary?.(trip, Object.fromEntries((members ?? []).map((m) => [m.id, m.name]))) }] : []),
+    ...(onCopyItinerary ? [{ id: 'copy', label: canShare() ? 'Share itinerary' : 'Copy itinerary', onClick: () => { void onCopyItinerary(); } }] : []),
+    ...(downloadIcs ? [{ id: 'ics', label: 'Add to calendar (.ics)', onClick: () => downloadIcs?.(trip) }] : []),
+    ...(downloadItinerary ? [{ id: 'txt', label: 'Save as text (.md)', onClick: () => downloadItinerary?.(trip) }] : []),
+  ];
+}
+
+/** During the trip the planning tools fold away, but sending friends the PDF must stay one tap: a labelled button
+ *  next to them. */
+export const ShareMenu = memo(function ShareMenu({ trip, onCopyItinerary }: { trip: Trip; onCopyItinerary?: () => void }) {
+  const items = useExportItems(trip, onCopyItinerary);
+  if (!items.length || !Object.values(trip.days).some((d) => d.length > 0)) return null;
+  return <DropdownMenu items={items} button={{ label: 'PDF & share', variant: 'ghost', size: 'sm', icon: <IDownload /> }} placement="below" alignment="end" presentation="adaptive" />;
+});

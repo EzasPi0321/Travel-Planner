@@ -29,6 +29,13 @@ export function nextUp(sims: DaySim[], today: ISODate, nowMin: number): Up | nul
   return { kind: 'done', dayIndex: i, date: today, ...(after ? { tomorrow: { row: after.rows[0], date: after.date } } : {}) };
 }
 
+/** Today on this device (or the `?now=` preview day), as YYYY-MM-DD. */
+export function todayISO(): ISODate {
+  const fake = typeof location !== 'undefined' ? /^(\d{4}-\d{2}-\d{2})T/.exec(new URLSearchParams(location.search).get('now') ?? '') : null;
+  if (fake) return fake[1];
+  const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** Today's date and the minute of the day on this device, updated every minute. */
 export function useNow(): { today: ISODate; nowMin: number } {
   // ?now=2027-03-15T11:40 in the address previews the trip on that day and time (the clock still ticks from there)
@@ -36,7 +43,7 @@ export function useNow(): { today: ISODate; nowMin: number } {
   const t0 = useRef(Date.now()).current;
   const read = () => {
     if (fake) { const m = +fake[2] * 60 + +fake[3] + Math.floor((Date.now() - t0) / 60_000); return { today: fake[1], nowMin: m }; }
-    const d = new Date(); return { today: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, nowMin: d.getHours() * 60 + d.getMinutes() };
+    return { today: todayISO(), nowMin: new Date().getHours() * 60 + new Date().getMinutes() };
   };
   const [now, setNow] = useState(read);
   useEffect(() => { const t = window.setInterval(() => setNow(read()), 60_000); return () => window.clearInterval(t); }, []);
@@ -46,7 +53,9 @@ export function useNow(): { today: ISODate; nowMin: number } {
 /** Running late: the stop to push back from, and, when the clock says you should have left it, by how much. */
 export interface LateCheck { id: string; name: string; leaveAt?: number; lateBy?: number }
 
-export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLeft, onHere, hereBusy = false, hereMsg }: {
+export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLeft, onHere, hereBusy = false, hereMsg, flightLater }: {
+  /** after the last stop, a flight still to come today */
+  flightLater?: { name: string; time: string } | null;
   up: Up; onDir: (to: LatLng & { name: string }) => void; onShowDay: (d: ISODate) => void;
   /** the next thing today that will not wait, with its countdown */
   deadline?: (Deadline & { left: number; tone: Tone; now: number }) | null;
@@ -71,7 +80,7 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
     return () => window.clearTimeout(t);
   }, [asking, late]);
   const showHereSpin = useDelayedBusy(hereBusy);
-  const label = up.kind === 'now' ? 'Now' : up.kind === 'next' ? 'Next' : 'Today is done';
+  const label = up.kind === 'now' ? 'Now' : up.kind === 'next' ? 'Next' : flightLater ? 'Still today' : 'Today is done';
   const row = up.kind === 'done' ? up.tomorrow?.row : up.row;
   // while you are at a stop, what matters is the next one: when to leave and how to get there
   const then = up.kind === 'now' ? up.next : undefined;
@@ -80,6 +89,7 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
   const counted = !!deadline && !!then && deadline.name === then.place.name;
   const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}${counted ? '' : `, leave ${toHM(then.arrive - then.leg.min)}`} · ${modeLabel(then.leg.mode)} ${then.leg.min} min` : `until ${clock(up.row.end)} · last stop today`)
     : up.kind === 'next' ? `${toHM(up.row.start)}${up.row.leg.none ? '' : ` · ${modeLabel(up.row.leg.mode)} ${up.row.leg.min} min`}`
+    : flightLater ? `${flightLater.name[0].toUpperCase()}${flightLater.name.slice(1)} at ${flightLater.time}`
     : up.tomorrow ? `Next day starts with ${up.tomorrow.row.place.name} at ${toHM(up.tomorrow.row.start)}` : 'That was the last stop of the trip';
   // the list's day headers stick just under this row: tell the list how tall it is
   const ref = useRef<HTMLElement>(null);
