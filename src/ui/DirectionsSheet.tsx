@@ -39,17 +39,17 @@ export function DirectionsSheet({ open = true, to, base, prev, isBack, onClose }
       foot={(() => {
         const start = from && from.kind !== 'here' ? from.pos : undefined;
         const google = mapsLink(to, 'transit', start);
-        // on an iPhone: two equal buttons, Google Maps and the phone's own Apple Maps; elsewhere one wide button
+        // on an iPhone: the phone's own Apple Maps first (the owner's pick), Google Maps beside it; elsewhere one wide button
         return isIOS()
           ? <span className="map-pick">
-            <a className="btn" href={google} target="_blank" rel="noopener noreferrer">Google Maps</a>
-            <a className="btn outline" href={appleMapsUrl(to, start)} target="_blank" rel="noopener noreferrer">Apple Maps</a>
+            <a className="btn" href={appleMapsUrl(to, start)} target="_blank" rel="noopener noreferrer">Apple Maps</a>
+            <a className="btn outline" href={google} target="_blank" rel="noopener noreferrer">Google Maps</a>
           </span>
           : <a className="btn wide" data-wide="true" style={{ textAlign: 'center', textDecoration: 'none' }} href={google} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>;
       })()}>
       <div className="pad">
         <div className="card-b" style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ flex: 1 }}>{from ? <>From <b>{from.name}</b>{from.kind === 'prev' && <span className="note">{isBack ? ' (last stop)' : ' (stop before)'}</span>}{from.kind === 'hotel' && <span className="note"> (hotel)</span>}</> : <>From <b>where you are</b><span className="note"> (Google Maps uses your location)</span></>}</span>
+          <span style={{ flex: 1 }}>{from ? <>From <b>{from.name}</b>{from.kind === 'prev' && <span className="note">{isBack ? ' (last stop)' : ' (stop before)'}</span>}{from.kind === 'hotel' && <span className="note"> (hotel)</span>}</> : <>From <b>where you are</b><span className="note"> ({isIOS() ? 'the maps app' : 'Google Maps'} uses your location)</span></>}</span>
         </div>
         <div className="dir-from" role="group" aria-label="Start from">
           {prev && from?.kind !== 'prev' && <button className="linkbtn" onClick={() => { setFrom({ pos: prev, name: prev.name, kind: 'prev' }); setMsg(''); }}>From {prev.name}</button>}
@@ -68,7 +68,7 @@ export function DirectionsSheet({ open = true, to, base, prev, isBack, onClose }
             ))}
           </div>
         )}
-        <p className="note" style={{ marginTop: 10 }}>Open Google Maps for live platforms and departures.</p>
+        <p className="note" style={{ marginTop: 10 }}>{isIOS() ? 'Open Apple Maps or Google Maps' : 'Open Google Maps'} for live platforms and departures.</p>
       </div>
     </Sheet>
   );

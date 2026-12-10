@@ -242,3 +242,5 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   - *PDF said SYD ⇄ CAN, the app SYD ⇄ HND.* fixed in the PDF and .md.
   - Deferred: pinned day header height at 320px; server-side stop length checks (0 accepted, Edit caps at 600 min);
     a fresh screen matrix; swap and "every day" still offer past days.
+- **iPhone directions (10 Dec, owner's pick):** Apple Maps is now the first, solid button and Google Maps sits beside it;
+  the sheet's small print names both on an iPhone. Other phones and laptops still get one Google Maps button.
