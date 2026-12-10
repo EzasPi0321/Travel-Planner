@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Trip } from '../src/types';
 import type { SharedState } from '../src/collab/changes';
@@ -48,14 +48,28 @@ export function createFileStore(filePath: string): TripStore {
   }
   const flush = () => {
     mkdirSync(dirname(filePath), { recursive: true });
-    // write a new file and swap it in, so a crash mid-write leaves the old file whole
-    const tmp = `${filePath}.tmp`;
-    writeFileSync(tmp, JSON.stringify([...map.values()], null, 2));
-    renameSync(tmp, filePath);
+    writeDurably(filePath, JSON.stringify([...map.values()], null, 2));
   };
   return {
     get: (id) => map.get(id),
     set: (record) => { map.set(record.id, record); flush(); },
     all: () => [...map.values()],
   };
+}
+
+/** Write a new file, force it onto the disk, swap it in and force the swap onto the disk too, so a change the server
+ *  has answered "saved" to is still there after the machine is stopped or loses power. Without the two fsyncs the
+ *  file can sit in memory only, and a machine stopped hard comes back with an older trip (seen on 10 Dec 2026). */
+export function writeDurably(filePath: string, text: string, fs = { openSync, writeSync, fsyncSync, closeSync, renameSync }) {
+  const tmp = `${filePath}.tmp`;
+  const fd = fs.openSync(tmp, 'w');
+  try {
+    fs.writeSync(fd, text);
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+  // a crash before this line leaves the old file whole
+  fs.renameSync(tmp, filePath);
+  // the rename lives in the folder: sync it as well (Linux; Windows cannot open a folder for this and needs no help)
+  let dir: number | undefined;
+  try { dir = fs.openSync(dirname(filePath), 'r'); fs.fsyncSync(dir); } catch { /* not supported here */ } finally { if (dir !== undefined) fs.closeSync(dir); }
 }

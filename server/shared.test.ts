@@ -156,6 +156,43 @@ describe('the server under friends who overlap, lie or send junk (review round 1
     expect(readFileSync(join(dir, aside!), 'utf8')).toBe('[{"id": "half-writ');
   });
 
+  it('S8b each save is forced onto the disk before and after the swap, so a hard stop cannot bring back an older trip', async () => {
+    const { writeDurably } = await import('./store');
+    const fs = await import('node:fs');
+    const calls: string[] = [];
+    const spy = {
+      openSync: (p: string, flag: string) => { calls.push(`open ${p.endsWith('.tmp') ? 'tmp' : p.endsWith('.json') ? 'file' : 'dir'} ${flag}`); return fs.openSync(p, flag); },
+      writeSync: (fd: number, s: string) => { calls.push('write'); return fs.writeSync(fd, s); },
+      fsyncSync: (fd: number) => { calls.push('fsync'); try { fs.fsyncSync(fd); } catch { /* a folder on Windows */ } },
+      closeSync: (fd: number) => { calls.push('close'); fs.closeSync(fd); },
+      renameSync: (a: string, b: string) => { calls.push('rename'); fs.renameSync(a, b); },
+    };
+    const dir = mkdtempSync(join(tmpdir(), 'tp-durable-'));
+    const f = join(dir, 'trips.json');
+    writeDurably(f, '[1]', spy as never);
+    expect(calls).toEqual(['open tmp w', 'write', 'fsync', 'close', 'rename', 'open dir r', 'fsync', 'close']);
+    expect(fs.readFileSync(f, 'utf8')).toBe('[1]');
+    expect(fs.existsSync(`${f}.tmp`)).toBe(false);
+  });
+
+  it('S8c a group trip cannot be replaced whole, and its version never goes back', async () => {
+    await withServer(async (url) => {
+      const made = await post(`${url}/api/shared`, { trip: seedTrip(), member: aki });
+      const code = made.body.code as string;
+      const p1 = { ...CATALOGUE.find((p) => p.id === 'ghibli')!, id: 'ghibli-aki' };
+      const after = await post(`${url}/api/shared/${code}/changes`, { changes: [envelope(aki.id, { kind: 'addPlace', place: p1 })] }, made.body.token);
+      const v = after.body.state.version as number;
+      const put = await fetch(`${url}/api/trips/${code}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trip: seedTrip() }) });
+      expect(put.status).toBe(409);
+      // sending the same change again, or nothing, never lowers the version
+      const again = await post(`${url}/api/shared/${code}/changes`, { changes: [] }, made.body.token);
+      expect(again.body.state.version).toBe(v);
+      const now = await fetch(`${url}/api/shared/${code}`).then((r) => r.json());
+      expect(now.state.version).toBe(v);
+      expect(now.state.trip.places.some((p: { id: string }) => p.id === 'ghibli-aki')).toBe(true);
+    });
+  });
+
   it('S9 CORS preflight allows x-member-token for cross-origin dev setups', async () => {
     await withServer(async (url) => {
       const r = await fetch(`${url}/api/shared/abcd/changes`, { method: 'OPTIONS' });

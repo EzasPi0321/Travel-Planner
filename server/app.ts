@@ -335,6 +335,8 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
         if (!rec) return json(res, 404, { error: 'Trip not found' });
         if (req.method === 'GET') return json(res, 200, rec);
         if (req.method === 'PUT') {
+          // a group trip changes only through its change log: a whole trip sent from one phone's copy would undo friends' edits
+          if (rec.shared) return json(res, 409, { error: 'This is a group trip: send changes to /api/shared/<code>/changes instead' });
           const body = JSON.parse(await readBody(req) || '{}') as { trip?: Trip };
           if (!body.trip || body.trip.version !== 1) return json(res, 400, { error: 'Invalid trip payload' });
           // Preserve any server-forwarded bookings not yet in client's copy

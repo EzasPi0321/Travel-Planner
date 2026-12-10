@@ -5,6 +5,7 @@ import type { Trip } from '../types';
 import { groupClaude } from '../import/claudeClient';
 import { moneyLines } from './groupMoney';
 import { applyAll, diffTrips, envelope, MEMBER_COLORS, type Change, type Envelope, type SharedState } from './changes';
+import { reconcile } from './rollback';
 
 const PROFILE_KEY = 'travel-planner.profile.v1';
 const SESSION_KEY = 'travel-planner.group.v1';
@@ -175,8 +176,10 @@ export function useGroup(local: Local) {
 
   const accept = useCallback((code: string, s: SharedState) => {
     if (sessionRef.current?.code !== code) return;
-    setState((cur) => (cur && cur.version > s.version ? cur : s));
-    setPending((p) => p.filter((e) => !s.applied.includes(e.id)));
+    // the server may have lost changes it had saved: show the right copy and send this member's lost changes again
+    const { state: next, resend } = reconcile(latest.current.state, s, meRef.current?.id);
+    setState(next);
+    setPending((p) => [...resend.filter((e) => !p.some((x) => x.id === e.id)), ...p].filter((e) => !s.applied.includes(e.id)));
     setOnline(true); setError(''); setConfirmed(true);
     // back in a group (a new link): the old "you were removed" message is no longer true
     if (!s.removed?.includes(meRef.current?.id ?? '')) { write(REMOVED_KEY, null); setRemovedFrom(null); }
