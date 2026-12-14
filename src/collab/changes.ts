@@ -2,7 +2,7 @@
 // Pure functions only, shared by the browser and the sync server, so both agree on what a change does.
 import type { Booking, ISODate, LatLng, Place, Trip } from '../types';
 import { checkChange } from './schema';
-import { addBookings, removeBooking, setDates, setDayLabel, setDayNote, setDayStart } from '../plan/trip';
+import { addBookings, removeBooking, setDates, setDayLabel, setDayLock, setDayNote, setDayStart } from '../plan/trip';
 
 export interface Member { id: string; name: string; color: string; joinedAt: string }
 export interface Comment { id: string; placeId: string; author: string; text: string; at: string }
@@ -33,6 +33,8 @@ export type Change =
   | { kind: 'dayStart'; date: ISODate; at: string | null }
   /** a note for one day, or null to clear it */
   | { kind: 'dayNote'; date: ISODate; note: string | null }
+  /** lock a day so Auto-Plan leaves it as it is */
+  | { kind: 'dayLock'; date: ISODate; on: boolean }
   | { kind: 'addBookings'; bookings: Booking[] }
   | { kind: 'removeBooking'; id: string }
   | { kind: 'vote'; placeId: string; on: boolean }
@@ -239,6 +241,7 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
     case 'dayLabel': next.trip = setDayLabel(t, c.date, c.label); break;
     case 'dayStart': next.trip = setDayStart(t, c.date, c.at); break;
     case 'dayNote': next.trip = setDayNote(t, c.date, c.note); break;
+    case 'dayLock': next.trip = setDayLock(t, c.date, c.on); break;
     case 'addBookings': next.trip = addBookings(t, c.bookings).trip; break;
     case 'removeBooking': next.trip = removeBooking(t, c.id); break;
     case 'bookingWho': {
@@ -376,6 +379,8 @@ export function diffTrips(a: Trip, b: Trip): Change[] {
   for (const d of new Set([...Object.keys(la), ...Object.keys(lb)])) if ((la[d] ?? null) !== (lb[d] ?? null)) out.push({ kind: 'dayLabel', date: d, label: lb[d] ?? null });
   const sa = cur.dayStarts ?? {}, sb = b.dayStarts ?? {};
   for (const d of new Set([...Object.keys(sa), ...Object.keys(sb)])) if ((sa[d] ?? null) !== (sb[d] ?? null)) out.push({ kind: 'dayStart', date: d, at: sb[d] ?? null });
+  const ka = cur.lockedDays ?? {}, kb = b.lockedDays ?? {};
+  for (const d of new Set([...Object.keys(ka), ...Object.keys(kb)])) if (!!ka[d] !== !!kb[d]) out.push({ kind: 'dayLock', date: d, on: !!kb[d] });
   const na = cur.dayNotes ?? {}, nb = b.dayNotes ?? {};
   for (const d of new Set([...Object.keys(na), ...Object.keys(nb)])) if ((na[d] ?? null) !== (nb[d] ?? null)) out.push({ kind: 'dayNote', date: d, note: nb[d] ?? null });
   const aB = new Set(a.bookings.map((x) => x.id)), bB = new Set(b.bookings.map((x) => x.id));

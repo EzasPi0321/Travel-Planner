@@ -98,6 +98,7 @@ export const changeSchema = z.discriminatedUnion('kind', [
   /** a cost logged offline at the fallback rate gets that day's published rate once the device is back online */
   z.object({ kind: z.literal('dayStart'), date: isoDate, at: hhmm.nullable() }).strict(),
   z.object({ kind: z.literal('dayNote'), date: isoDate, note: z.string().max(1000).nullable() }).strict(),
+  z.object({ kind: z.literal('dayLock'), date: isoDate, on: z.boolean() }).strict(),
   z.object({ kind: z.literal('dayLabel'), date: isoDate, label: z.string().trim().min(1).max(40).nullable() }).strict(),
   z.object({ kind: z.literal('expenseFx'), id, fx: z.object({ aud: z.number().nonnegative().max(10_000_000), rate: z.number().positive().max(100_000), on: text(10), live: z.literal(true) }).strict() }),
   z.object({ kind: z.literal('rates'), rates: z.object({ AUD: z.number().positive().max(100_000), USD: z.number().positive().max(100_000) }).partial().strict() }),

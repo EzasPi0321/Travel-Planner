@@ -1187,3 +1187,5 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
   /* the day's start time is a real control: a thumb-sized box, like the other fields */
   .day-start select { min-height: 44px; padding: 4px 8px; }
 }
+/* a day Auto-Plan leaves as it is */
+.day-lock { font-weight: 600; color: var(--ink); }

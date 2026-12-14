@@ -159,12 +159,15 @@ function improve(date: ISODate, order: Place[], base: LatLng | null, w: Window, 
 export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
   const dates = tripDays(t.start, t.end);
   const places = new Map(t.places.map((p) => [p.id, p]));
-  const pool = poolOf(t).map((id) => places.get(id)!);
+  // a locked day stays exactly as it is: its stops are not in the pool, and nothing is added to it
+  const locked = new Set(dates.filter((d) => t.lockedDays?.[d]));
+  const onLocked = new Set([...locked].flatMap((d) => t.days[d] ?? []));
+  const pool = poolOf(t).filter((id) => !onLocked.has(id)).map((id) => places.get(id)!);
   const windows: Record<ISODate, Window> = Object.fromEntries(dates.map((d) => [d, tripDayWindow(t, d)]));
-  const usable = dates.filter((d) => windows[d].end - windows[d].start >= 60);
-  const days: Record<ISODate, string[]> = Object.fromEntries(dates.map((d) => [d, []]));
+  const usable = dates.filter((d) => !locked.has(d) && windows[d].end - windows[d].start >= 60);
+  const days: Record<ISODate, string[]> = Object.fromEntries(dates.map((d) => [d, locked.has(d) ? [...(t.days[d] ?? [])].filter((id) => places.has(id)) : []]));
   const unplaced: Unplaced[] = [];
-  if (!usable.length) return { days, unplaced: pool.map((p) => ({ id: p.id, why: 'No free time in these dates. Add a day.' })) };
+  if (!usable.length) return { days, unplaced: pool.map((p) => ({ id: p.id, why: locked.size ? 'Every day with free time is locked. Unlock a day for Auto-Plan to use it.' : 'No free time in these dates. Add a day.' })) };
 
   const fixedOn: Record<ISODate, Place[]> = {};
   const free: Place[] = [];
@@ -175,6 +178,7 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
     const pin = pinnedTo(p);
     if (pin) { (fixedOn[pin] ??= []).push(p); pinned.add(p.id); continue; }
     if (!p.fixed) { free.push(p); continue; }
+    if (locked.has(p.fixed.date)) { unplaced.push({ id: p.id, why: 'Its ticket day is locked. Unlock that day, or move it there by hand.' }); continue; }
     if (!usable.includes(p.fixed.date)) unplaced.push({ id: p.id, why: dates.includes(p.fixed.date) ? 'Your ticket day has no free time (flight that day).' : 'Your ticket date is outside the trip dates.' });
     else (fixedOn[p.fixed.date] ??= []).push(p);
   }

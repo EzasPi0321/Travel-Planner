@@ -71,6 +71,8 @@ export interface DayProps {
   onDur?: (id: string, min: number) => void;
   /** swap this day's plan with another day's */
   onSwap?: (a: ISODate, b: ISODate) => void;
+  /** lock a day so Auto-Plan leaves it as it is, or unlock it */
+  onLock?: (d: ISODate, on: boolean) => void;
   /** the plan for this day no longer works (a stop runs late, is closed, misses a ticket, waits an hour): offer the fix here */
   /** re-order this day's own stops; other days are not touched */
   onReplan?: (date: ISODate) => void;
@@ -98,6 +100,7 @@ export const DayBlock = memo(function DayBlock({
   onNote,
   onNoteSheet,
   onStart,
+  onLock,
   onDur,
   onSwap,
   onReplan,
@@ -105,6 +108,7 @@ export const DayBlock = memo(function DayBlock({
   const [over, setOver] = useState(false);
   const [naming, setNaming] = useState(false);
   const label = trip.dayLabels?.[sim.date] ?? '';
+  const locked = !!trip.lockedDays?.[sim.date];
   const saveLabel = (v: string) => { setNaming(false); if (v.trim() !== label) onLabel?.(sim.date, v); };
   const [noting, setNoting] = useState(false);
   const dayNote = trip.dayNotes?.[sim.date] ?? '';
@@ -236,9 +240,11 @@ export const DayBlock = memo(function DayBlock({
           onName={onLabel ? () => setNaming(true) : undefined}
           onNote={onNote && !dayNote && !noting ? editNote : undefined}
           onAllStart={onStart && trip.dayStarts?.[sim.date] ? () => onStart('all', toHM(dayStartOf(trip, sim.date))) : undefined}
+          onLock={onLock ? () => onLock(sim.date, !locked) : undefined} locked={locked}
           onSwap={onSwap} />}
         {/* every day has the same two lines: title and menu, then start time and travel (it used to wrap differently by name length) */}
         <span className="meta">
+          {locked && <><span className="day-lock" title="Auto-Plan leaves this day as it is. Unlock it from the day's menu.">Locked</span>{' · '}</>}
           {/* a landing day starts when you are in from the airport, not at a time you pick */}
           {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <><StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />{sim.rows.length ? ' · ' : ''}</>}
           {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
@@ -318,7 +324,7 @@ export const DayBlock = memo(function DayBlock({
 export function dayRenderKeys(trip: Trip, sims: DaySim[]): Record<ISODate, string> {
   const menus = JSON.stringify([trip.start, trip.end, tripDays(trip.start, trip.end).map((d) => [trip.dayLabels?.[d] ?? '', dayCity(trip, d), (trip.days[d] ?? []).length > 0])]);
   const shared = JSON.stringify([trip.base ?? null, trip.dayStart ?? null, trip.bookings]) + menus;
-  return Object.fromEntries(sims.map((s) => [s.date, JSON.stringify([s, trip.dayLabels?.[s.date] ?? '', trip.dayNotes?.[s.date] ?? '', trip.dayStarts?.[s.date] ?? null, dayEndpoints(trip, s.date), trip.days[s.date] ?? []]) + shared]));
+  return Object.fromEntries(sims.map((s) => [s.date, JSON.stringify([s, trip.dayLabels?.[s.date] ?? '', trip.dayNotes?.[s.date] ?? '', trip.dayStarts?.[s.date] ?? null, !!trip.lockedDays?.[s.date], dayEndpoints(trip, s.date), trip.days[s.date] ?? []]) + shared]));
 }
 
 const NO_NAMES: Record<string, string> = {};
@@ -562,11 +568,12 @@ export const Bucket = memo(function Bucket({
 
 /** The day's menu: name it, add a note, start every day at this day's time, and "Swap with Day 7" for every other
  *  day of the trip, with its name or city so you can tell them apart. */
-function DayMenu({ date, n, trip, label, onName, onNote, onAllStart, onSwap }: {
+function DayMenu({ date, n, trip, label, onName, onNote, onAllStart, onLock, locked, onSwap }: {
   date: ISODate; n: number; trip: Trip; label: string;
-  onName?: () => void; onNote?: () => void; onAllStart?: () => void; onSwap?: DayProps['onSwap'];
+  onName?: () => void; onNote?: () => void; onAllStart?: () => void; onLock?: () => void; locked: boolean; onSwap?: DayProps['onSwap'];
 }) {
   const head: DropdownMenuOption[] = [
+    ...(onLock ? [{ id: 'lock', label: locked ? 'Unlock for Auto-Plan' : 'Lock: Auto-Plan leaves this day as it is', onClick: onLock }] : []),
     ...(onName ? [{ id: 'name', label: label ? 'Rename this day' : 'Name this day', onClick: onName }] : []),
     ...(onNote ? [{ id: 'note', label: 'Add a note', onClick: onNote }] : []),
     ...(onAllStart ? [{ id: 'all', label: `Start every day at ${toHM(dayStartOf(trip, date))}`, onClick: onAllStart }] : []),

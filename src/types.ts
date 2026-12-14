@@ -89,6 +89,8 @@ export interface Trip {
   dayStart?: HM;
   /** a start time for one day, over dayStart */
   dayStarts?: Record<ISODate, HM>;
+  /** days Auto-Plan leaves exactly as they are: their stops and order stay, and it adds nothing to them */
+  lockedDays?: Record<ISODate, true>;
   /** the arrangement before Auto-Plan last ran: the baseline for savings, and what Undo restores */
   before?: { days: Record<ISODate, string[]>; wishlist: string[]; unplaced: string[] };
 }

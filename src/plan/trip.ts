@@ -79,6 +79,14 @@ export function setDayNote(t: Trip, date: ISODate, note: string | null): Trip {
   return Object.keys(notes).length ? { ...rest, dayNotes: notes } : rest;
 }
 
+/** Lock a day so Auto-Plan leaves it as it is, or unlock it. */
+export function setDayLock(t: Trip, date: ISODate, on: boolean): Trip {
+  const locks = { ...(t.lockedDays ?? {}) };
+  if (on) locks[date] = true; else delete locks[date];
+  const { lockedDays: _old, ...rest } = t; void _old;
+  return Object.keys(locks).length ? { ...rest, lockedDays: locks } : rest;
+}
+
 /** When a day starts: one day ("07:30"), or every day with 'all', which also clears each day's own time.
  *  null, or the time days already start, goes back to the usual. */
 export function setDayStart(t: Trip, date: ISODate | 'all', at: string | null): Trip {
@@ -116,9 +124,10 @@ export function swapDays(t: Trip, a: ISODate, b: ISODate): Trip {
   const days = { ...t.days, [a]: toA, [b]: toB };
   if (!toA.length) delete days[a];
   if (!toB.length) delete days[b];
-  const { dayLabels: _l, dayStarts: _s, dayNotes: _n, pinned: _p, ...rest } = t; void _l; void _s; void _n; void _p;
-  const labels = swapIn(t.dayLabels), starts = swapIn(t.dayStarts), notes = swapIn(t.dayNotes);
-  return { ...rest, days, planned: false, ...(Object.keys(pinned).length ? { pinned } : {}), ...(labels ? { dayLabels: labels } : {}), ...(starts ? { dayStarts: starts } : {}), ...(notes ? { dayNotes: notes } : {}) };
+  const { dayLabels: _l, dayStarts: _s, dayNotes: _n, pinned: _p, lockedDays: _k, ...rest } = t; void _l; void _s; void _n; void _p; void _k;
+  // a lock moves with the plan it protects
+  const labels = swapIn(t.dayLabels), starts = swapIn(t.dayStarts), notes = swapIn(t.dayNotes), locks = swapIn(t.lockedDays);
+  return { ...rest, days, planned: false, ...(Object.keys(pinned).length ? { pinned } : {}), ...(labels ? { dayLabels: labels } : {}), ...(starts ? { dayStarts: starts } : {}), ...(notes ? { dayNotes: notes } : {}), ...(locks ? { lockedDays: locks } : {}) };
 }
 
 /** Change dates. Places on days that no longer exist go back to the wishlist, never lost. */
@@ -176,8 +185,9 @@ export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
   const labels = Object.fromEntries(Object.entries(t.dayLabels ?? {}).map(([d, l]) => [shiftISO(d), l]));
   const starts = Object.fromEntries(Object.entries(t.dayStarts ?? {}).map(([d, s]) => [shiftISO(d), s]));
   const notes = Object.fromEntries(Object.entries(t.dayNotes ?? {}).map(([d, s]) => [shiftISO(d), s]));
-  const { dayLabels: _l, dayStarts: _s, dayNotes: _n, ...rest } = out; void _l; void _s; void _n;
-  return { ...rest, planned: t.planned, ...(Object.keys(labels).length ? { dayLabels: labels } : {}), ...(Object.keys(starts).length ? { dayStarts: starts } : {}), ...(Object.keys(notes).length ? { dayNotes: notes } : {}) };
+  const locks = Object.fromEntries(Object.entries(t.lockedDays ?? {}).map(([d, v]) => [shiftISO(d), v])) as Record<ISODate, true>;
+  const { dayLabels: _l, dayStarts: _s, dayNotes: _n, lockedDays: _k, ...rest } = out; void _l; void _s; void _n; void _k;
+  return { ...rest, planned: t.planned, ...(Object.keys(labels).length ? { dayLabels: labels } : {}), ...(Object.keys(starts).length ? { dayStarts: starts } : {}), ...(Object.keys(notes).length ? { dayNotes: notes } : {}), ...(Object.keys(locks).length ? { lockedDays: locks } : {}) };
 }
 
 /** Add bookings, skip ones already here (same kind and reference), stretch the dates to fit. */

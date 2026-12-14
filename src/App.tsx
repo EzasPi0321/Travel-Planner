@@ -20,7 +20,7 @@ import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
 import { applyPlan, autoPlan, LONG_WAIT, replanDay } from './plan/autoplan';
 import { dayEndpoints, nightPlace } from './plan/schedule';
-import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayNote, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updatePlace } from './plan/trip';
+import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayLock, setDayNote, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updatePlace } from './plan/trip';
 import { useTrip } from './store';
 import { createSyncedTrip, joinSyncedTrip, loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
 import { hostOpenLink, hostTripLine, hostTrips, type HostTrip } from './collab/hostTrips';
@@ -302,7 +302,9 @@ export function App() {
     const onDay = new Set(Object.values(trip.days).flat());
     const out = autoPlan(trip, w).unplaced.filter((u) => onDay.has(u.id)).map((u) => trip.places.find((p) => p.id === u.id)?.name).filter(Boolean);
     const lost = out.length ? ` ${out.length === 1 ? '1 stop' : `${out.length} stops`} would leave the plan for "Did not fit": ${out.slice(0, 5).join(', ')}${out.length > 5 ? ` and ${out.length - 5} more` : ''}.` : '';
-    setBanner({ text: `${why}Re-plan everyone's days?${lost}`, replan: w });
+    const nLocked = tripDays(trip.start, trip.end).filter((d) => trip.lockedDays?.[d]).length;
+    const ask = nLocked ? `Re-plan the unlocked days? ${nLocked === 1 ? '1 locked day stays' : `${nLocked} locked days stay`} as ${nLocked === 1 ? 'it is' : 'they are'}.` : "Re-plan everyone's days?";
+    setBanner({ text: `${why}${ask}${lost}`, replan: w });
   }, [sharedPlan, trip, runPlan]);
 
   const undoPlan = useCallback(() => {
@@ -414,6 +416,7 @@ export function App() {
   const onLabel = useCallback((d: ISODate, label: string) => update((t) => setDayLabel(t, d, label)), [update]);
   const onNote = useCallback((d: ISODate, note: string) => update((t) => setDayNote(t, d, note)), [update]);
   const onNoteSheet = useCallback((d: ISODate) => setModal({ kind: 'note', date: d }), []);
+  const onLock = useCallback((d: ISODate, on: boolean) => update((t) => setDayLock(t, d, on)), [update]);
 
   // the picked day's chip scrolls into the one-row day filter on phones
   useEffect(() => {
@@ -899,6 +902,7 @@ export function App() {
                   onStart={previewingJoin ? undefined : onStart}
                   onDur={previewingJoin ? undefined : onDur}
                   onSwap={previewingJoin ? undefined : onSwap}
+                  onLock={previewingJoin ? undefined : onLock}
                   onReplan={!previewingJoin && banner?.replan === undefined && brokenDays.includes(i + 1) ? onReplanDay : undefined}
                 />
               ))}
