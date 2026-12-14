@@ -1,7 +1,7 @@
 // Turning an ordered list of places into a timed day, and the rules a day must keep.
 import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { addDays, toHM, toMin, weekday } from '../dates';
-import { crowKm, leg, NO_LEG, type Leg } from './geo';
+import { crowKm, leg, NO_LEG, onOkinawa, type Leg } from './geo';
 import { localEvents, resolveHotelPos } from '../import/toBookings';
 
 export const DAY_START = 9 * 60;
@@ -291,9 +291,12 @@ export function dayEndpoints(t: EndpointTrip, date: ISODate, places?: LatLng[], 
   const startStay = overnightPrev ?? checkingIn;
   // checking in to the first hotel in another city: the night before was at the start point, so the day starts there
   const arriving = !overnightPrev && !!checkingIn && !!base && crowKm(checkingIn.pos, base) > FAR_KM;
-  const start: BasePoint | null = arriving ? fallback : startStay ? { name: startStay.name, ...startStay.pos } : fallback;
+  // flying between hotels (to or from Okinawa): the planner cannot time a flight, so the day starts at its first stop
+  // (the airport, or the landing) with no ride from last night's hotel, and ends at the new one
+  const flying = !!checkingIn && !!overnightPrev && overnightPrev !== checkingIn && onOkinawa(overnightPrev.pos) !== onOkinawa(checkingIn.pos);
+  const start: BasePoint | null = arriving || flying ? fallback : startStay ? { name: startStay.name, ...startStay.pos } : fallback;
   // moving from one city's hotel to another's (or arriving from the start point): the day goes to the new hotel first
-  const fromFar = checkingIn && overnightPrev && overnightPrev !== checkingIn && crowKm(overnightPrev.pos, checkingIn.pos) > FAR_KM;
+  const fromFar = !flying && checkingIn && overnightPrev && overnightPrev !== checkingIn && crowKm(overnightPrev.pos, checkingIn.pos) > FAR_KM;
   const via: BasePoint | undefined = checkingIn && fromFar ? { name: checkingIn.name, ...checkingIn.pos } : undefined;
   // after the last check-out there is no hotel to go back to: the day ends at its last stop
   const lastCheckout = !!overnightPrev && overnightPrev.checkout === date && !stayingTonight;

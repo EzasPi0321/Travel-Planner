@@ -53,6 +53,8 @@ const RAIL_IN_NO_RAIL: [number, number, number, number][] = [[26.19, 26.23, 127.
 const inBox = (p: LatLng, [s, n, w, e]: [number, number, number, number]) => p.lat >= s && p.lat <= n && p.lng >= w && p.lng <= e;
 const onMonorail = (p: LatLng) => RAIL_IN_NO_RAIL.some((b) => inBox(p, b));
 export const offRail = (p: LatLng) => NO_RAIL.some((b) => inBox(p, b)) && !onMonorail(p);
+/** Okinawa and its islands: no train or ferry runs there from the main islands, so getting there means a flight. */
+export const onOkinawa = (p: LatLng) => inBox(p, NO_RAIL[0]);
 /** Both ends on Okinawa: a ride by road or ferry unless the whole ride is on the Naha monorail. */
 const okinawaRide = (a: LatLng, b: LatLng) => inBox(a, NO_RAIL[0]) && inBox(b, NO_RAIL[0]) && !(onMonorail(a) && onMonorail(b));
 /** What to call a ride in the plan: "train", "express", "shinkansen", "walk", or "bus, car or ferry" where there is no rail. */
