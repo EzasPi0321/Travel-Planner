@@ -46,7 +46,15 @@ export function useNow(): { today: ISODate; nowMin: number } {
     return { today: todayISO(), nowMin: new Date().getHours() * 60 + new Date().getMinutes() };
   };
   const [now, setNow] = useState(read);
-  useEffect(() => { const t = window.setInterval(() => setNow(read()), 60_000); return () => window.clearInterval(t); }, []);
+  useEffect(() => {
+    // a locked phone pauses the timer: on unlock the countdown and "today" are read again at once, not up to a minute late
+    const tick = () => setNow((cur) => { const next = read(); return next.today === cur.today && next.nowMin === cur.nowMin ? cur : next; });
+    const t = window.setInterval(tick, 60_000);
+    const back = () => { if (document.visibilityState === 'visible') tick(); };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', back);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', back); window.removeEventListener('pageshow', back); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- read() only reads the clock
   return now;
 }
 

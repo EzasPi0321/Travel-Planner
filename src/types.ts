@@ -23,8 +23,10 @@ export interface Place extends LatLng {
   /** entry fee per person in yen, 0 or missing when free */
   fee?: number;
   custom?: boolean;
-  /** a timed ticket: the visit must start at this date and time */
+  /** a set time: the visit must start at this date and time */
   fixed?: { date: ISODate; time: HM };
+  /** booked ahead: the set time is on a ticket or reservation, so it shows as one */
+  booked?: boolean;
 }
 
 export type EventType = 'arrive' | 'depart' | 'checkin' | 'checkout';

@@ -407,8 +407,14 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
 function serveStatic(res: ServerResponse, dir: string, path: string) {
   const root = resolvePath(dir);
   let file = resolvePath(root, '.' + normPath(decodeURIComponent(path)));
-  if (!(file === root || file.startsWith(root + sep)) || !existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
+  const found = (file === root || file.startsWith(root + sep)) && existsSync(file) && !statSync(file).isDirectory();
+  // a built file from an older version is gone: say so, rather than send the page in its place (the app reloads on a
+  // failed part, and the offline copy must never keep a page under a script's name)
+  if (!found && path.startsWith('/assets/')) { res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end('Not found'); return; }
+  if (!found) file = join(root, 'index.html');
   if (!existsSync(file)) { res.writeHead(404); res.end('Build the app first: npm run build'); return; }
-  res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': file.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable' });
+  // only the built files have a version in their name; the page, the offline worker, the icons and the manifest are re-checked
+  const hashed = file.startsWith(join(root, 'assets') + sep);
+  res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache' });
   res.end(readFileSync(file));
 }

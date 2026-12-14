@@ -66,6 +66,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
     closed: init?.closedDays ?? ([] as number[]),
     fixedDate: init?.fixed?.date ?? '',
     fixedTime: init?.fixed?.time ?? '',
+    booked: init?.booked ?? false,
   }));
 
   // With nothing typed, the built-in list shows only the trip's own cities, and never a place already suggested
@@ -137,6 +138,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
     closedDays: own.closed.length ? [...own.closed].sort((a, b) => a - b) : undefined,
     closedNote: own.closed.length ? 'Closed ' + [...own.closed].sort((a, b) => a - b).map((d) => DOW[d]).join(', ') : undefined,
     fixed: own.fixedDate && own.fixedTime ? { date: own.fixedDate, time: own.fixedTime } : undefined,
+    booked: own.fixedDate && own.fixedTime && own.booked ? true : undefined,
   });
 
   const buildPlace = (): Place => ({
@@ -284,14 +286,15 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
                 onClick={() => setOwn({ ...own, closed: own.closed.includes(i) ? own.closed.filter((x) => x !== i) : [...own.closed, i] })}>{d}</button>
             ))}</div>
           </div>
-          <div className="fr"><span>Ticket time</span>
+          <div className="fr"><span>Set time</span>
             <div className="two when">
-              <input type="date" aria-label="Ticket date" value={own.fixedDate} onChange={(e) => setOwn({ ...own, fixedDate: e.target.value })} />
-              <input type="time" aria-label="Ticket time" value={own.fixedTime} onChange={(e) => setOwn({ ...own, fixedTime: e.target.value })} />
+              <input type="date" aria-label="Set date" value={own.fixedDate} onChange={(e) => setOwn({ ...own, fixedDate: e.target.value })} />
+              <input type="time" aria-label="Set time" value={own.fixedTime} onChange={(e) => setOwn({ ...own, fixedTime: e.target.value })} />
             </div>
           </div>
-          {(own.fixedDate || own.fixedTime) && <button type="button" className="linkbtn" style={{ margin: '0 0 6px 104px', fontSize: 13 }} onClick={() => setOwn({ ...own, fixedDate: '', fixedTime: '' })}>Clear timed ticket</button>}
-          {!ownOk && own.name && <p className="note">Needs a name, a valid map position, opening time before closing time (or both blank for 24h), and a complete ticket date and time if set.</p>}
+          {(own.fixedDate || own.fixedTime) && <button type="button" className="linkbtn" style={{ margin: '0 0 6px 104px', fontSize: 13 }} onClick={() => setOwn({ ...own, fixedDate: '', fixedTime: '', booked: false })}>Clear set time</button>}
+          {own.fixedDate && own.fixedTime && <label className="fr"><span>Booked ahead</span><input type="checkbox" aria-label="Booked ahead (shows as a ticket)" checked={own.booked} onChange={(e) => setOwn({ ...own, booked: e.target.checked })} /></label>}
+          {!ownOk && own.name && <p className="note">Needs a name, a valid map position, opening time before closing time (or both blank for 24h), and a complete date and time if one is set.</p>}
         </div>
       )}
     </Sheet>

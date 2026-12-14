@@ -30,7 +30,7 @@ const PROBLEM: Record<string, string> = {
   closed: 'Closed this day',
   'too-late': 'Closes before you finish',
   'before-open': 'Opens after this time',
-  'wrong-day': 'Misses its ticket time',
+  'wrong-day': 'Misses its set time',
   'over-time': 'Too late for your flight',
   'last-train': 'After the last train: taxi or first train ~5:00',
 };
@@ -399,7 +399,8 @@ const StopRow = memo(function StopRow({
   const [dragging, setDragging] = useState(false);
   const [durOpen, setDurOpen] = useState(false);
   const tags: ReactNode[] = [];
-  if (p.fixed) tags.push(<span key="f" className="meta-inline lock">Ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
+  // only a time that is on a ticket or booking says Ticket; a time the group just set (a sunset, an early start) says so plainly
+  if (p.fixed) tags.push(<span key="f" className="meta-inline lock">{p.booked ? 'Ticket' : 'Set time'} {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
   r.problems.forEach((pr) => {
     // reached after closing is worse than running over it: say the doors are shut, and when
     if (pr === 'too-late' && r.start >= closeMin(p)) tags.push(<span key={pr} className="tag bad">Closed by the time you arrive (closes {toHM(closeMin(p) % 1440)})</span>);
@@ -547,7 +548,7 @@ export const Bucket = memo(function Bucket({
             <div className="n">{p.name}<small>{p.area ?? 'Your place'}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.open ? ` · ${hoursText(p.open, p.close)}` : ''}</small></div>
             <PlaceSocial placeId={p.id} />
             {why?.[p.id] && <div className="tags"><span className="tag warn">{why[p.id]}</span></div>}
-            {p.fixed && <div className="tags"><span className="tag lock">ticket {fmtDay(p.fixed.date)} {p.fixed.time}</span></div>}
+            {p.fixed && <div className="tags"><span className="tag lock">{p.booked ? 'ticket' : 'set time'} {fmtDay(p.fixed.date)} {p.fixed.time}</span></div>}
           </div>
           <div className="acts">
             <button className="dir" onClick={() => onDir(p)} aria-label={`Directions to ${p.name}`}><INav /><span>Directions</span></button>

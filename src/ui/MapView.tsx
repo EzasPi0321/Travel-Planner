@@ -80,6 +80,9 @@ function VectorMapView({
         center: [139.76, 35.68],
         zoom: 11.5,
         attributionControl: false,
+        // an iPhone screen is 3x: drawn at 2x the map looks the same at arm's length and has less than half the
+        // pixels to fill, so panning stays smooth and the battery lasts on a long day out
+        pixelRatio: Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1),
       });
     } catch {
       fallbackRef.current();

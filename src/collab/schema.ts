@@ -30,12 +30,13 @@ const placeFields = {
   fee: z.number().min(0).max(1_000_000).optional(),
   custom: z.boolean().optional(),
   fixed: z.object({ date: isoDate, time: hm }).optional(),
+  booked: z.boolean().optional(),
   lat,
   lng,
 };
 export const placeSchema = z.object({ id, ...placeFields });
 /** the optional fields a patch may clear */
-export const CLEARABLE = ['city', 'area', 'open', 'close', 'closedDays', 'closedNote', 'meal', 'morning', 'fee', 'custom', 'fixed'] as const;
+export const CLEARABLE = ['city', 'area', 'open', 'close', 'closedDays', 'closedNote', 'meal', 'morning', 'fee', 'custom', 'fixed', 'booked'] as const;
 
 const bookingSchema = z.object({
   id,

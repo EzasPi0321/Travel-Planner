@@ -1160,3 +1160,30 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .plan-tools-btn::before { content: '▸'; color: var(--mute); transition: transform var(--dur-exp-out) var(--ease-out); }
 .plan-tools-btn[aria-expanded="true"]::before { transform: rotate(90deg); transition-duration: var(--dur-exp-in); }
 .plan-tools-btn small { font-weight: 400; color: var(--mute); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Paste-a-link box on a fresh device's banner (iPhone home-screen apps start with empty storage) */
+.paste-link { margin-top: 8px; }
+.paste-link .sharebox { margin: 0; }
+.paste-link .note { margin: 6px 0 0; }
+.paste-link .sharebox input { font-size: 16px; font-family: inherit; } /* under 16px, iPhone zooms the page on focus */
+
+/* a sheet still downloading on a slow connection: a quiet note where the sheet will rise, so the tap shows it worked */
+.sheet-loading {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 1050;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: var(--r);
+  background: var(--ink);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  /* the day's start time is a real control: a thumb-sized box, like the other fields */
+  .day-start select { min-height: 44px; padding: 4px 8px; }
+}

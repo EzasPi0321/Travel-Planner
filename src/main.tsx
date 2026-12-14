@@ -17,6 +17,8 @@ import { installKeyboardInset } from './ui/keyboardInset';
 // and is cleared once the page has run for a while, so a later rebuild in the same session reloads again.
 const RELOADED = 'travel-planner.reloaded-for-update';
 window.addEventListener('vite:preloadError', (e) => {
+  // with no signal a reload can't fetch the new files either: the sheet's own error message says so instead
+  if (!navigator.onLine) return;
   try { if (sessionStorage.getItem(RELOADED)) return; sessionStorage.setItem(RELOADED, '1'); } catch { return; }
   e.preventDefault();
   window.location.reload();

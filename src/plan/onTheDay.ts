@@ -28,6 +28,8 @@ export interface Deadline {
   how: string;
   /** the ride itself, without the buffer */
   ride: number;
+  /** the time is on a ticket or booking (not just a time the group set) */
+  booked?: boolean;
 }
 
 /** Today's fixed times in order: ticketed stops (leave the stop before in time for the ride plus a buffer) and
@@ -39,7 +41,7 @@ export function deadlines(sim: DaySim, flights: { name: string; time: string }[]
     if (!f || f.date !== sim.date) continue;
     const at = toMin(f.time);
     const ride = r.leg.none ? 0 : r.leg.min;
-    out.push({ kind: 'ticket', name: r.place.name, at, leaveBy: at - ride - LEAVE_BUFFER, ride, how: ride ? `${modeLabel(r.leg.mode)} ${ride} min` : 'from where you are' });
+    out.push({ kind: 'ticket', name: r.place.name, at, leaveBy: at - ride - LEAVE_BUFFER, ride, how: ride ? `${modeLabel(r.leg.mode)} ${ride} min` : 'from where you are', ...(r.place.booked ? { booked: true } : {}) });
   }
   for (const fl of flights) {
     const at = toMin(fl.time);
@@ -64,7 +66,7 @@ export function nextDeadline(list: Deadline[], nowMin: number): (Deadline & { le
 /** The countdown's words: "leave by 11:33, in 18 min", and once that has passed, when you would get there leaving
  *  now: still in time, or how far after the ticket time. */
 export function countdownText(d: Deadline & { left: number; now: number }): string {
-  const at = `${d.kind === 'flight' ? 'Flight' : 'Ticket'} ${toHM(d.at)}`;
+  const at = `${d.kind === 'flight' ? 'Flight' : d.booked ? 'Ticket' : 'Set time'} ${toHM(d.at)}`;
   if (d.left < 0) {
     if (d.kind === 'flight') return `${at} · head to the airport now, ${-d.left} min later than planned`;
     const there = d.now + d.ride, after = there - d.at;

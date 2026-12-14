@@ -1,10 +1,11 @@
 import { createPortal } from 'react-dom';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { applyTripChanges, diffTrips, type SharedState } from './collab/changes';
 import { Avatar } from './collab/GroupSheet';
 import { norm, peekGroup, readJoinLink, useGroup, type Session } from './collab/useGroup';
+import { PasteLink } from './collab/PasteLink';
 import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
 import { offlineText, onHostComputer, servedByTripServer } from './hosted';
@@ -30,27 +31,30 @@ import { Bucket, DayBlock, dayRenderKeys, EVENT_LABEL } from './ui/DayBlock';
 import { HotelFinderDrawer } from './ui/HotelFinderDrawer';
 import { IGear, INav, IUsers, IX } from './ui/icons';
 import { MapErrorBoundary } from './ui/MapErrorBoundary';
+import { loadFailText, retryableLazy, SheetBoundary, SheetLoading } from './ui/lazySheet';
 import { Expander } from './ui/motion';
 import { canShare, PlanControls, ShareMenu } from './ui/PlanControls';
 import { loadGoogleKey, loadKey } from './ui/SettingsSheet';
 import { copyTextFallback } from './utils/clipboard';
 
 // the map engine (MapLibre) is the biggest part of the app: the list shows first, the map follows a moment later
-const MapView = lazy(() => import('./ui/MapView').then((m) => ({ default: m.MapView })));
-const ImportSheet = lazy(() => import('./ui/ImportSheet').then((m) => ({ default: m.ImportSheet })));
-const AddPlaceSheet = lazy(() => import('./ui/AddPlaceSheet').then((m) => ({ default: m.AddPlaceSheet })));
-const LengthSheet = lazy(() => import('./ui/LengthSheet').then((m) => ({ default: m.LengthSheet })));
+const MapView = retryableLazy(() => import('./ui/MapView'), (m) => m.MapView);
+const ImportSheet = retryableLazy(() => import('./ui/ImportSheet'), (m) => m.ImportSheet);
+const AddPlaceSheet = retryableLazy(() => import('./ui/AddPlaceSheet'), (m) => m.AddPlaceSheet);
+const LengthSheet = retryableLazy(() => import('./ui/LengthSheet'), (m) => m.LengthSheet);
 import { NoteSheet } from './ui/NoteSheet';
-const DirectionsSheet = lazy(() => import('./ui/DirectionsSheet').then((m) => ({ default: m.DirectionsSheet })));
-const SettingsSheet = lazy(() => import('./ui/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
-const GroupSheet = lazy(() => import('./collab/GroupSheet').then((m) => ({ default: m.GroupSheet })));
-const JoinSheet = lazy(() => import('./collab/GroupSheet').then((m) => ({ default: m.JoinSheet })));
-const TalkSheet = lazy(() => import('./features/talk/PlaceTalk').then((m) => ({ default: m.TalkSheet })));
-const FoodSheet = FEATURES.food ? lazy(() => import('./features/food/FoodSheet').then((m) => ({ default: m.FoodSheet }))) : null;
+const DirectionsSheet = retryableLazy(() => import('./ui/DirectionsSheet'), (m) => m.DirectionsSheet);
+const SettingsSheet = retryableLazy(() => import('./ui/SettingsSheet'), (m) => m.SettingsSheet);
+const GroupSheet = retryableLazy(() => import('./collab/GroupSheet'), (m) => m.GroupSheet);
+const JoinSheet = retryableLazy(() => import('./collab/GroupSheet'), (m) => m.JoinSheet);
+const TalkSheet = retryableLazy(() => import('./features/talk/PlaceTalk'), (m) => m.TalkSheet);
+const FoodSheet = FEATURES.food ? retryableLazy(() => import('./features/food/FoodSheet'), (m) => m.FoodSheet) : null;
+/** every part loaded on first use: after one fails to load, all of them get a fresh try */
+const LAZY_PARTS = [MapView, ImportSheet, AddPlaceSheet, LengthSheet, DirectionsSheet, SettingsSheet, GroupSheet, JoinSheet, TalkSheet, ...(FoodSheet ? [FoodSheet] : [])];
 /** Fetch every sheet once the app is idle, so the service worker has them for later with no signal (on the subway,
  *  a sheet never opened before used to fail to load). Only in a built app; errors are ignored (it is a bonus). */
 if (import.meta.env.PROD && typeof window !== 'undefined') {
-  const warm = () => { void Promise.allSettled([import('./ui/ImportSheet'), import('./ui/AddPlaceSheet'), import('./ui/DirectionsSheet'), import('./ui/SettingsSheet'), import('./collab/GroupSheet'), import('./features/talk/PlaceTalk'), ...(FEATURES.food ? [import('./features/food/FoodSheet')] : [])]); };
+  const warm = () => { void Promise.allSettled([import('./ui/ImportSheet'), import('./ui/AddPlaceSheet'), import('./ui/LengthSheet'), import('./ui/DirectionsSheet'), import('./ui/SettingsSheet'), import('./collab/GroupSheet'), import('./features/talk/PlaceTalk'), ...(FEATURES.food ? [import('./features/food/FoodSheet')] : [])]); };
   window.addEventListener('load', () => { const idle = (window as Window & { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback; if (idle) idle(warm); else window.setTimeout(warm, 3000); }, { once: true });
 }
 
@@ -479,7 +483,7 @@ export function App() {
   const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT && !nightPlace(r.place) && r.place.fixed?.date !== x.date)) ? i + 1 : 0)).filter(Boolean), [sims]);
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
   // on the day: the next thing that will not wait, and whether you should already have left a stop
-  const [leftStops, setLeftStops] = useState<ReadonlySet<string>>(() => new Set(JSON.parse(sessionStorage.getItem(`left:${today}`) ?? '[]') as string[]));
+  const [leftStops, setLeftStops] = useState<ReadonlySet<string>>(() => { try { return new Set(JSON.parse(sessionStorage.getItem(`left:${today}`) ?? '[]') as string[]); } catch { return new Set<string>(); } });
   const onLeft = useCallback((id: string) => setLeftStops((cur) => {
     const next = new Set(cur).add(id);
     try { sessionStorage.setItem(`left:${today}`, JSON.stringify([...next])); } catch { /* private mode */ }
@@ -651,6 +655,16 @@ export function App() {
   }, [focusDay]);
   const onDirWish = useCallback((to: LatLng & { name: string }) => setModal({ kind: 'dir', to }), []);
 
+  // a sheet that could not load (no signal, or a new version replaced its file): close it, say why, keep the trip on
+  // screen, and let the next tap try the download again
+  const sheetBoundary = useRef<SheetBoundary>(null);
+  const onSheetFail = useCallback((e: Error) => {
+    LAZY_PARTS.forEach((c) => c.retry());
+    setModal(null); setShownModal(null);
+    flash(loadFailText(e, typeof navigator !== 'undefined' && !navigator.onLine));
+    window.setTimeout(() => sheetBoundary.current?.reset(), 0);
+  }, [flash]);
+
   // one value per group change: a new object on every render redrew every stop's menu and votes on each tab switch
   const groupCtx = useMemo(() => (!previewingJoin && group && FEATURES.group
     ? { group, openTalk: (placeId: string) => setModal({ kind: 'talk', placeId }), talk: FEATURES.talk } : null), [previewingJoin, group]);
@@ -744,7 +758,11 @@ export function App() {
             )}
             {servedByTripServer() && !onHostComputer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
               <div className="banner" role="note">
-                <span>Joining a friend's trip? Open the share link they sent you. If it's your trip, open your device link from Plan with friends on the device you started it on.</span>
+                <span>
+                  Joining a friend's trip? Open the share link they sent you. If it's your trip, open your device link from Plan with friends on the device you started it on.
+                  {' '}Using the app from your home screen? Paste the link here once.
+                  <PasteLink />
+                </span>
               </div>
             )}
             {!saved && <div className="banner"><span>Browser storage blocked — changes will not survive reload</span></div>}
@@ -906,7 +924,7 @@ export function App() {
         </aside>
 
         <main className="mapwrap">
-          <MapErrorBoundary>
+          <MapErrorBoundary onRetry={MapView.retry}>
             <Suspense fallback={null}>
             <MapView
               pins={displayPins}
@@ -949,7 +967,8 @@ export function App() {
           )}
         </main>
 
-        <Suspense fallback={null}>
+        <SheetBoundary ref={sheetBoundary} onFail={onSheetFail}>
+        <Suspense fallback={shownModal ? <SheetLoading /> : null}>
           {shownModal?.kind === 'import' && <ImportSheet open={modal?.kind === 'import'} onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} googleKey={mapsKey || undefined} />}
           {shownModal?.kind === 'add' && (
             <AddPlaceSheet
@@ -1050,6 +1069,7 @@ export function App() {
             />
           )}
         </Suspense>
+        </SheetBoundary>
       </div>
     </GroupContext.Provider>
   );

@@ -11,7 +11,7 @@ const sim = (rows: Row[]): DaySim => ({ date: '2027-03-15', rows, back: null, ba
 
 describe('leave by', () => {
   const park = place('Inokashira Park');
-  const ghibli = place('Ghibli Museum', { fixed: { date: '2027-03-15', time: '12:00' } });
+  const ghibli = place('Ghibli Museum', { fixed: { date: '2027-03-15', time: '12:00' }, booked: true });
   const day = sim([row(park, 630), row(ghibli, 720, leg(17))]);
 
   it('OD1 a ticketed stop: leave the stop before in time for the ride plus 10 minutes', () => {
@@ -35,6 +35,9 @@ describe('leave by', () => {
     expect(countdownText(late)).toBe('Ticket 12:00 · leave now, there 12:02 (2 min late) · train 17 min');
     expect(countdownText(nextDeadline(list, 700)!)).toBe('Ticket 12:00 · leave now, there 11:57 (just in time) · train 17 min');
     expect(countdownText(nextDeadline(list, 600)!)).toBe('Ticket 12:00 · leave by 11:33, in 1h 33m (train 17 min)');
+    // a time the group set (a sunset, an early start) is still a countdown, but it is not called a ticket
+    const sunset = deadlines(sim([row(park, 630), row(place('Sea Candle', { fixed: { date: '2027-03-15', time: '12:00' } }), 720, leg(17))]));
+    expect(countdownText(nextDeadline(sunset, 600)!)).toBe('Set time 12:00 · leave by 11:33, in 1h 33m (train 17 min)');
     expect(nextDeadline(list, 721)).toBeNull(); // the entry time has passed
     expect(nextDeadline(list, 693 - 181)).toBeNull(); // over 3 hours to go: not yet
     expect(nextDeadline(list, 693 - 180)?.tone).toBe('calm');

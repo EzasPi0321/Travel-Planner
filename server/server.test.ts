@@ -101,4 +101,27 @@ describe('serving the built app', () => {
       for (const [f, type] of Object.entries(want)) expect((await fetch(`${url}/${f}`)).headers.get('content-type'), f).toBe(type);
     } finally { await new Promise<void>((r) => srv.close(() => r())); }
   });
+
+  it('says a built file from an old version is gone, and only pins files whose names carry a version', async () => {
+    const { mkdirSync, mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'tp-static-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html>');
+    writeFileSync(join(dir, 'sw.js'), 'x');
+    mkdirSync(join(dir, 'assets'));
+    writeFileSync(join(dir, 'assets', 'index-abc.js'), 'x');
+    const srv = createServer(createHandler({ store: createMemoryStore(), emailDomain: 'trips.app', staticDir: dir }));
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    try {
+      expect((await fetch(`${url}/assets/Gone-old.js`)).status).toBe(404);
+      expect((await fetch(`${url}/assets/index-abc.js`)).headers.get('cache-control')).toContain('immutable');
+      expect((await fetch(`${url}/sw.js`)).headers.get('cache-control')).toBe('no-cache');
+      // a share link still opens the app
+      const link = await fetch(`${url}/?join=abcd`);
+      expect(link.status).toBe(200);
+      expect(link.headers.get('content-type')).toContain('text/html');
+    } finally { await new Promise<void>((r) => srv.close(() => r())); }
+  });
 });

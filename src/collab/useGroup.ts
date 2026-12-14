@@ -79,8 +79,12 @@ export function refusedText(lost: Envelope[]): string {
   return `${lost.length > 1 ? `${first} and ${lost.length - 1} more` : first} could not be saved to the group. A name may be too long. Shorten it and add it again.`;
 }
 
+/** How long one request to the trip server may take. A weak signal (a ferry, a train between stations) can leave a
+ *  request hanging for minutes; until it fails, nothing else is sent and the app still says it is online. */
+export const CALL_TIMEOUT_MS = 15_000;
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, { cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } });
+  const timeout = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(CALL_TIMEOUT_MS) : undefined;
+  const r = await fetch(url, { cache: 'no-store', signal: timeout, ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((body as { error?: string }).error ?? `Server error ${r.status}`);
   return body as T;
@@ -132,7 +136,7 @@ export function useGroup(local: Local) {
   const [me, setMe] = useState<Profile | null>(loadProfile);
   const [state, setState] = useState<SharedState | null>(() => cachedState(read<Session>(SESSION_KEY), read<{ code: string; state: SharedState }>(STATE_KEY)));
   const [pending, setPending] = useState<Envelope[]>(() => read<Envelope[]>(PENDING_KEY) ?? []);
-  const [online, setOnline] = useState(true);
+  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
   /** the server has answered since this page opened: until then the group shown may be the saved copy */
   const [confirmed, setConfirmed] = useState(false);
   /** the group trip's own forwarding address: forwarded bookings land in the group */
@@ -149,6 +153,8 @@ export function useGroup(local: Local) {
   /** what the server just refused to save, in words, so the app can say so instead of letting it vanish */
   const [refused, setRefused] = useState<{ n: number; text: string } | null>(null);
   const sending = useRef(false);
+  /** a pull on its way: the timer does not start another on top of it (on a slow line they piled up every 3 s) */
+  const pulling = useRef(false);
   const latest = useRef({ state, pending });
   latest.current = { state, pending };
   const sessionRef = useRef(session);
@@ -221,8 +227,9 @@ export function useGroup(local: Local) {
   flushRef.current = flush;
 
   const pull = useCallback(async () => {
-    if (!session) return;
+    if (!session || pulling.current) return;
     const code = session.code;
+    pulling.current = true;
     try {
       const v = latest.current.state?.version ?? -1;
       const r = await call<{ state?: SharedState; inboundEmail?: string; unchanged?: boolean }>(`${norm(session.serverUrl)}/api/shared/${code}?since=${v}`);
@@ -233,7 +240,7 @@ export function useGroup(local: Local) {
       if (sessionRef.current?.code !== code) return;
       setOnline(false);
       if ((e as Error).message.includes('not valid')) setError((e as Error).message);
-    }
+    } finally { pulling.current = false; }
   }, [session, accept]);
 
   // ask once per trip whether its server shares the host's keys; members only, so it needs this device's secret

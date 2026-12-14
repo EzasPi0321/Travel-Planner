@@ -101,7 +101,7 @@ export function formatTripItinerary(trip: Trip): string {
     for (const r of sim.rows) {
       while (ei < evs.length && toMin(evs[ei].e.time) < r.start) lines.push(evLine(evs[ei++]));
       if (r.lunch === 'before') lines.push(lunch(r.start - LUNCH_MIN));
-      const ticket = r.place.fixed ? ` · Ticket ${r.place.fixed.time}` : '';
+      const ticket = r.place.fixed ? ` · ${r.place.booked ? 'Ticket' : 'Set time'} ${r.place.fixed.time}` : '';
       lines.push(`- ${clock(r.start)}–${clock(r.end)} **${r.place.name}** (${r.place.area ?? r.place.city ?? 'Stop'}, ${r.place.dur} min${ticket})`);
       if (r.lunch === 'after') lines.push(lunch(r.end));
     }
