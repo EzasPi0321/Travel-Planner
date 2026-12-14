@@ -35,6 +35,8 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   const [liveHits, setLiveHits] = useState<PlaceHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState('');
+  // the last search that found nothing: one message and a way forward, not two messages
+  const [noneFor, setNoneFor] = useState('');
   /** why Google was not used for the last search (the key's problem, in words), when it was not */
   const [searchNote, setSearchNote] = useState('');
   const showSearchSpin = useDelayedBusy(searching);
@@ -86,16 +88,26 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   const lat = parseFloat(own.lat), lng = parseFloat(own.lng);
   const hoursOk = (!own.open && !own.close) || (!!own.open && !!own.close && own.open !== own.close);
   const fixedOk = (!own.fixedDate && !own.fixedTime) || (isISO(own.fixedDate) && /^([01]\d|2[0-3]):[0-5]\d$/.test(own.fixedTime));
-  const ownOk = !!own.name.trim() && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && +own.dur >= 10 && +own.dur <= 600 && hoursOk && fixedOk;
+  const durOk = +own.dur >= 10 && +own.dur <= 600;
+  const posOk = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  const ownOk = !!own.name.trim() && posOk && durOk && hoursOk && fixedOk;
+  // only what is wrong, in the order the fields appear
+  const ownProblems = [
+    !own.name.trim() && 'a name',
+    !posOk && 'a map position (tap the map, or enter latitude and longitude)',
+    !hoursOk && 'an opening time before the closing time, or both blank for open all day',
+    !durOk && 'a time there between 10 minutes and 10 hours',
+    !fixedOk && 'both a date and a time, or neither',
+  ].filter(Boolean) as string[];
 
   const runLiveSearch = async (query: string) => {
     if (!query.trim()) return;
-    setSearching(true); setSearchErr('');
+    setSearching(true); setSearchErr(''); setNoneFor('');
     try {
       const { hits: res, note } = await searchJapan(query, googleKey);
       setLiveHits(res);
       setSearchNote(note ?? '');
-      if (!res.length) setSearchErr(`No results found in Japan for "${query.trim()}".`);
+      if (!res.length) setNoneFor(query.trim());
     } catch (e) {
       setSearchErr((e as Error).message);
     } finally {
@@ -191,6 +203,12 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
           )}
           {searchNote && <p className="note" role="status">{searchNote}</p>}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
+          {noneFor && noneFor === q.trim() && !hits.length && (
+            <div className="empty" role="status">
+              <p style={{ margin: '0 0 8px' }}>No place called “{noneFor}” in Japan. Check the spelling, or add it yourself.</p>
+              <button type="button" className="btn" onClick={() => { setOwn({ ...own, name: noneFor }); setMode('own'); }}>Add “{noneFor}” as a custom place</button>
+            </div>
+          )}
 
           {!q.trim() && CityIdeas && trip && onTrip && onAddIdea && (
             <div style={{ marginTop: 12 }}><CityIdeas trip={trip} apiKey={apiKey} onAdd={onAddIdea} onTrip={onTrip} /></div>
@@ -239,7 +257,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               </div>
             ))}
             {!q.trim() && otherCities.length > 0 && <p className="note">Type a city to see places in {otherCities.slice(0, 2).join(', ')}{otherCities.length > 2 ? ` and ${otherCities.length - 2} more cities` : ''}.</p>}
-            {q.trim() && !hits.length && !liveHits.length && <div className="empty">No built-in match for “{q}”. Press Enter to search Japan or add a custom place.</div>}
+            {q.trim() && !hits.length && !liveHits.length && noneFor !== q.trim() && !searching && <div className="empty">“{q}” isn't in the built-in list. Press Search to look across Japan.</div>}
           </div>
           <button className="ghost" data-wide="true" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Custom place or map pin</button>
         </div>
@@ -270,6 +288,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
           )}
           {searchNote && <p className="note" role="status">{searchNote}</p>}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
+          {noneFor && <p className="note" role="status">No place called “{noneFor}” found in Japan. Set its position by tapping the map, or type the latitude and longitude.</p>}
           <label className="fr"><span>Name</span><input value={own.name} maxLength={120} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
           <div className="fr"><span>Position</span>
             <div className="two">
@@ -294,7 +313,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
           </div>
           {(own.fixedDate || own.fixedTime) && <button type="button" className="linkbtn" style={{ margin: '0 0 6px 104px', fontSize: 13 }} onClick={() => setOwn({ ...own, fixedDate: '', fixedTime: '', booked: false })}>Clear set time</button>}
           {own.fixedDate && own.fixedTime && <label className="fr"><span>Booked ahead</span><input type="checkbox" aria-label="Booked ahead (shows as a ticket)" checked={own.booked} onChange={(e) => setOwn({ ...own, booked: e.target.checked })} /></label>}
-          {!ownOk && own.name && <p className="note">Needs a name, a valid map position, opening time before closing time (or both blank for 24h), and a complete date and time if one is set.</p>}
+          {!ownOk && own.name && <p className="note" role="status" style={{ color: 'var(--warn-ink)' }}>Still needs {ownProblems.join('; ')}.</p>}
         </div>
       )}
     </Sheet>

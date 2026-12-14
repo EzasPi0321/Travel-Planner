@@ -600,7 +600,7 @@ export const Bucket = memo(function Bucket({
   const places = ids.map((id) => trip.places.find((p) => p.id === id)).filter((p): p is Place => !!p);
   return (
     <section className="day" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} aria-label={title}>
-      <h3><span className="dot" style={{ background: tone === 'warn' ? 'var(--err)' : '#736E65' }} /><span>{title}</span>{places.length > 0 && <span className="cnt num">{places.length}</span>}</h3>
+      <h3><span className="dot" style={{ background: tone === 'warn' ? 'var(--err)' : '#625D55' }} /><span>{title}</span>{places.length > 0 && <span className="cnt num">{places.length}</span>}</h3>
       <div className="note" style={{ marginBottom: 4 }}>{note}</div>
       {places.map((p) => (
         <div key={p.id} className="stop" draggable onDragStart={(e) => e.dataTransfer.setData('text/place', p.id)} style={{ gridTemplateColumns: '1fr auto' }}>

@@ -248,3 +248,13 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   them. Order within a day now changes by dragging (laptop), "Re-order this day" on a broken day, or Auto-plan.
 
 - **Phone map top (fixed):** the day chips' bigger tap areas stuck out of their row, so the row could be dragged up and down and the chips ended up half hidden. The row now scrolls sideways only. On notched iPhones the chip row now sits below the clock, and the strip under the clock is solid paper, so iOS's blur at the top edge has no map to smear. Not checked on a real iPhone: the desktop browser has no notch.
+
+- **UX audit fixes (15 Dec):**
+  - **Personal link and invite sheets:** Escape or a tap outside no longer throws the trip link away; you leave only by a named button ("Not you? Join as someone else", "Not now, open my own trip").
+  - **Place form:** it lists only what is still missing, including a stop length outside 10 minutes to 10 hours. The server now refuses a stop shorter than 5 minutes.
+  - **Touch screens:** icons and chips answer a 44px thumb.
+  - **Grey text:** darkened from #736E65 to #625D55 in the theme, now at least 4.5:1 on every tinted row.
+  - **Small type:** none below 11px.
+  - **Chat box:** shows the same focus ring as the other boxes.
+  - **Search:** one no-results message with an "Add as a custom place" button.
+  - **Hotel finder:** says what to do when it has nothing to suggest.

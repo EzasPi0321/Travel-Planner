@@ -10,9 +10,11 @@ interface SheetProps {
   narrow?: boolean;
   open?: boolean;
   bodyClass?: string;
+  /** false: Escape and a tap outside do nothing and there is no close button, for a sheet whose only way out must be a named choice */
+  dismissable?: boolean;
 }
 
-export function Sheet({ title, eyebrow, onClose, children, foot, narrow = true, open = true, bodyClass = 'sb' }: SheetProps) {
+export function Sheet({ title, eyebrow, onClose, children, foot, narrow = true, open = true, bodyClass = 'sb', dismissable = true }: SheetProps) {
   const [entered, setEntered] = useState(false);
   const scrimRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -46,7 +48,7 @@ export function Sheet({ title, eyebrow, onClose, children, foot, narrow = true, 
     if (!open) return;
     const k = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (dismissable) onClose();
         return;
       }
       if (e.key === 'Tab' && sheetRef.current) {
@@ -69,17 +71,17 @@ export function Sheet({ title, eyebrow, onClose, children, foot, narrow = true, 
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [open, onClose]);
+  }, [open, onClose, dismissable]);
 
   const isOpen = open && entered;
   return (
     <>
-      <div ref={scrimRef} className="scrim" data-open={isOpen ? 'true' : 'false'} aria-hidden={!open} onClick={open ? onClose : undefined} />
+      <div ref={scrimRef} className="scrim" data-open={isOpen ? 'true' : 'false'} aria-hidden={!open} onClick={open && dismissable ? onClose : undefined} />
       <section ref={sheetRef} className={`sheet ${narrow ? 'narrow' : ''}`} data-open={isOpen ? 'true' : 'false'}
         role="dialog" aria-modal="true" aria-hidden={!open} aria-label={typeof title === 'string' ? title : eyebrow}>
         <div className="sh">
           <div>{eyebrow && <div className="sh-sub">{eyebrow}</div>}<b>{title}</b></div>
-          <button className="xbtn" onClick={onClose} aria-label="Close"><IX /></button>
+          {dismissable && <button className="xbtn" onClick={onClose} aria-label="Close"><IX /></button>}
         </div>
         <div className={bodyClass}>{children}</div>
         {foot && <div className="sf">{foot}</div>}

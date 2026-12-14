@@ -5,7 +5,7 @@
   --soft: var(--color-background-muted, #EDE9E0);
   --ink: var(--color-text-primary, #161920);
   --mute: var(--color-text-secondary, #4B4740);
-  --subtle: var(--color-icon-secondary, #736E65);
+  --subtle: var(--color-icon-secondary, #625D55);
   --accent: var(--color-accent, #1F4B8E);
   --accent-hover: #17396E;
   --accent-soft: #EBF0F7;
@@ -726,7 +726,7 @@ h2:first-child { margin-top: 0; }
   right: 8px;
   bottom: 4px;
   z-index: 400;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--mute);
   background: rgba(255, 255, 255, 0.78);
   padding: 1px 6px;
@@ -834,7 +834,7 @@ h2:first-child { margin-top: 0; }
 @media (max-width: 380px) {
   .trip-tabs { padding: 0 6px; }
   .trip-tabs .astryx-tab { padding: 0 8px; }
-  .trip-tabs .cnt { margin-left: 3px; padding: 0 4px; font-size: 10px; }
+  .trip-tabs .cnt { margin-left: 3px; padding: 0 4px; font-size: 11px; }
   .hotel-bar { padding: 8px 16px; font-size: 12.5px; }
   .hotel-drawer, .pad, .day { padding-left: 16px; padding-right: 16px; }
   .map-hud { top: calc(8px + env(safe-area-inset-top, 0px)); right: 8px; }
@@ -920,7 +920,7 @@ h2:first-child { margin-top: 0; }
 .thread li:first-child { border-top: 0; }
 .thread p { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
 .talk-input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; min-height: 40px; background: var(--paper); }
-.talk-input:focus { border-color: var(--accent); outline: none; }
+.talk-input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px rgba(31, 75, 142, 0.14); }
 
 /* "Before you go" checklist (src/features/checklist) */
 .checklist { margin-top: 20px; }
@@ -1056,6 +1056,8 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
   .day > h3 .linkbtn::after, .hud-pill::after, .stop .dir::after, .stop .acts button::after, .day-swap button::after, .stop .tags button::after { content: ''; position: absolute; inset: -8px -6px; }
   .day > h3 { gap: 6px 8px; }
   .hud-pill { min-height: 32px; }
+  /* touch screens: small icons and chips answer a full 44px thumb, not 40px */
+  .xbtn::before, .icon-btn::before, .chip::before, .dir::before, .tag.meal::before, .group-btn::before { width: max(100%, 44px); height: max(100%, 44px); }
   /* inside the row: the pill is already 32px tall, so its tap area stays within the row's padding */
   .hud-pill::after { inset: -3px -2px; }
   .dur-pick { min-height: 32px; }

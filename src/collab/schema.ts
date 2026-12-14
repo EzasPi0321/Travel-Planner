@@ -20,7 +20,7 @@ const placeFields = {
   name: z.string().trim().min(1).max(120),
   city: text(80).optional(),
   area: text(80).optional(),
-  dur: z.number().min(0).max(24 * 60),
+  dur: z.number().min(5).max(24 * 60), // a stop shorter than 5 minutes is a typo, and 0 broke the day's timing
   open: hm.optional(),
   close: hm.optional(),
   closedDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),

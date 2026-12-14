@@ -323,7 +323,9 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
     const activeColors = activeMembers(preview).map((m) => m.color);
     if (!me || preview.removed?.includes(me.id)) setColor((cur) => (activeColors.includes(cur) ? pickColor(activeColors) : cur));
   }, [preview, me]);
-  const self = asMember ? people.find((m) => m.id === asMember) : undefined;
+  // "Not you?" on a personal link: show the normal join form instead
+  const [notMe, setNotMe] = useState(false);
+  const self = asMember && !notMe ? people.find((m) => m.id === asMember) : undefined;
   const twin = !self && name.trim() ? people.find((m) => (!canReuseMe || m.id !== me?.id) && m.name.trim().toLowerCase() === name.trim().toLowerCase()) : undefined;
 
   if (!preview && error) {
@@ -340,8 +342,9 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   };
   if (self) {
     return (
-      <Sheet open={open} eyebrow="Your personal link" title={`Continue as ${self.name}`} onClose={onClose}
-        foot={<button className="btn" disabled={busy} onClick={() => go({ id: self.id, name: self.name, color: self.color })}>{busy ? 'Opening…' : `Continue as ${self.name}`}</button>}>
+      // Escape or a stray tap must not throw the link away: on a phone it is the only way back into the trip
+      <Sheet open={open} eyebrow="Your personal link" title={`Continue as ${self.name}`} onClose={onClose} dismissable={false}
+        foot={<><button className="ghost" disabled={busy} onClick={() => setNotMe(true)}>Not you? Join as someone else</button><button className="btn" disabled={busy} onClick={() => go({ id: self.id, name: self.name, color: self.color })}>{busy ? 'Opening…' : `Continue as ${self.name}`}</button></>}>
         <div className="pad">
           <div className="invite"><Avatar m={self} size={32} /><p style={{ margin: 0 }}>This device joins <b>{preview!.trip.name}</b> as you, {self.name}. Your comments and costs stay as one person.</p></div>
           {(error || err) && <div className="notes"><p>{error || err}</p></div>}
@@ -350,8 +353,8 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
     );
   }
   return (
-    <Sheet open={open} eyebrow="You're invited" title={preview ? `Join ${preview.trip.name}` : 'Opening the trip…'} onClose={onClose}
-      foot={<button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(canReuseMe ? { ...me!, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joining…' : twin ? `Join as a second ${name.trim()}` : 'Join the trip'}</button>}>
+    <Sheet open={open} eyebrow="You're invited" title={preview ? `Join ${preview.trip.name}` : 'Opening the trip…'} onClose={onClose} dismissable={false}
+      foot={<><button className="ghost" disabled={busy} onClick={onClose}>Not now, open my own trip</button><button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(canReuseMe ? { ...me!, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joining…' : twin ? `Join as a second ${name.trim()}` : 'Join the trip'}</button></>}>
       <div className="pad">
         {preview && (
           <div className="invite">

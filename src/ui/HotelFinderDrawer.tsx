@@ -58,6 +58,7 @@ export function HotelFinderDrawer({ trip, apiKey, open, onToggle, onLinkKey, onA
             </button>}
           </div>
           {aiHotelErr && <p className="note" style={{ color: 'var(--err)' }}>{aiHotelErr}</p>}
+          {!hotelAdvice.length && <p className="note" style={{ margin: '4px 0 0' }}>Put a few stops on your days first. Then this suggests an area to stay near each city's stops, with Booking.com and Trip.com links.</p>}
           {hotelAdvice.map((s, idx) => (
             <div key={idx} className="stop" style={{ gridTemplateColumns: '1fr', gap: 4 }}>
               <div className="n"><b>{s.hotelIdea}</b> <small>{s.city} · {fmtDay(s.checkIn)} – {fmtDay(s.checkOut)}</small></div>

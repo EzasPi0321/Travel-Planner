@@ -68,7 +68,7 @@ export function useTripMapData({ viewTrip, sims, byId, focusDay, hotPlace, group
       outPins.push({
         id,
         pos: p,
-        color: off ? '#C83E2B' : by ? by.color : '#736E65',
+        color: off ? '#C83E2B' : by ? by.color : '#625D55',
         text: off ? '!' : by ? (by.name.trim()[0] ?? '').toUpperCase() : '',
         label: p.name,
         kind: 'wish',
