@@ -246,3 +246,5 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   the sheet's small print names both on an iPhone. Other phones and laptops still get one Google Maps button.
 - **Stop menu (10 Dec, owner's call):** "Earlier in the day" and "Later in the day" removed; the owner would not use
   them. Order within a day now changes by dragging (laptop), "Re-order this day" on a broken day, or Auto-plan.
+
+- **Phone map top (fixed):** the day chips' bigger tap areas stuck out of their row, so the row could be dragged up and down and the chips ended up half hidden. The row now scrolls sideways only. On notched iPhones the chip row now sits below the clock, and the strip under the clock is solid paper, so iOS's blur at the top edge has no map to smear. Not checked on a real iPhone: the desktop browser has no notch.
