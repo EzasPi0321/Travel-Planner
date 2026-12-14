@@ -1,3 +1,4 @@
+import { cityTitle, codesNamed, fmtPrice, legRows } from './flightFormat';
 import { useRef, useState } from 'react';
 import type { Booking, Trip } from '../types';
 import { fmtDay } from '../dates';
@@ -147,8 +148,9 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
         <div key={b.id} className="bk">
           <span className="ic" style={{ background: 'var(--accent)' }}><IPlane /></span>
           <div>
-            <b>{bookingTitle(b)}</b> {b.ref && <span className="code">{b.ref}</span>}
-            {b.detail && <div className="note" style={{ margin: 0 }}>{b.detail}</div>}
+            {/* cities first, then how many flights and what it cost: the reference and flight numbers are details, below */}
+            <b>{cityTitle(bookingTitle(b))}</b>
+            <div className="note" style={{ margin: 0 }}>{(() => { const n = legRows(b.events).length; return `${n} ${n === 1 ? 'flight' : 'flights'}`; })()}{b.price ? <> · total <span className="num">{fmtPrice(b.price)}</span></> : ''}</div>
             {grouped && (
               <div className="samples" style={{ margin: '6px 0 2px' }} role="group" aria-label={`Who is on ${bookingTitle(b)}`}>
                 {members.map((m) => { const on = onIt(b, m.id); return (
@@ -157,16 +159,29 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
                 ); })}
               </div>
             )}
-            <div className="d">
-              {/* one line per flight (leave → land), and past two legs the rest fold away: a 4-leg trip filled the screen */}
-              {(() => {
-                const lines = legLines(b.events);
-                const row = (t: string, i: number) => <div key={i}>{t}</div>;
-                return lines.length <= 2 ? lines.map(row) : <>{lines.slice(0, 1).map(row)}
-                  <details className="more-legs"><summary>{lines.length - 1} more flights</summary>{lines.slice(1).map(row)}</details></>;
-              })()}
-              {b.price && <div>{b.price}</div>}
-            </div>
+            {(() => {
+              // one short row per flight, aligned like a timetable: date, then where and when it leaves and lands, then the flight number
+              const rows = legRows(b.events);
+              const named = codesNamed(rows);
+              return (
+                <div className="flight-legs">
+                  <div className="legs" role="list" aria-label={`Flights on ${cityTitle(bookingTitle(b))}`}>
+                    {rows.map((r, i) => (
+                      <div key={i} className="leg" role="listitem">
+                        <span className="num leg-day">{r.day.replace(/^\w+,\s*/, '')}</span>
+                        <span className="num">{r.from} {r.leaves ?? ''} → {r.to} {r.lands ?? ''}{r.nextDay && <sup title="the next day"> +1</sup>}</span>
+                        <span className="leg-no">{r.no ?? ''}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="note leg-foot">
+                    {/* a narrow card has no room for the flight-number column: the numbers move down here */}
+                    {rows.some((r) => r.no) && <span className="leg-nos">Flights {rows.map((r) => r.no).filter(Boolean).join(', ')}. </span>}
+                    {named}{named && b.ref ? ' · ' : ''}{b.ref && <>Booking ref <span className="num">{b.ref}</span></>}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
           <button className="icon-btn" aria-label={`Remove ${bookingTitle(b)}`} onClick={() => onRemoveBooking(b)}><ITrash /></button>
         </div>

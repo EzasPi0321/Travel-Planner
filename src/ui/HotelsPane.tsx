@@ -1,3 +1,4 @@
+import { fmtPrice } from './flightFormat';
 import { useRef, useState } from 'react';
 import { fmtDay, tripDays } from '../dates';
 import { newId, resolveHotelPos } from '../import/toBookings';
@@ -244,7 +245,7 @@ export function HotelsPane({
           </div>
         ) : null}
 
-        <h2>Hotels &amp; stays</h2>
+        <h2>Hotels and stays</h2>
         {hotelList(trip).length ? hotelList(trip).map(({ b, ci, co, nights, placeholder }) => (
           <div key={b.id} className="bk">
             <span className="ic" style={{ background: placeholder ? 'var(--mute)' : 'var(--ok)' }}><IBed /></span>
@@ -255,7 +256,7 @@ export function HotelsPane({
                 <div>Check in from <span className="num">{ci?.time ?? '15:00'}</span> · check out by <span className="num">{co?.time ?? '11:00'}</span></div>
                 {b.address && <div>{b.address}</div>}
                 {b.pin && <div>PIN <span className="num">{b.pin}</span></div>}
-                {b.price && <div>{b.price}</div>}
+                {b.price && <div>Total <span className="num">{fmtPrice(b.price)}</span></div>}
                 {b.detail && <div>{b.detail}</div>}
               </div>
             </div>

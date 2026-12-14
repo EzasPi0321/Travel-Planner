@@ -267,7 +267,7 @@ export const DayBlock = memo(function DayBlock({
           {/* a landing day starts when you are in from the airport, not at a time you pick */}
           {onStart && !sim.window.notHere && sim.window.start <= dayStartOf(trip, sim.date) && <><StartPick date={sim.date} trip={trip} n={index + 1} onStart={onStart} />{sim.rows.length ? ' · ' : ''}</>}
           {sim.rows.length ? (() => { const tr = travelSplit(sim); return <span title={`Travel ${hm(tr.total)}: ${hm(tr.transport)} on transport, ${hm(tr.walk)} walking`}>
-            {tr.total ? <><b className="num">{dur(tr.total)}</b> travel</> : 'No travel'}{sim.yen ? <> · <span className="num">¥{sim.yen.toLocaleString()}</span></> : ''}</span>; })() : ''}
+            {tr.total ? <><span className="num">{dur(tr.total)}</span> travel</> : 'No travel'}{sim.yen ? <> · <span className="num">¥{sim.yen.toLocaleString()}</span></> : ''}</span>; })() : ''}
           {routes.length > 0 && (
             <>
               {' · '}
@@ -351,7 +351,7 @@ export const DayBlock = memo(function DayBlock({
           {items.filter((it) => it.at < 0).map((it) => it.node)}
           {/* a move day: the ride to the new hotel comes first, then the bags are dropped and the day starts there */}
           {sim.pre && <>
-            <div className={`leg ${sim.pre.leg.walk ? 'walk' : ''}`}>leave <b>{toHM(sim.window.start)}</b> → <b>{toHM(sim.pre.at)}</b> · {modeLabel(sim.pre.leg.mode)} {sim.pre.leg.min} min{sim.pre.leg.yen ? ` · ¥${sim.pre.leg.yen.toLocaleString()}` : ''} to {sim.pre.to.name}</div>
+            <div className={`leg ${sim.pre.leg.walk ? 'walk' : ''}`}>leave <b>{toHM(sim.window.start)}</b> → <b>{toHM(sim.pre.at)}</b> · {modeLabel(sim.pre.leg.mode)} {dur(sim.pre.leg.min)}{sim.pre.leg.yen ? ` · ¥${sim.pre.leg.yen.toLocaleString()}` : ''} to {sim.pre.to.name}</div>
             <div className="stop bkg"><div className="t">{toHM(sim.pre.at)}</div><div><div className="n"><b>Drop your bags</b><small>{sim.pre.to.name} · check-in later</small></div></div><div /></div>
           </>}
           {items.filter((it) => it.at >= 0).map((it) => it.node)}
@@ -455,7 +455,8 @@ const StopRow = memo(function StopRow({
   const [durOpen, setDurOpen] = useState(false);
   const tags: ReactNode[] = [];
   // only a time that is on a ticket or booking says Ticket; a time the group just set (a sunset, an early start) says so plainly
-  if (p.fixed) tags.push(<span key="f" className="meta-inline lock">{p.booked ? 'Ticket' : 'Set time'} {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
+  // the day is already in the header: name its date only when the set time is on another day
+  if (p.fixed) tags.push(<span key="f" className="meta-inline lock">{p.booked ? 'Ticket for' : 'Set for'} {p.fixed.date !== date ? `${fmtDay(p.fixed.date)} ` : ''}<span className="num">{p.fixed.time}</span></span>);
   // a stop that has to be reserved says whether it is, so what is left to book shows while looking at a day
   if (p.reservation) tags.push(p.reservation.status === 'booked'
     ? <span key="r" className="tag resv-booked"><ICheck />Booked</span>
@@ -466,7 +467,7 @@ const StopRow = memo(function StopRow({
     else tags.push(<span key={pr} className="tag warn">{pr === 'too-late' ? `Closes at ${toHM(closeMin(p) % 1440)}, before you finish` : PROBLEM[pr]}</span>);
   });
   // no "Open on Tue" tag when all is well: a tag only appears when there is something to act on (a closed day shows as a problem)
-  if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {r.wait} min{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
+  if (r.wait >= 10) tags.push(<span key="w" className="meta-inline">Wait {dur(r.wait)}{p.open && r.start === toMin(p.open) ? ' for opening' : ''}</span>);
   if (meal && FEATURES.food) {
     tags.push(
       <button key="m" className="tag meal" onClick={() => onFood(p, meal, meal === 'lunch' ? Math.max(r.end, 11 * 60 + 30) : Math.max(r.end, 18 * 60), date)}>
@@ -479,7 +480,7 @@ const StopRow = memo(function StopRow({
     <>
       {!r.leg.none && <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
         {j === 0 ? <>leave <b className="num">{toHM(leaveAt)}</b> → <b className="num">{toHM(r.arrive)}</b> · </> : ''}
-        {modeLabel(r.leg.mode)} · <span className="num">{r.leg.min}m{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}</span>
+        {modeLabel(r.leg.mode)} · <span className="num">{dur(r.leg.min)}{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}</span>
       </div>}
       <div
         className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`}
@@ -499,7 +500,7 @@ const StopRow = memo(function StopRow({
       >
         <div className="t num">
           <span className="stop-clock">{clock(r.start)}</span>
-          <span className="stop-num" aria-label={`Stop ${j + 1} on the map`}>{String(j + 1).padStart(2, '0')}</span>
+          <span className="stop-num" aria-label={`Stop ${j + 1} on the map`}>{j + 1}</span>
         </div>
         <div>
           <div className="n">{p.name}<small>{p.area ? `${p.area} · ` : ''}{onDur && !PHONE ? (

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DaySim, Row } from '../plan/schedule';
 import type { ISODate, LatLng } from '../types';
-import { toHM } from '../dates';
+import { dur, toHM } from '../dates';
 import { modeLabel } from '../plan/geo';
 import { INav, Spinner } from './icons';
 import { Expander, useDelayedBusy } from './motion';
@@ -95,8 +95,8 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
   const go = then ?? row;
   // when the countdown below is for the next stop, it gives the time to leave (with time to find the entrance): one leave time, not two
   const counted = !!deadline && !!then && deadline.name === then.place.name;
-  const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}${counted ? '' : `, leave ${toHM(then.arrive - then.leg.min)}`} · ${modeLabel(then.leg.mode)} ${then.leg.min}m` : `until ${clock(up.row.end)} · last stop today`)
-    : up.kind === 'next' ? `${toHM(up.row.start)}${up.row.leg.none ? '' : ` · ${modeLabel(up.row.leg.mode)} ${up.row.leg.min}m`}`
+  const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}${counted ? '' : `, leave ${toHM(then.arrive - then.leg.min)}`} · ${modeLabel(then.leg.mode)} ${dur(then.leg.min)}` : `until ${clock(up.row.end)} · last stop today`)
+    : up.kind === 'next' ? `${toHM(up.row.start)}${up.row.leg.none ? '' : ` · ${modeLabel(up.row.leg.mode)} ${dur(up.row.leg.min)}`}`
     : flightLater ? `${flightLater.name[0].toUpperCase()}${flightLater.name.slice(1)} at ${flightLater.time}`
     : up.tomorrow ? `Next day starts with ${up.tomorrow.row.place.name} at ${toHM(up.tomorrow.row.start)}` : 'That was the last stop of the trip';
   // the list's day headers stick just under this row: tell the list how tall it is

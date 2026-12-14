@@ -258,3 +258,12 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   - **Chat box:** shows the same focus ring as the other boxes.
   - **Search:** one no-results message with an "Add as a custom place" button.
   - **Hotel finder:** says what to do when it has nothing to suggest.
+
+- **Information presentation fixes (15 Dec):**
+  - **Flight card:** now leads with cities ("Sydney ⇄ Tokyo") and "4 flights · total A$934.02", then one timetable row per flight. A "+1" marks a next-day landing. Airport codes are named once underneath, with the booking reference. On a phone the flight numbers move into that line, so each row stays one line.
+  - **Lengths of time:** written one way everywhere ("45 min", "1h", "2h 05m").
+  - **Prices:** read from a booking show as A$ / US$ / ¥.
+  - **Day header:** travel time is no longer bold.
+  - **Stop numbers:** outlined, and filled only when that stop is picked.
+  - **Set time:** "Ticket for 12:30" / "Set for 12:30", with a date only when it is another day.
+  - **Wording:** plainer exchange-rate note; "Hotels and stays".

@@ -237,7 +237,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
       {(['AUD', 'USD'] as Currency[]).map((c) => (
         <RateInput key={`${c}-${w.rates[c]}`} c={c} value={w.rates[c]} onSet={(v) => { if (v !== w.rates[c]) setW({ ...w, rates: { ...w.rates, [c]: v } }); }} />
       ))}
-      <p className="note">Fallback JPY rates when offline; live daily rates convert to AUD automatically.</p>
+      <p className="note">These rates are used only when you're offline. Online, each cost uses that day's published rate.</p>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 // A connection (land at CAN, fly on from CAN the same day) reads as one row in the day, not two.
 import type { Booking, BookingEvent } from '../types';
+import { dur } from '../dates';
 
 /** The airport a flight event names: "CZ302 lands at CAN" and "CZ385 from CAN" both give "CAN". */
 export function airportOf(e: Pick<BookingEvent, 'type' | 'where'>): string | null {
@@ -44,6 +45,6 @@ export function tripConnections(bookings: Booking[]): { changeAt: Map<BookingEve
 
 /** "at CAN · CZ385 leaves 08:50, 3h 45m later" */
 export function changeText(c: Change): string {
-  const wait = `${Math.floor(c.wait / 60) ? `${Math.floor(c.wait / 60)}h ` : ''}${String(c.wait % 60).padStart(2, '0')}m`;
+  const wait = dur(c.wait);
   return `at ${c.airport} · ${c.flight ? `${c.flight} leaves` : 'next flight'} ${c.leaves}, ${wait} later`;
 }

@@ -1081,8 +1081,9 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 /* each stop carries its 2-digit station index on the map, in its day's JR line colour */
 .stop .t { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .stop-clock { line-height: 1.2; }
-.stop-num { font-family: var(--mono); display: inline-grid; place-items: center; min-width: 22px; height: 17px; padding: 0 5px; border-radius: 4px; background: var(--day-color, var(--accent)); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
-.stop.hot .stop-num { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--day-color, var(--accent)); }
+/* the stop's number matches its map pin, but stays quieter than the time above it: outlined, filled only when the stop is picked */
+.stop-num { font-family: var(--mono); display: inline-grid; place-items: center; min-width: 18px; height: 17px; padding: 0 4px; border-radius: 4px; background: transparent; color: var(--day-color, var(--accent)); border: 1px solid currentColor; font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stop.hot .stop-num { background: var(--day-color, var(--accent)); color: #fff; border-color: var(--day-color, var(--accent)); }
 @media (pointer: coarse) { .stop { cursor: pointer; } }
 
 /* food rows & searches near a stop */
@@ -1226,3 +1227,21 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 }
 /* a day Auto-Plan leaves as it is */
 .day-lock { font-weight: 600; color: var(--ink); }
+
+/* flight card: one timetable row per flight */
+.legs { display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; margin: 6px 0 2px; font-size: 12.5px; }
+/* one line per flight even on a small phone: the route never wraps, the flight number gives way first */
+.leg > span:nth-child(2) { white-space: nowrap; }
+.leg { display: contents; }
+.legs .num { font-family: var(--sans); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.leg-day { color: var(--mute); white-space: nowrap; }
+.leg-no { color: var(--subtle); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; text-align: right; align-self: center; }
+.leg sup { font-size: 11px; color: var(--warn-ink); }
+.leg-foot { margin: 4px 0 0; }
+.flight-legs { container-type: inline-size; }
+.leg-nos { display: none; }
+@container (max-width: 280px) {
+  .legs { grid-template-columns: auto minmax(0, 1fr); }
+  .leg-no { display: none; }
+  .leg-nos { display: inline; }
+}

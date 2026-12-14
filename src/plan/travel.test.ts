@@ -33,8 +33,8 @@ describe('travel time', () => {
   });
 
   it('T2 short times read as minutes, an hour or more as hours and minutes', () => {
-    expect(dur(45)).toBe('45m');
-    expect(dur(60)).toBe('1h 00m');
+    expect(dur(45)).toBe('45 min');
+    expect(dur(60)).toBe('1h');
     expect(dur(125)).toBe('2h 05m');
   });
 });

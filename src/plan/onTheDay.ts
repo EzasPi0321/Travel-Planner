@@ -2,7 +2,7 @@
 // running-late check. The app does not know where you are: it knows the plan and the phone's clock. When the clock
 // says you should already have left a stop, it asks; your answer pushes the rest of the day back.
 import type { ISODate, Trip } from '../types';
-import { toHM, toMin } from '../dates';
+import { dur, toHM, toMin } from '../dates';
 import { BEFORE_FLIGHT, type DaySim, type Row } from './schedule';
 import { crowKm, modeLabel } from './geo';
 import type { LatLng } from '../types';
@@ -73,7 +73,7 @@ export function countdownText(d: Deadline & { left: number; now: number }): stri
     return `${at} · leave now, there ${toHM(there)} (${after > 0 ? `${after} min late` : 'just in time'}) · ${d.how}`;
   }
   if (d.left === 0) return `${at} · leave now (${d.how})`;
-  const left = d.left >= 60 ? `${Math.floor(d.left / 60)}h ${String(d.left % 60).padStart(2, '0')}m` : `${d.left} min`;
+  const left = dur(d.left);
   return `${at} · leave by ${toHM(d.leaveBy)}, in ${left} (${d.how})`;
 }
 
