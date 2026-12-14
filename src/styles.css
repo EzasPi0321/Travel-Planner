@@ -992,8 +992,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
 button.day-note { cursor: text; }
 .day-note-wrap { position: relative; }
 .day-note-wrap .day-note { padding-right: 40px; }
-.day-note-wrap.shut .day-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.day-note-fold { position: absolute; top: 2px; right: 2px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--mute); cursor: pointer; }
+.day-note-wrap.shut .day-note { min-height: 36px; padding-top: 0; padding-bottom: 0; display: flex; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--mute); cursor: pointer; }
+.day-note-fold { position: absolute; top: 0; right: 2px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--mute); cursor: pointer; }
 .day-note-fold:hover, .day-note-fold:focus-visible { color: var(--ink); background: var(--panel); }
 .day-note-fold svg { transform: rotate(180deg); transition: transform 0.15s ease; }
 .day-note-wrap.shut .day-note-fold svg { transform: none; }

@@ -15,7 +15,7 @@ import { IChevronDown, IMove, INav } from './icons';
 import { changeText, tripConnections } from '../plan/connections';
 import { moveTargets } from '../plan/moveTargets';
 import { todayISO } from './NextUp';
-import { setNotesCollapsed, useNotesCollapsed } from './noteFold';
+import { setNoteFolded, useNoteFolded } from './noteFold';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   arrive: 'Land',
@@ -129,10 +129,8 @@ export const DayBlock = memo(function DayBlock({
   const saveLabel = (v: string) => { setNaming(false); if (v.trim() !== label) onLabel?.(sim.date, v); };
   const [noting, setNoting] = useState(false);
   const dayNote = trip.dayNotes?.[sim.date] ?? '';
-  // notes can be folded to one line for every day at once; a tap on a folded note opens just that one
-  const notesShut = useNotesCollapsed();
-  const [openOne, setOpenOne] = useState(false);
-  const noteShut = notesShut && !openOne;
+  // each day's note folds to one line on its own (kept on this device); a tap on a folded note opens it
+  const noteShut = useNoteFolded(sim.date);
   const saveNote = (v: string) => { setNoting(false); if (v.trim() !== dayNote) onNote?.(sim.date, v); };
   const editNote = () => (PHONE && onNoteSheet ? onNoteSheet(sim.date) : setNoting(true));
   // every flight leg on this day shows, abroad ones too ("Fly out of Sydney"): only legs in Japan shape the plan
@@ -335,14 +333,14 @@ export const DayBlock = memo(function DayBlock({
       ) : dayNote ? (
         <div className={`day-note-wrap ${noteShut ? 'shut' : ''}`}>
           {noteShut
-            ? <button type="button" className="day-note" onClick={() => setOpenOne(true)} title="Show this note in full" aria-label={`Note for Day ${index + 1} (folded): ${dayNote}. Show in full`}>{dayNote}</button>
+            ? <button type="button" className="day-note" onClick={() => setNoteFolded(sim.date, false)} title="Show this note" aria-label={`Note for Day ${index + 1} (folded). Show it`}>Note</button>
             : onNote
               ? <button type="button" className="day-note" onClick={editNote} title={`Edit the note for Day ${index + 1} (clear it to remove)`} aria-label={`Note for Day ${index + 1}: ${dayNote}. Edit`}>{dayNote}</button>
               : <p className="day-note">{dayNote}</p>}
-          <button type="button" className="day-note-fold" aria-pressed={notesShut}
-            onClick={() => { setOpenOne(false); setNotesCollapsed(!notesShut); }}
-            title={notesShut ? 'Show every day note in full' : 'Fold every day note to one line'}
-            aria-label={notesShut ? 'Show all day notes in full' : 'Collapse all day notes'}><IChevronDown /></button>
+          <button type="button" className="day-note-fold" aria-expanded={!noteShut}
+            onClick={() => setNoteFolded(sim.date, !noteShut)}
+            title={noteShut ? 'Show this note in full' : 'Fold this note to one line'}
+            aria-label={noteShut ? `Show the Day ${index + 1} note in full` : `Collapse the Day ${index + 1} note`}><IChevronDown /></button>
         </div>
       ) : null}
       {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
