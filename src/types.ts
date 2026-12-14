@@ -44,6 +44,10 @@ export interface Booking {
   ref?: string;
   price?: string;
   detail?: string;
+  /** a hotel's street address, shown at the top of each day you stay there */
+  address?: string;
+  /** the booking site's PIN for this booking (asked for with the booking number at check-in) */
+  pin?: string;
   events: BookingEvent[];
   /** in a group trip, the members on this booking (a flight); unset means everyone */
   who?: string[];

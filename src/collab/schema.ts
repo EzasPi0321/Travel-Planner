@@ -45,6 +45,8 @@ const bookingSchema = z.object({
   ref: text(80).optional(),
   price: text(80).optional(),
   detail: text(500).optional(),
+  address: text(160).optional(),
+  pin: text(20).optional(),
   events: z.array(z.object({ type: z.enum(['arrive', 'depart', 'checkin', 'checkout']), date: isoDate, time: hm, where: text(120), pos: z.object({ lat, lng }).optional() })).max(20),
   who: z.array(id).min(1).max(30).optional(),
 });

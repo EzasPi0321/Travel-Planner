@@ -6,7 +6,7 @@ import { FEATURES, googleMapsDayRoutes, WAYPOINTS_DESKTOP, WAYPOINTS_PHONE } fro
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
 import { closeMin, dayEndpoints, dayStartOf, LUNCH_MIN, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
-import type { BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
+import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
 import { modeLabel } from '../plan/geo';
@@ -15,6 +15,7 @@ import { IChevronDown, IMove, INav } from './icons';
 import { changeText, tripConnections } from '../plan/connections';
 import { moveTargets } from '../plan/moveTargets';
 import { todayISO } from './NextUp';
+import { setNotesCollapsed, useNotesCollapsed } from './noteFold';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   arrive: 'Land',
@@ -22,6 +23,22 @@ export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   checkin: 'Check in',
   checkout: 'Check out',
 };
+
+/** The hotels a day touches, in the order they happen: the one you check out of, the one you stay in, the one you
+ *  check in to. A move day has two (out of one, into the next). */
+export function dayStays(trip: Pick<Trip, 'bookings'>, date: ISODate): { b: Booking; what: 'out' | 'stay' | 'in'; time: string }[] {
+  const out: { b: Booking; what: 'out' | 'stay' | 'in'; time: string }[] = [];
+  for (const b of trip.bookings) {
+    if (b.kind !== 'hotel') continue;
+    const ci = b.events.find((e) => e.type === 'checkin'), co = b.events.find((e) => e.type === 'checkout');
+    if (!ci || !co) continue;
+    if (co.date === date) out.push({ b, what: 'out', time: co.time });
+    else if (ci.date === date) out.push({ b, what: 'in', time: ci.time });
+    else if (ci.date < date && date < co.date) out.push({ b, what: 'stay', time: '' });
+  }
+  const rank = { out: 0, stay: 1, in: 2 } as const;
+  return out.sort((x, y) => rank[x.what] - rank[y.what]);
+}
 
 /** A phone or tablet: Google Maps there takes 3 stops between the ends of a route, not 9. */
 const PHONE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
@@ -112,6 +129,10 @@ export const DayBlock = memo(function DayBlock({
   const saveLabel = (v: string) => { setNaming(false); if (v.trim() !== label) onLabel?.(sim.date, v); };
   const [noting, setNoting] = useState(false);
   const dayNote = trip.dayNotes?.[sim.date] ?? '';
+  // notes can be folded to one line for every day at once; a tap on a folded note opens just that one
+  const notesShut = useNotesCollapsed();
+  const [openOne, setOpenOne] = useState(false);
+  const noteShut = notesShut && !openOne;
   const saveNote = (v: string) => { setNoting(false); if (v.trim() !== dayNote) onNote?.(sim.date, v); };
   const editNote = () => (PHONE && onNoteSheet ? onNoteSheet(sim.date) : setNoting(true));
   // every flight leg on this day shows, abroad ones too ("Fly out of Sydney"): only legs in Japan shape the plan
@@ -274,6 +295,28 @@ export const DayBlock = memo(function DayBlock({
           <button type="button" className="linkbtn" onClick={() => onReplan(sim.date)}>Re-order this day</button>
         </p>
       )}
+      {(() => {
+        const stays = dayStays(trip, sim.date);
+        if (!stays.length) return null;
+        return (
+          <div className="day-stay" aria-label={`Hotels for Day ${index + 1}`}>
+            {stays.map(({ b, what, time }) => {
+              const pos = b.events.find((e) => e.pos)?.pos;
+              return (
+                <div key={`${b.id}-${what}`} className="day-stay-row">
+                  <div className="day-stay-main">
+                    <span className={`day-stay-what ${what}`}>{what === 'out' ? <>Check out · by <span className="num">{time}</span></> : what === 'in' ? <>Check in · from <span className="num">{time}</span></> : 'Staying at'}</span>
+                    <b>{b.title}</b>
+                    {b.address && <span className="day-stay-addr">{b.address}</span>}
+                    {(b.ref || b.pin) && <span className="day-stay-ref">{b.ref && <>Booking <span className="num">{b.ref}</span></>}{b.ref && b.pin ? ' · ' : ''}{b.pin && <>PIN <span className="num">{b.pin}</span></>}</span>}
+                  </div>
+                  {pos && <button className="dir" onClick={() => onDir({ ...pos, name: b.title })} aria-label={`Directions to ${b.title}`}><INav /><span>Directions</span></button>}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
       {noting ? (
         <textarea
           className="day-note-input"
@@ -290,9 +333,17 @@ export const DayBlock = memo(function DayBlock({
           onBlur={(e) => saveNote(e.currentTarget.value)}
         />
       ) : dayNote ? (
-        onNote
-          ? <button type="button" className="day-note" onClick={editNote} title={`Edit the note for Day ${index + 1} (clear it to remove)`} aria-label={`Note for Day ${index + 1}: ${dayNote}. Edit`}>{dayNote}</button>
-          : <p className="day-note">{dayNote}</p>
+        <div className={`day-note-wrap ${noteShut ? 'shut' : ''}`}>
+          {noteShut
+            ? <button type="button" className="day-note" onClick={() => setOpenOne(true)} title="Show this note in full" aria-label={`Note for Day ${index + 1} (folded): ${dayNote}. Show in full`}>{dayNote}</button>
+            : onNote
+              ? <button type="button" className="day-note" onClick={editNote} title={`Edit the note for Day ${index + 1} (clear it to remove)`} aria-label={`Note for Day ${index + 1}: ${dayNote}. Edit`}>{dayNote}</button>
+              : <p className="day-note">{dayNote}</p>}
+          <button type="button" className="day-note-fold" aria-pressed={notesShut}
+            onClick={() => { setOpenOne(false); setNotesCollapsed(!notesShut); }}
+            title={notesShut ? 'Show every day note in full' : 'Fold every day note to one line'}
+            aria-label={notesShut ? 'Show all day notes in full' : 'Collapse all day notes'}><IChevronDown /></button>
+        </div>
       ) : null}
       {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
       {ep.far && sim.rows.length > 0 && <div className="zone">No hotel booked here yet, so this day starts at its first stop and ends at its last. Book one in Bookings to plan the rides to and from it.</div>}
