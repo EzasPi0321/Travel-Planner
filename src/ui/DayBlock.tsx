@@ -11,7 +11,7 @@ import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
 import { modeLabel } from '../plan/geo';
 import { DAY_NOTE_MAX } from '../plan/trip';
-import { IChevronDown, IMove, INav } from './icons';
+import { ICheck, IChevronDown, IMove, INav } from './icons';
 import { changeText, tripConnections } from '../plan/connections';
 import { moveTargets } from '../plan/moveTargets';
 import { todayISO } from './NextUp';
@@ -72,7 +72,7 @@ export interface DayProps {
   onDragPreview: (to: ISODate | 'wish', i?: number) => void;
   onDragFinish: () => void;
   /** 'length': on a touch screen the stop's length is picked from its menu (an inline picker in the middle of the row got hit by thumbs) */
-  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length') => void;
+  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length' | 'book') => void;
   /** directions to a place; `from` when the start is known (the last stop, for the ride back to the hotel) */
   onDir: (to: LatLng & { name: string }, from?: LatLng & { name: string }) => void;
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => void;
@@ -456,6 +456,10 @@ const StopRow = memo(function StopRow({
   const tags: ReactNode[] = [];
   // only a time that is on a ticket or booking says Ticket; a time the group just set (a sunset, an early start) says so plainly
   if (p.fixed) tags.push(<span key="f" className="meta-inline lock">{p.booked ? 'Ticket' : 'Set time'} {fmtDay(p.fixed.date)} {p.fixed.time}</span>);
+  // a stop that has to be reserved says whether it is, so what is left to book shows while looking at a day
+  if (p.reservation) tags.push(p.reservation.status === 'booked'
+    ? <span key="r" className="tag resv-booked"><ICheck />Booked</span>
+    : <span key="r" className="tag resv-todo">To book</span>);
   r.problems.forEach((pr) => {
     // reached after closing is worse than running over it: say the doors are shut, and when
     if (pr === 'too-late' && r.start >= closeMin(p)) tags.push(<span key={pr} className="tag bad">Closed by the time you arrive (closes {toHM(closeMin(p) % 1440)})</span>);
@@ -523,7 +527,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   const social = useContext(GroupContext);
   const place = trip.places.find((p) => p.id === id);
   const name = place?.name ?? '';
-  const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'length') => () => onMove(id, v);
+  const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'length' | 'book') => () => onMove(id, v);
   // each day says which city it is in, and moving a stop to a day in another city asks first
   const mine = place ? place.city ?? 'Tokyo' : '';
   const talk: DropdownMenuOption[] = social?.talk ? (() => {
@@ -555,6 +559,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
     { id: 'wish', label: 'Wishlist', isDisabled: here === 'wish', onClick: go('wish') },
     { type: 'divider' },
     { id: 'edit', label: 'Edit details…', onClick: go('edit') },
+    { id: 'book', label: place?.reservation ? 'Doesn’t need booking' : 'Needs booking', onClick: go('book') },
     { type: 'divider' },
     { id: 'remove', label: 'Remove from trip', variant: 'destructive', onClick: go('remove') },
   ];

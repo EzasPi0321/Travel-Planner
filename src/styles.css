@@ -517,6 +517,20 @@ h2:first-child { margin-top: 0; }
 .tag.meal { background: var(--paper); border-color: var(--border-ctrl); color: var(--accent); cursor: pointer; font-weight: 500; }
 .tag.fl { background: var(--accent-soft); border-color: rgba(31, 75, 142, 0.22); color: var(--accent); }
 .tag.ht { background: #E9F3EC; border-color: rgba(45, 122, 71, 0.25); color: var(--ok); }
+.tag.resv-todo { background: var(--warn-bg); border-color: rgba(180, 83, 9, 0.35); color: var(--warn-ink); font-weight: 600; }
+.tag.resv-booked { display: inline-flex; align-items: center; gap: 3px; background: #E9F3EC; border-color: rgba(45, 122, 71, 0.25); color: var(--ok); font-weight: 600; }
+.tag.resv-booked svg { width: 12px; height: 12px; }
+.resv-h { display: flex; justify-content: space-between; align-items: baseline; }
+.bk.resv.is-booked { background: var(--panel); }
+.resv-kind { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; background: var(--accent); }
+.resv-kind.meal { background: var(--warn-ink); }
+.resv-kind.ride { background: var(--mute); }
+.resv-kind svg { width: 16px; height: 16px; }
+.bk.resv.is-booked .resv-kind { background: var(--ok); }
+.resv-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.resv-acts .chip { white-space: nowrap; min-height: 36px; }
+.resv-form { margin-top: 8px; }
+.resv-form select, .resv-form input { font: inherit; font-size: 16px; }
 
 .leg { font-family: var(--sans); font-size: 12.5px; color: var(--subtle); padding: 2px 0 4px 60px; font-variant-numeric: tabular-nums; }
 .leg b { color: var(--ink); font-weight: 600; }

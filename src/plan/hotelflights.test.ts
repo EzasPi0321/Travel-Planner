@@ -41,4 +41,13 @@ describe('flying between hotels', () => {
     expect(dayEndpoints(far, '2027-03-16').via?.name).toBe('Kyoto hotel');
     expect(dayEndpoints(far, '2027-03-16').start?.name).toBe('Tokyo hotel');
   });
+  it('F4 a move day with its own booked ride there starts at the old hotel and rides with the booking, not before it', () => {
+    const far = { ...trip([stay('a', 'Tokyo hotel', '2027-03-11', '2027-03-16', TOKYO), stay('d', 'Kyoto hotel', '2027-03-16', '2027-03-20', KYOTO)]),
+      days: { '2027-03-16': ['shink'] },
+      places: [{ id: 'shink', name: 'Shinkansen Tokyo → Kyoto (09:00, 2h15)', lat: 35.68, lng: 139.77, dur: 10, reservation: { kind: 'ride' as const, status: 'todo' as const } }] };
+    const ep = dayEndpoints(far, '2027-03-16');
+    expect(ep.via).toBeUndefined();
+    expect(ep.start?.name).toBe('Tokyo hotel');
+    expect(ep.end?.name).toBe('Kyoto hotel');
+  });
 });

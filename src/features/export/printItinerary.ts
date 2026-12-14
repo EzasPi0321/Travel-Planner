@@ -6,14 +6,13 @@ import { LUNCH_MIN, type Row } from '../../plan/schedule';
 import type { Booking, BookingEvent, ISODate, Trip } from '../../types';
 import { whoOnFlight } from '../../plan/who';
 import { bookingTitle } from '../../import/toBookings';
+import { cleanName, needsBooking } from '../../plan/reservations';
 
 // A printable itinerary to share: at a glance, what is still to book, then each day's stops with times and how to get
 // between them. It is one self-contained HTML page; printItinerary opens the browser's print dialog on it, where
 // "Save as PDF" makes the file.
 
-const BOOK = /^to book\b\s*[·:-]?\s*/i;
 const MEALS = new Set(['breakfast', 'lunch', 'dinner']);
-const isBook = (name: string) => BOOK.test(name);
 const isMeal = (name: string) => MEALS.has(name.trim().toLowerCase());
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -48,20 +47,20 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
     const flights = (events.get(s.date) ?? []).filter(({ e }) => e.type === 'arrive' || e.type === 'depart')
       .sort((x, y) => x.e.time.localeCompare(y.e.time))
       .map(({ e }) => (changeAt.has(e) ? `Change planes ${e.time} ${changeText(changeAt.get(e)!)}` : `${e.type === 'depart' ? 'Fly' : 'Land'} ${e.time} · ${e.where}`));
-    const stops = s.rows.map((r) => r.place.name).filter((n) => !isBook(n) && !isMeal(n));
+    const stops = s.rows.filter((r) => !needsBooking(r.place) && !isMeal(r.place.name)).map((r) => cleanName(r.place.name));
     const shown = Math.max(0, 3 - flights.length), more = stops.length - shown;
     return `<tr><td class=n>${i + 1}</td><td class=dt>${esc(fmtDay(s.date))}</td><td class=lb>${esc(label(s.date))}</td>`
       + `<td>${esc([...flights, ...stops.slice(0, shown)].join(' · '))}${more > 0 ? ` <span class=muted>+${more} more</span>` : ''}</td></tr>`;
   }).join('');
 
-  const toBook = sims.flatMap((s, i) => s.rows.filter((r) => isBook(r.place.name)).map((r) =>
-    `<tr><td class=box></td><td class=n>${i + 1}</td><td class=dt>${esc(fmtDay(s.date))}</td><td>${esc(r.place.name.replace(BOOK, ''))}</td></tr>`)).join('');
+  const toBook = sims.flatMap((s, i) => s.rows.filter((r) => needsBooking(r.place)).map((r) =>
+    `<tr><td class=box></td><td class=n>${i + 1}</td><td class=dt>${esc(fmtDay(s.date))}</td><td>${esc(cleanName(r.place.name))}</td></tr>`)).join('');
   const booked = trip.bookings.map((b) =>
     `<li><b>${esc(bookingTitle(b))}</b>${b.ref ? ` ${esc(b.ref)}` : ''}${b.detail ? ` <span class=muted>${esc(b.detail)}</span>` : ''}${who(b) ? ` · ${esc(who(b)!)}` : ''}</li>`).join('');
 
   const stopRow = (r: Row) => {
-    const name = r.place.name;
-    const book = isBook(name), meal = isMeal(name);
+    const name = cleanName(r.place.name);
+    const book = needsBooking(r.place), meal = isMeal(name);
     const info: string[] = [];
     if (r.place.area && !meal) info.push(esc(r.place.area));
     if (r.place.fee) info.push(`${yen(r.place.fee)} pp`);
@@ -71,7 +70,7 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
     return (leg ? `<tr class=leg><td></td><td colspan=2>↓ ${esc(leg)}</td></tr>` : '')
       + (r.lunch === 'before' ? lunch(r.start - LUNCH_MIN) : '')
       + `<tr class="${book ? 'book' : meal ? 'meal' : ''}"><td class=time>${clock(r.start)}–${clock(r.end)}</td>`
-      + `<td class=name>${book ? '<span class=tag>TO BOOK</span> ' : ''}${esc(book ? name.replace(BOOK, '') : name)}</td>`
+      + `<td class=name>${book ? '<span class=tag>TO BOOK</span> ' : ''}${esc(name)}</td>`
       + `<td class=info>${info.join(' · ')}</td></tr>`
       + (r.lunch === 'after' ? lunch(r.end) : '');
   };

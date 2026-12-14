@@ -1,12 +1,10 @@
 import { useRef, useState } from 'react';
 import { fmtDay, tripDays } from '../dates';
-import { Checklist } from '../features';
 import { newId, resolveHotelPos } from '../import/toBookings';
 import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
 import { pullSyncedTrip, type SyncConfig } from '../sync';
 import type { Booking, Trip } from '../types';
-import { EVENT_LABEL } from './DayBlock';
-import { IBed, ICheck, ICopy, IPlane, ITrash, Spinner } from './icons';
+import { IBed, ICheck, ICopy, ITrash, Spinner } from './icons';
 import { Expander, useDelayedBusy } from './motion';
 import { copyTextFallback } from '../utils/clipboard';
 
@@ -16,7 +14,6 @@ interface Props {
   sync: SyncConfig | null;
   groupActive: boolean;
   groupInboundEmail?: string;
-  resets: number;
   addingHotel: boolean;
   setAddingHotel: (v: boolean) => void;
   /** hint: the suggested area, when the form came from "Add booked" on a suggestion: the hotel's own name is asked for */
@@ -30,13 +27,12 @@ interface Props {
   onFlash: (msg: string) => void;
 }
 
-export function BookingsPane({
+export function HotelsPane({
   trip,
   googleKey,
   sync,
   groupActive,
   groupInboundEmail,
-  resets,
   addingHotel,
   setAddingHotel,
   hotelForm,
@@ -56,7 +52,7 @@ export function BookingsPane({
   const copyTimerRef = useRef<number | undefined>(undefined);
 
   return (
-    <div className="pane" key="bookings">
+    <div className="pane" key="hotels">
       <div className="pad">
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={onOpenImport}>Import email</button>
@@ -249,16 +245,18 @@ export function BookingsPane({
         ) : null}
 
         <h2>Hotels &amp; stays</h2>
-        {trip.bookings.some((b) => b.kind !== 'flight') ? trip.bookings.filter((b) => b.kind !== 'flight').map((b) => (
+        {hotelList(trip).length ? hotelList(trip).map(({ b, ci, co, nights, placeholder }) => (
           <div key={b.id} className="bk">
-            <span className="ic" style={{ background: b.kind === 'flight' ? 'var(--accent)' : 'var(--ok)' }}>
-              {b.kind === 'flight' ? <IPlane /> : <IBed />}
-            </span>
+            <span className="ic" style={{ background: placeholder ? 'var(--mute)' : 'var(--ok)' }}><IBed /></span>
             <div>
-              <b>{b.title}</b> {b.ref && <span className="code">{b.ref}</span>}
+              <b>{b.title}</b> {placeholder ? <span className="tag warn">To book</span> : b.ref && <span className="code">{b.ref}</span>}
               <div className="d">
-                {b.events.map((e, i) => <div key={i}>{EVENT_LABEL[e.type]} {fmtDay(e.date)} {e.time} · {e.where}</div>)}
+                <div>{ci ? fmtDay(ci.date) : '?'} → {co ? fmtDay(co.date) : '?'} · <span className="num">{nights}</span> night{nights === 1 ? '' : 's'}</div>
+                <div>Check in from <span className="num">{ci?.time ?? '15:00'}</span> · check out by <span className="num">{co?.time ?? '11:00'}</span></div>
+                {b.address && <div>{b.address}</div>}
+                {b.pin && <div>PIN <span className="num">{b.pin}</span></div>}
                 {b.price && <div>{b.price}</div>}
+                {b.detail && <div>{b.detail}</div>}
               </div>
             </div>
             <button className="icon-btn" aria-label={`Remove ${b.title}`} onClick={() => onRemoveBooking(b)}>
@@ -266,12 +264,19 @@ export function BookingsPane({
             </button>
           </div>
         )) : <div className="empty">No hotels booked yet</div>}
-        {Checklist && <Checklist key={`todos-${resets}`} />}
       </div>
     </div>
   );
 }
 
+/** the hotels in date order, with their nights; a "not booked yet" stay is a placeholder that keeps the days right */
+export function hotelList(t: Trip) {
+  return t.bookings.filter((b) => b.kind === 'hotel').map((b) => {
+    const ci = b.events.find((e) => e.type === 'checkin'), co = b.events.find((e) => e.type === 'checkout');
+    const nights = ci && co ? Math.max(0, tripDays(ci.date, co.date).length - 1) : 0;
+    return { b, ci, co, nights, placeholder: /not booked/i.test(b.title) };
+  }).sort((x, y) => (x.ci?.date ?? '').localeCompare(y.ci?.date ?? ''));
+}
 const stays = (t: Trip) => t.bookings.filter((b) => b.kind === 'hotel').flatMap((b) => {
   const ci = b.events.find((e) => e.type === 'checkin')?.date, co = b.events.find((e) => e.type === 'checkout')?.date;
   return ci && co ? [{ title: b.title, ci, co }] : [];

@@ -31,12 +31,20 @@ const placeFields = {
   custom: z.boolean().optional(),
   fixed: z.object({ date: isoDate, time: hm }).optional(),
   booked: z.boolean().optional(),
+  reservation: z.object({
+    kind: z.enum(['ticket', 'meal', 'ride']),
+    status: z.enum(['todo', 'booked']),
+    ref: text(80).optional(),
+    pin: text(20).optional(),
+    opens: text(80).optional(),
+    note: text(200).optional(),
+  }).strict().optional(),
   lat,
   lng,
 };
 export const placeSchema = z.object({ id, ...placeFields });
 /** the optional fields a patch may clear */
-export const CLEARABLE = ['city', 'area', 'open', 'close', 'closedDays', 'closedNote', 'meal', 'morning', 'fee', 'custom', 'fixed', 'booked'] as const;
+export const CLEARABLE = ['city', 'area', 'open', 'close', 'closedDays', 'closedNote', 'meal', 'morning', 'fee', 'custom', 'fixed', 'booked', 'reservation'] as const;
 
 const bookingSchema = z.object({
   id,

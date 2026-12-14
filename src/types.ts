@@ -27,6 +27,20 @@ export interface Place extends LatLng {
   fixed?: { date: ISODate; time: HM };
   /** booked ahead: the set time is on a ticket or reservation, so it shows as one */
   booked?: boolean;
+  /** this stop has to be reserved (a ticket, a table, a seat): shown in the Bookings tab */
+  reservation?: Reservation;
+}
+
+export interface Reservation {
+  kind: 'ticket' | 'meal' | 'ride';
+  status: 'todo' | 'booked';
+  /** confirmation or booking number */
+  ref?: string;
+  pin?: string;
+  /** when booking opens, in words: "10 Feb 2027, 10:00 JST" */
+  opens?: string;
+  /** anything to remember when booking: "4 people", "ask about wetsuits" */
+  note?: string;
 }
 
 export type EventType = 'arrive' | 'depart' | 'checkin' | 'checkout';

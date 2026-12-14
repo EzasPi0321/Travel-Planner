@@ -132,8 +132,8 @@ export function placeLunch(arrive: number, start: number, p: Place, fixedToday: 
 
 /** How long a "TO BOOK" journey takes, from the note's own words in brackets: "(~10:00, 2h30, reserve seats)" is 150
  *  minutes, "(9:00, 50 min)" is 50. A note with no length there keeps the stop's own. */
-export function bookedRideMin(name: string): number | null {
-  if (!/^\s*to book\b/i.test(name)) return null;
+export function bookedRideMin(name: string, ride = false): number | null {
+  if (!ride && !/^\s*to book\b/i.test(name)) return null;
   const inside = /\(([^)]*)\)/.exec(name)?.[1] ?? '';
   const hm = /(?:^|[\s,~])(\d{1,2})\s*h(?:\s*(\d{1,2}))?(?![\d:])/i.exec(inside);
   if (hm) return +hm[1] * 60 + (hm[2] ? +hm[2] : 0);
@@ -152,7 +152,7 @@ export function afterRide(raw: Leg, min: number): Leg {
 }
 /** The stop as the day runs it: a booked journey lasts as long as its note says, never less than the stop's own time. */
 const asRun = (p: Place): Place => {
-  const ride = bookedRideMin(p.name);
+  const ride = bookedRideMin(p.name, p.reservation?.kind === 'ride');
   return ride && ride > p.dur ? { ...p, dur: ride } : p;
 };
 
@@ -297,7 +297,10 @@ export function dayEndpoints(t: EndpointTrip, date: ISODate, places?: LatLng[], 
   const start: BasePoint | null = arriving || flying ? fallback : startStay ? { name: startStay.name, ...startStay.pos } : fallback;
   // moving from one city's hotel to another's (or arriving from the start point): the day goes to the new hotel first
   const fromFar = !flying && checkingIn && overnightPrev && overnightPrev !== checkingIn && crowKm(overnightPrev.pos, checkingIn.pos) > FAR_KM;
-  const via: BasePoint | undefined = checkingIn && fromFar ? { name: checkingIn.name, ...checkingIn.pos } : undefined;
+  // a day with its own booked ride there (a Shinkansen, a bus, a ferry) gets to the new hotel by that ride, not by one
+  // worked out before the day's first stop
+  const ownRide = placesOn(t, date).some((p) => p.reservation?.kind === 'ride');
+  const via: BasePoint | undefined = checkingIn && fromFar && !ownRide ? { name: checkingIn.name, ...checkingIn.pos } : undefined;
   // after the last check-out there is no hotel to go back to: the day ends at its last stop
   const lastCheckout = !!overnightPrev && overnightPrev.checkout === date && !stayingTonight;
   const endStay = stayingTonight ?? (lastCheckout ? undefined : overnightPrev);

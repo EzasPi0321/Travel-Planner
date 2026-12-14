@@ -26,7 +26,9 @@ import { createSyncedTrip, joinSyncedTrip, loadSync, pushSyncedTrip, saveSync, t
 import { hostOpenLink, hostTripLine, hostTrips, type HostTrip } from './collab/hostTrips';
 import type { Booking, ISODate, LatLng, Place, Trip } from './types';
 import { FlightsPane } from './ui/FlightsPane';
-import { BookingsPane } from './ui/BookingsPane';
+import { HotelsPane } from './ui/HotelsPane';
+import { ReservationsPane } from './ui/ReservationsPane';
+import { guessKind, setReservation } from './plan/reservations';
 import { Bucket, DayBlock, dayRenderKeys, EVENT_LABEL } from './ui/DayBlock';
 import { HotelFinderDrawer } from './ui/HotelFinderDrawer';
 import { IGear, INav, IUsers, IX } from './ui/icons';
@@ -79,7 +81,7 @@ export function App() {
       ? 'No trip uses this link. Check that it was copied whole, or ask for a new one.'
       : `Can't reach the trip's server at ${s.serverUrl}. The person who shared the link needs to keep it running, and this device has to reach it: the same Wi-Fi, or a public address.`));
   }, []);
-  const [tab, setTab] = useState<'plan' | 'flights' | 'bookings' | 'money'>('plan');
+  const [tab, setTab] = useState<'plan' | 'flights' | 'hotels' | 'bookings' | 'money'>('plan');
   const [modal, setModal] = useState<Modal>(null);
   const [shownModal, setShownModal] = useState<Modal>(null);
   const [banner, setBanner] = useState<{ text: string; undo?: { before: Trip; after: Trip }; settings?: boolean; /** offer to re-plan at this pace */ replan?: 0 | 1 | 2 } | null>(null);
@@ -145,7 +147,7 @@ export function App() {
   const [addingHotel, setAddingHotel] = useState(false);
   // a half-filled hotel form does not wait on the Bookings tab for days: leaving the tab closes it
   const [hotelTab, setHotelTab] = useState(tab);
-  if (hotelTab !== tab) { setHotelTab(tab); if (tab !== 'bookings' && addingHotel) setAddingHotel(false); }
+  if (hotelTab !== tab) { setHotelTab(tab); if (tab !== 'hotels' && addingHotel) setAddingHotel(false); }
   const [hotelForm, setHotelForm] = useState<{ name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string }>({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
   const pullingRef = useRef(false);
 
@@ -363,9 +365,15 @@ export function App() {
   // the day handlers read the trip from here, so they stay the same functions and an edit redraws only the days it changes
   const live = useRef({ trip, byId, group });
   live.current = { trip, byId, group };
-  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length') => {
+  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length' | 'book') => {
     const { trip, byId } = live.current;
     if (to === 'length') { setModal({ kind: 'length', placeId: id }); return; }
+    // "Needs booking" on a stop: it joins the Bookings tab as to book; again takes it off
+    if (to === 'book') {
+      const p = byId.get(id);
+      if (p) update((t) => setReservation(t, id, p.reservation ? null : { kind: guessKind(p), status: 'todo' }));
+      return;
+    }
     if (to === 'edit') {
       const p = byId.get(id);
       if (p) setModal({ kind: 'edit', place: p, picked: null });
@@ -386,7 +394,7 @@ export function App() {
     setBanner({ text: to === 'wish' ? `Moved ${name} to the wishlist.` : `Moved ${name} to Day ${n + 1}.`, undo: { before, after } });
   }, [update]);
 
-  const flightCount = displayTrip.bookings.filter((b) => b.kind === 'flight').length;
+  const toBookCount = displayTrip.places.filter((p) => p.reservation?.status === 'todo').length;
   /** remove a flight or a hotel, with Undo in the banner */
   const removeBookingWithUndo = (b: Booking) => {
     const before = trip;
@@ -790,8 +798,10 @@ export function App() {
 
           <TabList role="tablist" aria-label="Trip sections" className="trip-tabs" hasDivider value={tab} onChange={(v) => setTab(v as typeof tab)}>
             <Tab value="plan" label="Plan" />
-            <Tab value="flights" label="Flights" endContent={flightCount ? <span className="cnt">{flightCount}</span> : undefined} />
-            <Tab value="bookings" label="Bookings" endContent={displayTrip.bookings.length - flightCount ? <span className="cnt">{displayTrip.bookings.length - flightCount}</span> : undefined} />
+            <Tab value="flights" label="Flights" />
+            <Tab value="hotels" label="Hotels" />
+            {/* five tabs fit a phone only with one count: the one to act on, what is still to book */}
+            <Tab value="bookings" label="Bookings" endContent={toBookCount ? <span className="cnt">{toBookCount}</span> : undefined} />
             {ExpensesPane && <Tab value="money" label="Money" />}
           </TabList>
 
@@ -802,14 +812,16 @@ export function App() {
               onAddBookings={(bs) => { onAddBookings(bs); setTab('flights'); }} onRemoveBooking={removeBookingWithUndo} onOpenImport={() => setModal({ kind: 'import' })} /></div>
           ) : tab === 'money' && ExpensesPane ? (
             <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? displayTrip.start} /></div>
-          ) : tab === 'bookings' || (tab === 'money' && !ExpensesPane) ? (
-            <BookingsPane
+          ) : tab === 'bookings' ? (
+            <ReservationsPane trip={displayTrip} resets={resets} onShowDay={showDay}
+              onSet={(id, r) => update((t) => setReservation(t, id, r))} />
+          ) : tab === 'hotels' || (tab === 'money' && !ExpensesPane) ? (
+            <HotelsPane
               trip={displayTrip}
               googleKey={mapsKey}
               sync={sync}
               groupActive={!!group}
               groupInboundEmail={groupApi.inboundEmail}
-              resets={resets}
               addingHotel={addingHotel}
               setAddingHotel={setAddingHotel}
               hotelForm={hotelForm}
@@ -849,7 +861,7 @@ export function App() {
                     // the area is a suggestion, not a hotel: ask for the hotel's own name, and keep the area's position until one is picked
                     setHotelForm({ name: '', hint: s.hotelIdea, lat: String(s.lat), lng: String(s.lng), checkIn: s.checkIn, checkOut: s.checkOut });
                     setAddingHotel(true);
-                    setTab('bookings');
+                    setTab('hotels');
                   }}
                 />
               )}
