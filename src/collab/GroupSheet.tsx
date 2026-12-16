@@ -147,6 +147,9 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   const [leaving, setLeaving] = useState(false);
   /** the member an admin is about to remove: asked once before it happens */
   const [removing, setRemoving] = useState<string | null>(null);
+  /** an admin making a new link: asked once, then busy, then done (the old link no longer works) */
+  const [relink, setRelink] = useState<'' | 'ask' | 'busy' | 'done'>('');
+  const [relinkErr, setRelinkErr] = useState('');
   const linkRef = useRef<HTMLInputElement>(null);
   /** the trip server's Wi-Fi address, for links made on this computer's own address */
   const [lanUrl, setLanUrl] = useState('');
@@ -251,7 +254,25 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
             );
           })}
         </ul>
-        {iAmAdmin && people.length > 1 && <p className="note">As an admin you can make others admins, or remove someone from the trip. Removed people keep nothing but their past costs, which still count when settling up. Anyone with the link could still join again as someone new.</p>}
+        {iAmAdmin && people.length > 1 && <p className="note">As an admin you can make others admins, or remove someone from the trip. Removed people keep nothing but their past costs, which still count when settling up. To keep someone out for good, remove them, then make a new link.</p>}
+        {iAmAdmin && (
+          <div className="relink">
+            {relink === 'ask' || relink === 'busy' ? (
+              <>
+                <p className="note">The link above will stop working. Everyone in the trip moves to the new link on their own. People you removed, and anyone else with the old link, can't open the trip with it. Send the new link to anyone who hasn't joined yet.</p>
+                <button type="button" className="linkbtn" style={{ color: 'var(--err)' }} disabled={relink === 'busy'} onClick={async () => {
+                  setRelink('busy'); setRelinkErr('');
+                  try { await group.newLink(); setRelink('done'); } catch (e) { setRelinkErr((e as Error).message); setRelink('ask'); }
+                }}>{relink === 'busy' ? 'Making a new link…' : 'Make a new link'}</button>
+                <button type="button" className="linkbtn" disabled={relink === 'busy'} onClick={() => { setRelink(''); setRelinkErr(''); }}>Keep this link</button>
+              </>
+            ) : (
+              <button type="button" className="linkbtn" onClick={() => setRelink('ask')}>Make a new link…</button>
+            )}
+            {relink === 'done' && <p className="note ok-note" role="status">New link made. The old one no longer opens this trip.</p>}
+            {relinkErr && <p className="note" role="alert" style={{ color: 'var(--err)' }}>{relinkErr}</p>}
+          </div>
+        )}
 
         {DatePoll && (
           <DatePoll

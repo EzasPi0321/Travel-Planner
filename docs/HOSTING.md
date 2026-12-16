@@ -58,6 +58,16 @@ fly secrets set ANTHROPIC_API_KEY=sk-ant-... GOOGLE_MAPS_KEY=AIza... --app dan-j
 
 In Google Cloud Console, restrict the Google key to websites `https://dan-japan-trip.fly.dev/*` (and `http://localhost:*/*` if you also use it at home).
 
+Restaurant search runs on the server, which a website restriction blocks, so give it a second key that no browser ever sees:
+
+```powershell
+fly secrets set GOOGLE_PLACES_SERVER_KEY=AIza... --app dan-japan-trip
+```
+
+Restrict that one to **Places API (New)** under API restrictions, and leave its application restriction at None. Without it the server uses `GOOGLE_MAPS_KEY` for restaurants, and that key then cannot be locked to your address.
+
+Forwarded booking emails stay off until you also set `INBOUND_SECRET` (any long random value) and send it from your mail provider's webhook as the `x-inbound-secret` header.
+
 ## 6. Put it online
 
 ```powershell

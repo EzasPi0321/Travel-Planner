@@ -18,7 +18,8 @@ function startStaticServer(distDir) {
       const reqPath = decodeURIComponent((req.url || '/').split('?')[0]);
       const rel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
       let file = path.join(distDir, rel);
-      if (!file.startsWith(distDir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      // inside dist only: a bare prefix test would also pass a sibling folder such as dist-old
+      if (!file.startsWith(distDir + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
         file = path.join(distDir, 'index.html');
       }
       const ext = path.extname(file);
@@ -55,7 +56,16 @@ app.whenReady().then(async () => {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
+  });
+
+  // the window only ever shows the app: a link to another site opens in the browser instead of replacing it
+  const appOrigin = new URL(url).origin;
+  win.webContents.on('will-navigate', (e, target) => {
+    if (new URL(target).origin === appOrigin) return;
+    e.preventDefault();
+    if (/^https?:\/\//.test(target)) shell.openExternal(target);
   });
 
   win.webContents.setWindowOpenHandler(({ url: ext }) => {

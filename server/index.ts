@@ -31,6 +31,7 @@ const server = createServer(createHandler({
   emailDomain,
   aiRead: anthropicKey ? aiReader(anthropicKey) : undefined,
   inboundSecret,
+  requireInboundSecret: true,
   staticDir: resolve(process.env.WEB_DIR ?? './dist'),
   lanUrls,
   publicUrl,
@@ -38,14 +39,19 @@ const server = createServer(createHandler({
   claudeKey: anthropicKey,
   // also used here on the server for GET /api/food/nearby (Places API (New) Nearby Search), cached and capped
   googleMapsKey: process.env.GOOGLE_MAPS_KEY || undefined,
+  googlePlacesServerKey: process.env.GOOGLE_PLACES_SERVER_KEY || undefined,
 }));
+const placesKey = process.env.GOOGLE_PLACES_SERVER_KEY || process.env.GOOGLE_MAPS_KEY;
 
 server.listen(port, host, () => {
   console.log(`Travel Planner sync & email webhook listening on http://${host}:${port}`);
   for (const u of lanUrls) console.log(`Friends on the same Wi-Fi open: ${u}`);
   if (publicUrl) console.log(`Friends anywhere open: ${publicUrl}  (share links use this address)`);
   console.log(`Shared with group members: Claude key ${anthropicKey ? 'yes' : 'no (set ANTHROPIC_API_KEY in .env)'}, Google Maps key ${process.env.GOOGLE_MAPS_KEY ? 'yes' : 'no (set GOOGLE_MAPS_KEY in .env)'}`);
-  console.log(`Food near a stop: ${process.env.GOOGLE_MAPS_KEY ? 'real Google ratings' : 'sample cards only (no GOOGLE_MAPS_KEY)'}`);
-  if (!inboundSecret) console.log("No INBOUND_SECRET set: anyone who knows a trip's forwarding address can add bookings to it.");
+  console.log(`Food near a stop: ${placesKey ? 'real Google ratings' : 'sample cards only (no GOOGLE_PLACES_SERVER_KEY)'}`);
+  if (process.env.GOOGLE_MAPS_KEY && !process.env.GOOGLE_PLACES_SERVER_KEY) {
+    console.log('GOOGLE_PLACES_SERVER_KEY is not set, so restaurant search uses GOOGLE_MAPS_KEY, which members can see. Make a second key for the server (docs/HOSTING.md).');
+  }
+  if (!inboundSecret) console.log('No INBOUND_SECRET set: forwarded email (POST /api/inbound) is turned off.');
   console.log(emailDomain ? `Forwarding domain: *@${emailDomain} (POST /api/inbound)` : 'No EMAIL_DOMAIN set: no forwarding addresses are shown (paste confirmation emails instead).');
 });

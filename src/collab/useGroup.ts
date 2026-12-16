@@ -115,7 +115,8 @@ export async function serverAlive(serverUrl: string): Promise<boolean> {
   try { const r = await fetch(`${norm(serverUrl)}/api/health`, { signal: AbortSignal.timeout(2500) }); return r.ok; } catch { return false; }
 }
 export async function peekGroup(s: Session): Promise<SharedState> {
-  return (await call<{ state: SharedState }>(`${norm(s.serverUrl)}/api/shared/${s.code}`)).state;
+  // a device link carries its secret: with it, a link whose code an admin has since replaced still opens
+  return (await call<{ state: SharedState }>(`${norm(s.serverUrl)}/api/shared/${s.code}`, s.token ? { headers: { 'x-member-token': s.token } } : undefined)).state;
 }
 
 export interface Group {
@@ -127,6 +128,8 @@ export interface Group {
   /** send a change that is not a trip edit: a vote, a comment, a cost */
   act: (c: Change) => void;
   leave: () => boolean;
+  /** admins: move the trip to a new link, so the old one stops working for anyone not in the trip */
+  newLink: () => Promise<void>;
 }
 
 interface Local { trip: Trip; update: (f: (t: Trip) => Trip) => void }
@@ -191,6 +194,19 @@ export function useGroup(local: Local) {
     if (!s.removed?.includes(meRef.current?.id ?? '')) { write(REMOVED_KEY, null); setRemovedFrom(null); }
   }, []);
 
+  /** The trip now lives at a new code (an admin made a new link): this device follows it and keeps its secret. */
+  const moveTo = useCallback((next: string) => {
+    const s = sessionRef.current;
+    if (!s || s.code === next) return;
+    const token = s.token ?? tokenFor(s.code);
+    if (token) keepToken(next, token);
+    const s2: Session = { ...s, code: next, ...(token ? { token } : {}) };
+    sessionRef.current = s2;
+    write(SESSION_KEY, s2);
+    if (latest.current.state) write(STATE_KEY, { code: next, state: latest.current.state });
+    setSession(s2);
+  }, []);
+
   const flush = useCallback(async () => {
     const { pending: p } = latest.current;
     if (!session || sending.current || !p.length) return;
@@ -198,7 +214,7 @@ export function useGroup(local: Local) {
     sending.current = true;
     try {
       const token = session.token ?? tokenFor(code);
-      const r = await call<{ state: SharedState; inboundEmail?: string; rejected?: string[]; token?: string; notSignedIn?: boolean }>(`${norm(session.serverUrl)}/api/shared/${code}/changes`, { method: 'POST', body: JSON.stringify({ changes: p }), headers: token ? { 'x-member-token': token } : {} });
+      const r = await call<{ state: SharedState; inboundEmail?: string; rejected?: string[]; token?: string; notSignedIn?: boolean; movedTo?: string }>(`${norm(session.serverUrl)}/api/shared/${code}/changes`, { method: 'POST', body: JSON.stringify({ changes: p }), headers: token ? { 'x-member-token': token } : {} });
       if (sessionRef.current?.code !== code) return;
       if (r.token) { keepToken(code, r.token); const s2 = { ...session, token: r.token }; write(SESSION_KEY, s2); setSession(s2); }
       // a change the server refused will never apply: drop it rather than resend it forever
@@ -214,6 +230,7 @@ export function useGroup(local: Local) {
       }
       accept(code, r.state);
       if (r.inboundEmail) setInboundEmail(r.inboundEmail);
+      if (r.movedTo) moveTo(r.movedTo);
     } catch (e) {
       if (sessionRef.current?.code !== code) return;
       setOnline(false);
@@ -222,7 +239,7 @@ export function useGroup(local: Local) {
     // a change made while this send was on its way goes right after it, not on the next timer tick
     const sent = new Set(p.map((e) => e.id));
     if (sessionRef.current?.code === code && latest.current.pending.some((e) => !sent.has(e.id))) window.setTimeout(() => { void flushRef.current(); }, 0);
-  }, [session, accept]);
+  }, [session, accept, moveTo]);
   const flushRef = useRef(flush);
   flushRef.current = flush;
 
@@ -232,16 +249,19 @@ export function useGroup(local: Local) {
     pulling.current = true;
     try {
       const v = latest.current.state?.version ?? -1;
-      const r = await call<{ state?: SharedState; inboundEmail?: string; unchanged?: boolean }>(`${norm(session.serverUrl)}/api/shared/${code}?since=${v}`);
+      // the secret goes along so that, after an admin makes a new link, the old code still answers this member
+      const token = session.token ?? tokenFor(code);
+      const r = await call<{ state?: SharedState; inboundEmail?: string; unchanged?: boolean; movedTo?: string }>(`${norm(session.serverUrl)}/api/shared/${code}?since=${v}`, token ? { headers: { 'x-member-token': token } } : undefined);
       if (sessionRef.current?.code !== code) return;
       if (r.state) accept(code, r.state); else setOnline(true);
       if (r.inboundEmail) setInboundEmail(r.inboundEmail);
+      if (r.movedTo) moveTo(r.movedTo);
     } catch (e) {
       if (sessionRef.current?.code !== code) return;
       setOnline(false);
       if ((e as Error).message.includes('not valid')) setError((e as Error).message);
     } finally { pulling.current = false; }
-  }, [session, accept]);
+  }, [session, accept, moveTo]);
 
   // ask once per trip whether its server shares the host's keys; members only, so it needs this device's secret
   const sessionToken = session ? session.token ?? tokenFor(session.code) : undefined;
@@ -334,6 +354,19 @@ export function useGroup(local: Local) {
     return true;
   };
 
+  /** Admins: give the trip a new link. Everyone in it follows on their next sync; the old link opens nothing for anyone else. */
+  const newLink = async () => {
+    const s = sessionRef.current;
+    if (!s) return;
+    const token = s.token ?? tokenFor(s.code);
+    const r = await call<{ code: string; state: SharedState; inboundEmail?: string }>(`${norm(s.serverUrl)}/api/shared/${s.code}/relink`, { method: 'POST', body: '{}', headers: token ? { 'x-member-token': token } : {} });
+    accept(s.code, r.state);
+    setInboundEmail(r.inboundEmail ?? '');
+    moveTo(r.code);
+  };
+  const newLinkRef = useRef(newLink);
+  newLinkRef.current = newLink;
+
   const renameMe = (p: Profile) => { saveProfile(p); setMe(p); if (session) send([{ kind: 'profile', member: { ...p, joinedAt: '' } }]); };
 
   // taken out of the trip by an admin: stop syncing on this device and bring the person's own trip back
@@ -353,7 +386,7 @@ export function useGroup(local: Local) {
   leaveRef.current = leave;
   const pendingCount = pending.length;
   const group: Group | null = useMemo(() => (session && me && view && !wasRemoved
-    ? { session, me, state: view, pending: pendingCount, online, act: (c: Change) => send([c]), leave: () => leaveRef.current() } : null),
+    ? { session, me, state: view, pending: pendingCount, online, act: (c: Change) => send([c]), leave: () => leaveRef.current(), newLink: () => newLinkRef.current() } : null),
   [session, me, view, wasRemoved, pendingCount, online, send]);
   return { trip: view?.trip ?? local.trip, update, group, session, online, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '', refused,
     /** Claude through the trip server with the host's key, when it shares one; empty otherwise */

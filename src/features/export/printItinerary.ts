@@ -155,13 +155,17 @@ ul { margin: 4pt 0; padding-left: 14pt; }
 /** Opens the itinerary as its own page and its print dialog there, where "Save as PDF" writes the file. A page of its own
  *  also works on phones, which print the whole tab rather than a frame inside it, and keeps the itinerary open to share
  *  or print again. If the browser blocks the new tab, it prints from a hidden frame instead. */
+/** The one script the print tab runs. The trip server's Content-Security-Policy allows exactly this text by its hash,
+ *  so change it only here: the server reads it from this constant. */
+export const PRINT_SCRIPT = 'window.addEventListener("load",function(){setTimeout(function(){window.print()},300)})';
+
 export function printItinerary(trip: Trip, names: Record<string, string> = {}): void {
   const html = itineraryHtml(trip, new Date(), names);
   const tab = window.open('', '_blank');
   if (tab) {
     // print once the page has laid out; a phone browser that has no print dialog simply keeps the page open
     tab.document.open();
-    tab.document.write(html.replace('</body>', '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},300)})</script></body>'));
+    tab.document.write(html.replace('</body>', `<script>${PRINT_SCRIPT}</script></body>`));
     tab.document.close();
     return;
   }

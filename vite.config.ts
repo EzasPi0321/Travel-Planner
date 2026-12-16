@@ -33,6 +33,7 @@ function swPrecache(): Plugin {
 
 export default defineConfig({
   plugins: [react(), swPrecache()],
-  test: { environment: 'node', include: ['src/**/*.test.ts', 'server/**/*.test.ts'] },
+  // the Auto-Plan property tests plan hundreds of random trips and take 6 to 13 seconds each
+  test: { environment: 'node', include: ['src/**/*.test.ts', 'server/**/*.test.ts'], testTimeout: 30_000 },
   build: { chunkSizeWarningLimit: 600 },
 } as never);

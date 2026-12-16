@@ -23,3 +23,8 @@ mobile/.expo/
 themes/*/preview.*
 themes/*/sheet*.html
 themes/*/sheet*.png
+
+# personal trip data and exports: never committed by accident
+*-restore.json
+*.pdf
+.100x/

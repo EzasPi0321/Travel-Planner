@@ -1,7 +1,11 @@
 // The three gaps from the security audit (17 Dec 2026): the Claude relay, hand-made trips, and unlimited solo trips.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
-import { CLAUDE_RELAY, createHandler, relayRequestProblem } from './app';
+import { createHash } from 'node:crypto';
+import { CLAUDE_RELAY, CONTENT_SECURITY_POLICY, createHandler, pruneCounters, relayRequestProblem, sameSecret } from './app';
+import { PRINT_SCRIPT } from '../src/features/export/printItinerary';
+import { envelope } from '../src/collab/changes';
+import { FLIGHT_SOUTHERN_CROSS } from '../src/import/fixtures/emails';
 import { createMemoryStore } from './store';
 import { seedTrip } from '../src/data/seed';
 import { checkTrip } from '../src/collab/schema';
@@ -98,6 +102,146 @@ describe('H3 solo trips are capped per address', () => {
       let last = 0;
       for (let i = 0; i < 31; i++) last = (await post(`${url}/api/trips`, { trip: seedTrip() })).status;
       expect(last).toBe(429);
+    });
+  });
+});
+
+// ---- the Medium and Low findings ----
+async function serve(opts: Parameters<typeof createHandler>[0], fn: (url: string) => Promise<void>) {
+  const srv = createServer(createHandler(opts));
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  try { await fn(`http://127.0.0.1:${(srv.address() as { port: number }).port}`); } finally { await new Promise<void>((r) => srv.close(() => r())); }
+}
+
+describe('M inbound email needs its secret, compared safely, and is capped per trip', () => {
+  it('a server that requires the secret refuses forwarding while none is set', async () => {
+    await serve({ store: createMemoryStore(), emailDomain: 'trips.app', requireInboundSecret: true }, async (url) => {
+      const t = await post(`${url}/api/trips`, { trip: seedTrip() });
+      expect((await post(`${url}/api/inbound`, { to: t.body.inboundEmail, text: FLIGHT_SOUTHERN_CROSS })).status).toBe(503);
+    });
+  });
+  it('the 31st email to one trip in an hour is refused', async () => {
+    await serve({ store: createMemoryStore(), emailDomain: 'trips.app', inboundSecret: 's3cret', requireInboundSecret: true }, async (url) => {
+      const t = await post(`${url}/api/trips`, { trip: seedTrip() });
+      const send = () => post(`${url}/api/inbound`, { to: t.body.inboundEmail, text: FLIGHT_SOUTHERN_CROSS }, { 'x-inbound-secret': 's3cret' });
+      let last = 0;
+      for (let i = 0; i < 31; i++) last = (await send()).status;
+      expect(last).toBe(429);
+    });
+  });
+  it('sameSecret matches only the exact secret', () => {
+    expect(sameSecret('s3cret', 's3cret')).toBe(true);
+    expect(sameSecret('s3cre', 's3cret')).toBe(false);
+    expect(sameSecret(undefined, 's3cret')).toBe(false);
+    expect(sameSecret(['s3cret'], 's3cret')).toBe(false);
+  });
+});
+
+describe('M every answer carries the security headers, and the page its CSP', () => {
+  it('API answers have nosniff, DENY framing and HSTS', async () => {
+    await serve({ store: createMemoryStore() }, async (url) => {
+      const r = await fetch(`${url}/api/health`);
+      expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(r.headers.get('x-frame-options')).toBe('DENY');
+      expect(r.headers.get('strict-transport-security')).toContain('max-age=');
+    });
+  });
+  it('the CSP allows the print tab script by its hash and no other inline script', () => {
+    const hash = createHash('sha256').update(PRINT_SCRIPT).digest('base64');
+    expect(CONTENT_SECURITY_POLICY).toContain(`'sha256-${hash}'`);
+    expect(CONTENT_SECURITY_POLICY).not.toContain("script-src 'self' 'unsafe-inline'");
+    expect(CONTENT_SECURITY_POLICY).toContain("frame-ancestors 'none'");
+  });
+});
+
+describe('L errors, records and counters', () => {
+  it('bad JSON is a 400 and a server fault says nothing about its insides', async () => {
+    await serve({ store: createMemoryStore() }, async (url) => {
+      const r = await fetch(`${url}/api/trips`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{not json' });
+      expect(r.status).toBe(400);
+      const broken = { get: () => { throw new Error('secret internal path /data/trips.json'); }, set: () => {}, delete: () => {}, all: () => [] };
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await serve({ store: broken }, async (u2) => {
+        const r2 = await fetch(`${u2}/api/trips/abcdefgh`);
+        expect(r2.status).toBe(500);
+        expect(await r2.text()).not.toContain('/data/trips.json');
+      });
+    });
+  });
+  it('a group trip read by its code never includes secret hashes or restore points', async () => {
+    await serve({ store: createMemoryStore() }, async (url) => {
+      const made = await post(`${url}/api/shared`, { trip: seedTrip(), member: aki });
+      const r = await (await fetch(`${url}/api/trips/${made.body.code}`)).json();
+      expect(r.tokens).toBeUndefined();
+      expect(r.deviceTokens).toBeUndefined();
+      expect(r.snapshots).toBeUndefined();
+      expect(r.trip).toBeDefined();
+    });
+  });
+  it('a member from before secrets existed gets a secret the server made, not one the client chose', async () => {
+    const store = createMemoryStore();
+    await serve({ store }, async (url) => {
+      const made = await post(`${url}/api/shared`, { trip: seedTrip(), member: aki });
+      const rec = store.get(made.body.code)!;
+      store.set({ ...rec, tokens: {} });
+      const r = await post(`${url}/api/shared/${made.body.code}/changes`, { changes: [envelope(aki.id, { kind: 'vote', placeId: rec.trip.places[0].id, on: true })] }, { 'x-member-token': 'chosen-by-client' });
+      expect(r.body.token).toBeDefined();
+      expect(r.body.token).not.toBe('chosen-by-client');
+    });
+  });
+  it('old counters are forgotten once there are many', () => {
+    const m = new Map<string, { resetAt: number }>();
+    for (let i = 0; i < 10; i++) m.set(`old${i}`, { resetAt: 1 });
+    m.set('live', { resetAt: 1000 });
+    pruneCounters(m, 500, 5);
+    expect([...m.keys()]).toEqual(['live']);
+  });
+});
+
+describe('M a new link keeps removed people out for good', () => {
+  const ben: Member = { id: 'member-ben-2', name: 'Ben', color: '#0D9488', joinedAt: '' };
+  const cat: Member = { id: 'member-cat-3', name: 'Cat', color: '#7C3AED', joinedAt: '' };
+  const get = (url: string, token?: string) => fetch(url, { headers: token ? { 'x-member-token': token } : {} }).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+  it('only an admin can make one; the old code then answers members with movedTo and everyone else with 404', async () => {
+    const store = createMemoryStore();
+    await serve({ store, emailDomain: 'trips.app' }, async (url) => {
+      const made = await post(`${url}/api/shared`, { trip: seedTrip(), member: aki });
+      const old = made.body.code as string, akiT = made.body.token as string;
+      const b = await post(`${url}/api/shared/${old}/changes`, { changes: [envelope(ben.id, { kind: 'join', member: ben })] });
+      const c = await post(`${url}/api/shared/${old}/changes`, { changes: [envelope(cat.id, { kind: 'join', member: cat })] });
+      const benT = b.body.token as string, catT = c.body.token as string;
+      // Aki removes Cat
+      await post(`${url}/api/shared/${old}/changes`, { changes: [envelope(aki.id, { kind: 'removeMember', id: cat.id })] }, { 'x-member-token': akiT });
+
+      // Ben is not an admin
+      expect((await post(`${url}/api/shared/${old}/relink`, {}, { 'x-member-token': benT })).status).toBe(403);
+      expect((await post(`${url}/api/shared/${old}/relink`, {})).status).toBe(403);
+      const r = await post(`${url}/api/shared/${old}/relink`, {}, { 'x-member-token': akiT });
+      expect(r.status).toBe(200);
+      const fresh = r.body.code as string;
+      expect(fresh).not.toBe(old);
+      expect(r.body.inboundEmail).toBe(`trip-${fresh}@trips.app`);
+
+      // strangers, removed Cat, and the plain solo endpoint get nothing from the old code
+      expect((await get(`${url}/api/shared/${old}`)).status).toBe(404);
+      expect((await get(`${url}/api/shared/${old}`, catT)).status).toBe(404);
+      expect((await get(`${url}/api/trips/${old}`)).status).toBe(404);
+      expect((await post(`${url}/api/shared/${old}/changes`, { changes: [envelope('member-dan-4', { kind: 'join', member: { ...ben, id: 'member-dan-4', name: 'Dan' } })] })).status).toBe(404);
+
+      // Ben still reaches the trip with the old code, is told where it moved, and his edits land
+      const pulled = await get(`${url}/api/shared/${old}?since=-1`, benT);
+      expect(pulled.status).toBe(200);
+      expect(pulled.body.movedTo).toBe(fresh);
+      const vote = await post(`${url}/api/shared/${old}/changes`, { changes: [envelope(ben.id, { kind: 'vote', placeId: seedTrip().places[0].id, on: true })] }, { 'x-member-token': benT });
+      expect(vote.status).toBe(200);
+      expect(vote.body.rejected).toEqual([]);
+      expect(vote.body.movedTo).toBe(fresh);
+      // and with the new code, the same secret works as before
+      expect((await get(`${url}/api/shared/${fresh}/config`, benT)).status).toBe(200);
+      // the old codes never reach a phone
+      expect((await get(`${url}/api/trips/${fresh}`)).body.previousCodes).toBeUndefined();
+      expect(store.get(old)).toBeUndefined();
     });
   });
 });

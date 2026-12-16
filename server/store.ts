@@ -17,11 +17,15 @@ export interface StoredTrip {
   deviceTokens?: Record<string, string[]>;
   /** restore points for a shared trip: the trip before changes, at most one per ten minutes */
   snapshots?: { at: string; version: number; trip: Trip }[];
+  /** codes this trip had before an admin made a new link: they still work for members, never for anyone else */
+  previousCodes?: string[];
 }
 
 export interface TripStore {
   get(id: string): StoredTrip | undefined;
   set(record: StoredTrip): void;
+  /** forget a code: only when a trip moves to a new one (the record is set again under its new id) */
+  delete(id: string): void;
   all(): StoredTrip[];
 }
 
@@ -30,6 +34,7 @@ export function createMemoryStore(): TripStore {
   return {
     get: (id) => map.get(id),
     set: (record) => { map.set(record.id, record); },
+    delete: (id) => { map.delete(id); },
     all: () => [...map.values()],
   };
 }
@@ -53,6 +58,8 @@ export function createFileStore(filePath: string): TripStore {
   return {
     get: (id) => map.get(id),
     set: (record) => { map.set(record.id, record); flush(); },
+    // no flush here: the move always sets the new record right after, and that writes the file once
+    delete: (id) => { map.delete(id); },
     all: () => [...map.values()],
   };
 }

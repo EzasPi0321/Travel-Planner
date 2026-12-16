@@ -6,12 +6,39 @@ import { toBooking } from '../src/import/toBookings';
 import { addBookings } from '../src/plan/trip';
 import { AI_MODEL } from '../src/import/model';
 import type { StoredTrip, TripStore } from './store';
-import { applyAll, envelope, startShared, type Envelope, type Member } from '../src/collab/changes';
+import { adminsOf, applyAll, envelope, startShared, type Envelope, type Member } from '../src/collab/changes';
 import { checkEnvelope, checkTrip } from '../src/collab/schema';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize as normPath, resolve as resolvePath, sep } from 'node:path';
 import { createFoodSearch } from './food';
+import { PRINT_SCRIPT } from '../src/features/export/printItinerary';
+
+/** Sent with every answer: no sniffing a file as another type, no framing by other sites, HTTPS from now on. */
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  // browsers ignore this over plain http (Wi-Fi, localhost), so it only takes effect on the https host
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+};
+/** What the app's page may load. Scripts: only the app's own files, Google Maps, and the print tab's one script (by hash).
+ *  Data and images may come from any https address, because the map tiles, place search, routing, exchange rates,
+ *  Claude and a sync server the traveller picks all live elsewhere. */
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  `script-src 'self' 'sha256-${createHash('sha256').update(PRINT_SCRIPT).digest('base64')}' https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https: http://localhost:* http://127.0.0.1:*",
+  "worker-src 'self' blob:",
+  'frame-src https://*.google.com',
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
 
 export interface ServerOptions {
   store: TripStore;
@@ -19,6 +46,8 @@ export interface ServerOptions {
   aiRead?: (text: string) => Promise<ReturnType<typeof parseEmail>>;
   /** when set, POST /api/inbound must send it in the x-inbound-secret header (set the same value in your mail provider's webhook) */
   inboundSecret?: string;
+  /** refuse forwarded email altogether while no inboundSecret is set (the real server sets this; tests may leave it off) */
+  requireInboundSecret?: boolean;
   /** a built web app (vite build output) to serve, so the share link and the app share one address */
   staticDir?: string;
   /** addresses phones on the same Wi-Fi can open (http://192.168.x.x:8787). A share link made on this computer's
@@ -30,6 +59,9 @@ export interface ServerOptions {
   publicUrl?: string;
   /** the host's Google Maps browser key, handed to group members; restrict it to the app's address in Google Cloud */
   googleMapsKey?: string;
+  /** a second Google key used only here on the server, for restaurant search: it never reaches a browser, so it can be
+   *  restricted to the Places API and this server, while googleMapsKey stays locked to the app's web address */
+  googlePlacesServerKey?: string;
   /** stands in for Google in tests; the food search uses googleMapsKey on the server and never sends it to a browser */
   fetchImpl?: typeof fetch;
 }
@@ -42,13 +74,13 @@ function json(res: ServerResponse, status: number, body: unknown) {
     // any header: the Anthropic library the app uses sends its own (x-api-key, anthropic-version, x-stainless-*)
     'Access-Control-Allow-Headers': '*',
     'Cache-Control': 'no-store',
+    ...SECURITY_HEADERS,
   });
   res.end(JSON.stringify(body));
 }
 
 const MAX_TRIPS = 500;
 const STALE_TRIP_MS = 30 * 24 * 3600_000;
-const buckets = new Map<string, { count: number; resetAt: number }>();
 function clientIp(req: IncomingMessage): string {
   const flyIp = process.env.FLY_APP_NAME ? req.headers['fly-client-ip'] : undefined;
   const behindProxy = process.env.TRUST_PROXY === '1' || !!process.env.RAILWAY_ENVIRONMENT || !!process.env.RAILWAY_PUBLIC_DOMAIN;
@@ -58,9 +90,15 @@ function clientIp(req: IncomingMessage): string {
       ? req.headers['x-forwarded-for'].split(',').pop()?.trim()
       : req.socket.remoteAddress) ?? 'local';
 }
-function rateOk(req: IncomingMessage, key: string, max: number, windowMs: number): boolean {
+/** Forget counters whose window is over, once a map grows: one address per visitor would otherwise pile up for ever. */
+export function pruneCounters(m: Map<string, { resetAt: number }>, now = Date.now(), over = 5000) {
+  if (m.size <= over) return;
+  for (const [k, v] of m) if (now > v.resetAt) m.delete(k);
+}
+function rateOkIn(buckets: Map<string, { count: number; resetAt: number }>, req: IncomingMessage, key: string, max: number, windowMs: number): boolean {
   const k = `${key}:${clientIp(req)}`;
   const now = Date.now();
+  pruneCounters(buckets, now);
   const cur = buckets.get(k);
   if (!cur || now > cur.resetAt) {
     buckets.set(k, { count: 1, resetAt: now + windowMs });
@@ -114,6 +152,19 @@ function validMember(m: unknown): m is Member {
     && typeof x.color === 'string' && /^#[0-9a-f]{6}$/i.test(x.color);
 }
 
+/** A trip record as it may be sent to a phone: never the members' secret hashes or the restore points. */
+export function publicRecord(rec: StoredTrip) {
+  const { tokens: _t, deviceTokens: _d, snapshots: _s, previousCodes: _p, ...rest } = rec;
+  return rest;
+}
+
+/** Compare two secrets in a time that does not depend on where they first differ. */
+export function sameSecret(given: unknown, want: string): boolean {
+  if (typeof given !== 'string') return false;
+  const a = createHash('sha256').update(given).digest(), b = createHash('sha256').update(want).digest();
+  return timingSafeEqual(a, b);
+}
+
 const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
 /** Does this secret speak for this member: their first device's, or one the host made for another device. */
 const tokenFits = (rec: Pick<StoredTrip, 'deviceTokens'>, tokens: Record<string, string>, id: string, token: string) =>
@@ -139,6 +190,8 @@ export function fromHostComputer(req: Pick<IncomingMessage, 'headers' | 'socket'
 const issueToken = () => randomBytes(24).toString('base64url');
 const SNAPSHOT_EVERY_MS = 10 * 60 * 1000;
 const SNAPSHOTS_KEPT = 30;
+/** old codes of a trip whose members' devices may still use them (a phone offline for weeks comes back with one) */
+const PREVIOUS_CODES_KEPT = 10;
 
 /** The only model and the largest answer a member's Claude request may ask for, and how many each member may send. */
 export const CLAUDE_RELAY = {
@@ -184,11 +237,15 @@ export function relayRequestProblem(body: Record<string, unknown>, rawLength: nu
   return null;
 }
 
-export function createHandler({ store, emailDomain, aiRead, inboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey, publicUrl, fetchImpl }: ServerOptions) {
-  const foodSearch = createFoodSearch({ key: googleMapsKey, fetchImpl });
+export function createHandler({ store, emailDomain, aiRead, inboundSecret, requireInboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey, googlePlacesServerKey, publicUrl, fetchImpl }: ServerOptions) {
+  // until a server-only key is set, the browser key is used here too (it then cannot be locked to the web address)
+  // this server's own counters (a test that starts a fresh server starts with fresh ones)
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+  const rateOk = (req: IncomingMessage, key: string, max: number, windowMs: number) => rateOkIn(buckets, req, key, max, windowMs);
+  const foodSearch = createFoodSearch({ key: googlePlacesServerKey ?? googleMapsKey, fetchImpl });
   const relayCounts = new Map<string, { count: number; resetAt: number }>();
   const relayOk = (k: string, max: number, ms: number) => {
-    const now = Date.now(); const cur = relayCounts.get(k);
+    const now = Date.now(); pruneCounters(relayCounts, now); const cur = relayCounts.get(k);
     if (!cur || now > cur.resetAt) { relayCounts.set(k, { count: 1, resetAt: now + ms }); return true; }
     if (cur.count >= max) return false;
     cur.count++; return true;
@@ -262,9 +319,32 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
         store.set(rec);
         return json(res, 201, { code: id, inboundEmail: rec.inboundEmail, state: shared, token });
       }
-      const sharedMatch = /^\/api\/shared\/([a-z0-9]{4,24})(\/changes|\/config|\/claude\/v1\/messages)?$/i.exec(path);
+      const sharedMatch = /^\/api\/shared\/([a-z0-9]{4,24})(\/changes|\/config|\/relink|\/claude\/v1\/messages)?$/i.exec(path);
       if (sharedMatch) {
-        const code = sharedMatch[1].toLowerCase();
+        const asked = sharedMatch[1].toLowerCase();
+        // a code an admin has replaced still works, but only for someone still in the trip: their device learns the new
+        // code from `movedTo` and uses it from then on. Anyone else (a removed member, a stranger with the old link) gets 404.
+        let code = asked;
+        if (!store.get(asked)) {
+          const moved = store.all().find((r) => r.shared && r.previousCodes?.includes(asked));
+          if (moved && memberOf(moved, String(req.headers['x-member-token'] ?? ''))) code = moved.id;
+        }
+        const movedTo = code !== asked ? { movedTo: code } : {};
+        // ---- an admin makes a new link: the trip moves to a new code and the old link stops working ----
+        if (sharedMatch[2] === '/relink') {
+          if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+          if (!rateOk(req, 'relink', 10, 3600_000)) return json(res, 429, { error: 'Too many new links in a short time. Try again later.' });
+          const rec = store.get(code);
+          if (!rec?.shared) return json(res, 404, { error: 'This trip link is not valid any more' });
+          const who = memberOf(rec, String(req.headers['x-member-token'] ?? ''));
+          if (!who || !adminsOf(rec.shared).includes(who)) return json(res, 403, { error: 'Only an admin of this trip can make a new link.' });
+          const id = newTripCode();
+          const next: StoredTrip = { ...rec, id, inboundEmail: emailDomain ? `trip-${id}@${emailDomain}` : '',
+            previousCodes: [...(rec.previousCodes ?? []), rec.id].slice(-PREVIOUS_CODES_KEPT), updatedAt: new Date().toISOString() };
+          store.delete(rec.id);
+          store.set(next);
+          return json(res, 200, { code: id, inboundEmail: next.inboundEmail, state: next.shared });
+        }
         // the host's keys, for members of this trip only
         if (sharedMatch[2] === '/config' || sharedMatch[2] === '/claude/v1/messages') {
           const rec = store.get(code);
@@ -297,15 +377,15 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
             signal: AbortSignal.timeout(CLAUDE_RELAY.timeoutMs),
           });
           const text = await r.text();
-          res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Cache-Control': 'no-store' });
+          res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
           return res.end(text);
         }
         if (req.method === 'GET' && !sharedMatch[2]) {
           const rec = store.get(code);
           if (!rec?.shared) return json(res, 404, { error: 'This trip link is not valid any more' });
           const since = Number(url.searchParams.get('since') ?? -1);
-          if (since === rec.shared.version) return json(res, 200, { version: since, unchanged: true });
-          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: rec.shared });
+          if (since === rec.shared.version) return json(res, 200, { version: since, unchanged: true, ...movedTo });
+          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: rec.shared, ...movedTo });
         }
         if (req.method === 'POST' && sharedMatch[2]) {
           if (!rateOk(req, 'changes', 180, 60_000)) return json(res, 429, { error: 'Too many edits in a short time. Wait a moment.' });
@@ -338,7 +418,8 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
             const want = tokens[e.author];
             if (want === undefined && isMember) {
               // a member from before tokens existed: the first device that speaks for them gets one
-              issued = token || issueToken();
+              // always a fresh secret from the server: a client must not choose the value that will speak for a member
+              issued = issueToken();
               tokens[e.author] = hashToken(issued);
             } else if (!tokenFits(rec, tokens, e.author, token)) { rejected.push(e.id); notSignedIn = true; continue; }
             accepted.push({ ...e, at: now } as Envelope);
@@ -354,7 +435,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
             ? [...snaps, { at: now, version: rec.shared.version, trip: rec.shared.trip }].slice(-SNAPSHOTS_KEPT) : snaps;
           store.set({ ...rec, shared, trip: shared.trip, tokens, ...(Object.keys(deviceTokens).length ? { deviceTokens } : {}), snapshots, updatedAt: now });
           shared = store.get(code)!.shared!;
-          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: shared, rejected, ...(notSignedIn ? { notSignedIn } : {}), ...(issued ? { token: issued } : {}) });
+          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: shared, rejected, ...(notSignedIn ? { notSignedIn } : {}), ...(issued ? { token: issued } : {}), ...movedTo });
         }
       }
 
@@ -377,7 +458,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
           updatedAt: new Date().toISOString(),
         };
         store.set(rec);
-        return json(res, existing ? 200 : 201, rec);
+        return json(res, existing ? 200 : 201, publicRecord(rec));
       }
 
       const tripMatch = /^\/api\/trips\/([a-z0-9]{4,24})$/i.exec(path);
@@ -385,7 +466,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
         const id = tripMatch[1].toLowerCase();
         const rec = store.get(id);
         if (!rec) return json(res, 404, { error: 'Trip not found' });
-        if (req.method === 'GET') return json(res, 200, rec);
+        if (req.method === 'GET') return json(res, 200, publicRecord(rec));
         if (req.method === 'PUT') {
           // a group trip changes only through its change log: a whole trip sent from one phone's copy would undo friends' edits
           if (rec.shared) return json(res, 409, { error: 'This is a group trip: send changes to /api/shared/<code>/changes instead' });
@@ -397,13 +478,14 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
           const merged = mergeBookings(trip, rec.trip.bookings);
           const next: StoredTrip = { ...rec, trip: merged, updatedAt: new Date().toISOString() };
           store.set(next);
-          return json(res, 200, next);
+          return json(res, 200, publicRecord(next));
         }
       }
 
       // Standard inbound email webhook: accepts Postmark, Mailgun, Resend, Cloudflare Worker, or { to, subject, text }
       if (req.method === 'POST' && path === '/api/inbound') {
-        if (inboundSecret && req.headers['x-inbound-secret'] !== inboundSecret) return json(res, 401, { error: 'Missing or wrong inbound secret' });
+        if (!inboundSecret && requireInboundSecret) return json(res, 503, { error: 'Email forwarding is off on this server: set INBOUND_SECRET to turn it on' });
+        if (inboundSecret && !sameSecret(req.headers['x-inbound-secret'], inboundSecret)) return json(res, 401, { error: 'Missing or wrong inbound secret' });
         const raw = await readBody(req);
         const payload = JSON.parse(raw || '{}') as Record<string, unknown>;
         const to = String(
@@ -417,6 +499,8 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
         if (!tripId) return json(res, 400, { error: 'Could not determine tripId from recipient address' });
         const rec = store.get(tripId);
         if (!rec) return json(res, 404, { error: `Trip ${tripId} not found` });
+        // each email may be read by Claude with the host's key: a few an hour per trip is plenty for real bookings
+        if (!rateOk(req, `inbound:${tripId}`, 30, 3600_000)) return json(res, 429, { error: 'Too many emails for this trip. Try again later.' });
 
         const subject = String(payload.subject ?? payload.Subject ?? '');
         const textBody = String(payload.text ?? payload.TextBody ?? payload['stripped-text'] ?? payload['body-plain'] ?? payload.raw ?? '');
@@ -452,7 +536,12 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
       if (req.method === 'GET' && staticDir && !path.startsWith('/api/')) return serveStatic(res, staticDir, path);
       return json(res, 404, { error: 'Not found' });
     } catch (e) {
-      return json(res, 500, { error: (e as Error).message });
+      // say what the caller can fix; keep everything else in the server log, not in the answer
+      if (e instanceof SyntaxError) return json(res, 400, { error: 'The request was not valid JSON' });
+      if (e instanceof URIError) return json(res, 400, { error: 'The address was not valid' });
+      if ((e as Error).message === 'Payload too large') return json(res, 413, { error: 'The request is too large' });
+      console.error(`${req.method} ${path} failed:`, e);
+      return json(res, 500, { error: 'Something went wrong on the trip server' });
     }
   };
 }
@@ -469,6 +558,8 @@ function serveStatic(res: ServerResponse, dir: string, path: string) {
   if (!existsSync(file)) { res.writeHead(404); res.end('Build the app first: npm run build'); return; }
   // only the built files have a version in their name; the page, the offline worker, the icons and the manifest are re-checked
   const hashed = file.startsWith(join(root, 'assets') + sep);
-  res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache' });
+  const type = MIME[extname(file)] ?? 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache', ...SECURITY_HEADERS,
+    ...(type.startsWith('text/html') ? { 'Content-Security-Policy': CONTENT_SECURITY_POLICY } : {}) });
   res.end(readFileSync(file));
 }
