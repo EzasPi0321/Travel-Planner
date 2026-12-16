@@ -7,7 +7,7 @@ import { addBookings } from '../src/plan/trip';
 import { AI_MODEL } from '../src/import/model';
 import type { StoredTrip, TripStore } from './store';
 import { applyAll, envelope, startShared, type Envelope, type Member } from '../src/collab/changes';
-import { checkEnvelope } from '../src/collab/schema';
+import { checkEnvelope, checkTrip } from '../src/collab/schema';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize as normPath, resolve as resolvePath, sep } from 'node:path';
@@ -141,7 +141,48 @@ const SNAPSHOT_EVERY_MS = 10 * 60 * 1000;
 const SNAPSHOTS_KEPT = 30;
 
 /** The only model and the largest answer a member's Claude request may ask for, and how many each member may send. */
-export const CLAUDE_RELAY = { model: AI_MODEL, maxTokens: 16000, perMemberPerHour: 40, perTripPerDay: 300, betas: ['server-side-fallback-2026-07-01'] };
+export const CLAUDE_RELAY = {
+  model: AI_MODEL, maxTokens: 16000, perMemberPerHour: 40, perTripPerDay: 300, betas: ['server-side-fallback-2026-07-01'],
+  /** every trip on this server together: anyone can start a trip, so the per-trip cap alone does not bound the bill */
+  perServerPerDay: 1000,
+  /** the whole request as JSON: the app's largest (a long confirmation email, a big trip's ideas prompt) stays well under */
+  maxRequestChars: 200_000,
+  timeoutMs: 300_000,
+};
+
+/** The fields the app's own Claude features send (email reader, ideas, place and hotel suggestions). Anything else,
+ *  such as tools, tool_choice, mcp_servers, thinking or metadata, would turn the host's key into a general Claude proxy. */
+const RELAY_FIELDS = new Set(['model', 'max_tokens', 'messages', 'system', 'output_config', 'fallbacks']);
+
+/** Why a member's request may not use the host's key, or null when it is one the app itself would send. */
+export function relayRequestProblem(body: Record<string, unknown>, rawLength: number): string | null {
+  const extra = Object.keys(body).filter((k) => !RELAY_FIELDS.has(k));
+  if (extra.length) return `The trip's Claude key does not accept ${extra.join(', ')}.`;
+  if (body.model !== CLAUDE_RELAY.model || typeof body.max_tokens !== 'number' || !Number.isInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > CLAUDE_RELAY.maxTokens) {
+    return `The trip's Claude key only answers ${CLAUDE_RELAY.model} requests of up to ${CLAUDE_RELAY.maxTokens} tokens.`;
+  }
+  if (rawLength > CLAUDE_RELAY.maxRequestChars) return 'That request is too long for the trip\'s Claude key.';
+  if (body.system !== undefined && typeof body.system !== 'string') return 'The system prompt must be plain text.';
+  if (body.fallbacks !== undefined && body.fallbacks !== 'default') return 'Only the default fallback is allowed.';
+  if (body.output_config !== undefined) {
+    const oc = body.output_config as Record<string, unknown> | null;
+    if (!oc || typeof oc !== 'object' || Object.keys(oc).some((k) => k !== 'effort' && k !== 'format')) return 'Unsupported output settings.';
+    if (oc.effort !== undefined && !['low', 'medium', 'high'].includes(oc.effort as string)) return 'Unsupported effort.';
+    const f = oc.format as Record<string, unknown> | undefined;
+    if (f !== undefined && (!f || typeof f !== 'object' || f.type !== 'json_schema')) return 'Only a JSON schema answer format is allowed.';
+  }
+  // text in, text out: no images, documents (which may be fetched from a URL), tool results or other blocks
+  const textOnly = (c: unknown) => typeof c === 'string'
+    || (Array.isArray(c) && c.length > 0 && c.every((b) => !!b && typeof b === 'object' && (b as { type?: unknown }).type === 'text' && typeof (b as { text?: unknown }).text === 'string'
+      && Object.keys(b).every((k) => k === 'type' || k === 'text')));
+  const msgs = body.messages;
+  if (!Array.isArray(msgs) || !msgs.length || msgs.length > 20
+    || !msgs.every((m) => !!m && typeof m === 'object' && ((m as { role?: unknown }).role === 'user' || (m as { role?: unknown }).role === 'assistant')
+      && Object.keys(m).every((k) => k === 'role' || k === 'content') && textOnly((m as { content?: unknown }).content))) {
+    return 'Messages must be plain text from the user or the assistant.';
+  }
+  return null;
+}
 
 export function createHandler({ store, emailDomain, aiRead, inboundSecret, staticDir, lanUrls = [], claudeKey, googleMapsKey, publicUrl, fetchImpl }: ServerOptions) {
   const foodSearch = createFoodSearch({ key: googleMapsKey, fetchImpl });
@@ -207,13 +248,15 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
       if (req.method === 'POST' && path === '/api/shared') {
         if (!rateOk(req, 'create', 30, 3600_000)) return json(res, 429, { error: 'Too many trips created from this address. Try again later.' });
         if (!hasRoom(store)) return json(res, 503, { error: 'Trip limit reached on this server' });
-        const body = JSON.parse(await readBody(req) || '{}') as { trip?: Trip; member?: Member };
-        if (!body.trip || body.trip.version !== 1) return json(res, 400, { error: 'Missing valid trip' });
+        const body = JSON.parse(await readBody(req) || '{}') as { trip?: unknown; member?: Member };
+        // the starting trip goes to every friend who opens the link, so it is checked as strictly as a change
+        const trip = checkTrip(body.trip);
+        if (!trip) return json(res, 400, { error: 'Missing valid trip' });
         if (!validMember(body.member)) return json(res, 400, { error: 'Pick a name (up to 40 characters) and a colour' });
         const id = newTripCode();
         const member = { id: body.member.id, color: body.member.color, name: body.member.name.trim(), joinedAt: new Date().toISOString() };
         const token = issueToken();
-        let shared = startShared(body.trip);
+        let shared = startShared(trip);
         shared = applyAll(shared, [envelope(EMAIL_MEMBER.id, { kind: 'join', member: EMAIL_MEMBER }), envelope(member.id, { kind: 'join', member })]);
         const rec: StoredTrip = { id, inboundEmail: emailDomain ? `trip-${id}@${emailDomain}` : '', trip: shared.trip, forwardedLog: [], updatedAt: new Date().toISOString(), shared, tokens: { [member.id]: hashToken(token) } };
         store.set(rec);
@@ -234,12 +277,16 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
           }
           if (req.method !== 'POST') return json(res, 405, { type: 'error', error: { type: 'invalid_request_error', message: 'POST only' } });
           if (!claudeKey) return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'This trip server has no Claude key.' } });
-          const body = JSON.parse(await readBody(req) || '{}') as { model?: unknown; max_tokens?: unknown; stream?: unknown; messages?: unknown };
-          if (body.model !== CLAUDE_RELAY.model || typeof body.max_tokens !== 'number' || body.max_tokens > CLAUDE_RELAY.maxTokens || body.stream || !Array.isArray(body.messages)) {
-            return json(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: `The trip's Claude key only answers ${CLAUDE_RELAY.model} requests of up to ${CLAUDE_RELAY.maxTokens} tokens.` } });
-          }
+          const raw = await readBody(req);
+          let body: Record<string, unknown>;
+          try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
+          const problem = !body || typeof body !== 'object' || Array.isArray(body) ? 'Send a JSON request.' : relayRequestProblem(body, raw.length);
+          if (problem) return json(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: problem } });
           if (!relayOk(`m:${code}:${who}`, CLAUDE_RELAY.perMemberPerHour, 3600_000) || !relayOk(`t:${code}`, CLAUDE_RELAY.perTripPerDay, 86_400_000)) {
             return json(res, 429, { type: 'error', error: { type: 'rate_limit_error', message: 'You have used the trip\'s Claude key a lot this hour. Try again later, or add your own key in Settings.' } });
+          }
+          if (!relayOk('server', CLAUDE_RELAY.perServerPerDay, 86_400_000)) {
+            return json(res, 429, { type: 'error', error: { type: 'rate_limit_error', message: 'This trip server has used its Claude allowance for today. Try again tomorrow, or add your own key in Settings.' } });
           }
           const version = String(req.headers['anthropic-version'] ?? '2023-06-01');
           const betas = String(req.headers['anthropic-beta'] ?? '').split(',').map((b) => b.trim()).filter((b) => CLAUDE_RELAY.betas.includes(b));
@@ -247,6 +294,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-api-key': claudeKey, 'anthropic-version': /^\d{4}-\d{2}-\d{2}$/.test(version) ? version : '2023-06-01', ...(betas.length ? { 'anthropic-beta': betas.join(',') } : {}) },
             body: JSON.stringify(body),
+            signal: AbortSignal.timeout(CLAUDE_RELAY.timeoutMs),
           });
           const text = await r.text();
           res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Cache-Control': 'no-store' });
@@ -311,8 +359,12 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
       }
 
       if (req.method === 'POST' && path === '/api/trips') {
-        const body = JSON.parse(await readBody(req) || '{}') as { trip?: Trip; id?: string };
-        if (!body.trip || body.trip.version !== 1) return json(res, 400, { error: 'Missing valid trip' });
+        // anyone may save a solo trip, so this is capped like starting a group trip: each one is kept on the server's disk
+        if (!rateOk(req, 'create', 30, 3600_000)) return json(res, 429, { error: 'Too many trips created from this address. Try again later.' });
+        if (!hasRoom(store)) return json(res, 503, { error: 'Trip limit reached on this server' });
+        const body = JSON.parse(await readBody(req) || '{}') as { trip?: unknown; id?: string };
+        const trip = checkTrip(body.trip);
+        if (!trip) return json(res, 400, { error: 'Missing valid trip' });
         // The trip code is the key to the trip, so only the server makes it, from ~103 random bits; client-chosen codes are ignored.
         void body.id;
         const id = newTripCode();
@@ -320,7 +372,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
         const rec: StoredTrip = existing ?? {
           id,
           inboundEmail: emailDomain ? `trip-${id}@${emailDomain}` : '',
-          trip: body.trip,
+          trip,
           forwardedLog: [],
           updatedAt: new Date().toISOString(),
         };
@@ -337,10 +389,12 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, stati
         if (req.method === 'PUT') {
           // a group trip changes only through its change log: a whole trip sent from one phone's copy would undo friends' edits
           if (rec.shared) return json(res, 409, { error: 'This is a group trip: send changes to /api/shared/<code>/changes instead' });
-          const body = JSON.parse(await readBody(req) || '{}') as { trip?: Trip };
-          if (!body.trip || body.trip.version !== 1) return json(res, 400, { error: 'Invalid trip payload' });
+          if (!rateOk(req, 'save', 120, 60_000)) return json(res, 429, { error: 'Too many saves in a short time. Wait a moment.' });
+          const body = JSON.parse(await readBody(req) || '{}') as { trip?: unknown };
+          const trip = checkTrip(body.trip);
+          if (!trip) return json(res, 400, { error: 'Invalid trip payload' });
           // Preserve any server-forwarded bookings not yet in client's copy
-          const merged = mergeBookings(body.trip, rec.trip.bookings);
+          const merged = mergeBookings(trip, rec.trip.bookings);
           const next: StoredTrip = { ...rec, trip: merged, updatedAt: new Date().toISOString() };
           store.set(next);
           return json(res, 200, next);

@@ -122,6 +122,46 @@ export const changeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('claimGuest'), id: guest }).strict(),
 ]);
 
+/** A whole trip, as a phone sends it to start a group trip or to save a solo one. Every field has its type checked, so
+ *  a hand-made trip cannot put markup where the app expects a number (travellers, a fee) and reach a page that way.
+ *  A little looser than a change (a stop of 0 minutes from an old version is kept); unknown fields are dropped. */
+const wholePlace = placeSchema.extend({ dur: z.number().min(0).max(24 * 60) });
+const dayIds = z.record(isoDate, idList);
+/** a start location; older trips also kept its city */
+const namedBase = named.extend({ city: text(80).optional() });
+export const tripSchema = z.object({
+  version: z.literal(1),
+  name: z.string().max(120),
+  start: isoDate,
+  end: isoDate,
+  travellers: z.number().int().min(1).max(60),
+  places: z.array(wholePlace).max(2000),
+  days: dayIds,
+  wishlist: idList.max(2000),
+  unplaced: idList.max(2000),
+  unplacedWhy: z.record(id, text(300)).optional(),
+  bookings: z.array(bookingSchema).max(500),
+  base: namedBase.optional(),
+  dayBases: z.record(isoDate, namedBase).optional(),
+  weight: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  planned: z.boolean(),
+  cities: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  notInterested: z.array(z.object({ name: z.string().trim().min(1).max(120), city: text(80).optional(), kind: text(40).optional(), reason: text(60).optional() })).max(300).optional(),
+  pinned: z.record(id, isoDate).optional(),
+  dayLabels: z.record(isoDate, text(40)).optional(),
+  dayNotes: z.record(isoDate, text(1000)).optional(),
+  dayStart: hm.optional(),
+  dayStarts: z.record(isoDate, hm).optional(),
+  lockedDays: z.record(isoDate, z.literal(true)).optional(),
+  before: z.object({ days: dayIds, wishlist: idList.max(2000), unplaced: idList.max(2000) }).optional(),
+}).refine((t) => t.start <= t.end);
+
+/** The trip with unknown fields dropped, or null when a field has the wrong type or size. */
+export function checkTrip(t: unknown) {
+  const r = tripSchema.safeParse(t);
+  return r.success ? (r.data as import('../types').Trip) : null;
+}
+
 export const envelopeSchema = z.object({ id, author: z.string().min(1).max(40), at: text(40), change: changeSchema });
 
 /** The change as it may be applied, with unknown fields dropped, or null when it breaks a rule. */

@@ -16,7 +16,8 @@ const MEALS = new Set(['breakfast', 'lunch', 'dinner']);
 const isMeal = (name: string) => MEALS.has(name.trim().toLowerCase());
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const yen = (n: number) => `¥${n.toLocaleString('en-AU')}`;
+// Number(): a trip from a file or another phone may hold text where a number belongs, and this page is written as HTML
+const yen = (n: number) => `¥${Number(n).toLocaleString('en-AU')}`;
 const clock = (m: number) => toHM(((m % 1440) + 1440) % 1440);
 
 function legText(l: Leg): string {
@@ -98,7 +99,7 @@ export function itineraryHtml(trip: Trip, today: Date = new Date(), names: Recor
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(trip.name)} itinerary</title><style>${CSS}</style></head><body>
 <h1>${esc(trip.name)}</h1>
-<p class=sub>${fmtRange(trip.start, false)} – ${fmtRange(trip.end, true)} · ${trip.travellers} traveller${trip.travellers === 1 ? '' : 's'} · ${dayCount} day${dayCount === 1 ? '' : 's'}</p>
+<p class=sub>${fmtRange(trip.start, false)} – ${fmtRange(trip.end, true)} · ${Number(trip.travellers)} traveller${Number(trip.travellers) === 1 ? '' : 's'} · ${dayCount} day${dayCount === 1 ? '' : 's'}</p>
 <p class=note>Times are planning estimates from our trip planner (exported ${esc(exported)}). Opening hours, fares and travel times are typical values; check them when booking.${sims.some((s) => s.rows.some((r) => isMeal(r.place.name))) ? ' Lunch and Dinner are placeholders for places not picked yet.' : ''}</p>
 <h2>At a glance</h2>
 <table class=glance>${glance}</table>
