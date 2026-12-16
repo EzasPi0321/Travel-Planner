@@ -148,7 +148,7 @@ export function App() {
   // a half-filled hotel form does not wait on the Bookings tab for days: leaving the tab closes it
   const [hotelTab, setHotelTab] = useState(tab);
   if (hotelTab !== tab) { setHotelTab(tab); if (tab !== 'hotels' && addingHotel) setAddingHotel(false); }
-  const [hotelForm, setHotelForm] = useState<{ name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string }>({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
+  const [hotelForm, setHotelForm] = useState<{ name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string; inTime?: string; outTime?: string; ref?: string }>({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
   const pullingRef = useRef(false);
 
   useEffect(() => {

@@ -9,6 +9,11 @@ import { IBed, ICheck, ICopy, ITrash, Spinner } from './icons';
 import { Expander, useDelayedBusy } from './motion';
 import { copyTextFallback } from '../utils/clipboard';
 
+const DEFAULT_IN = '15:00';
+const DEFAULT_OUT = '11:00';
+/** a typed HH:MM, or undefined when the field was cleared or is half-filled */
+const validTime = (t?: string) => (t && /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : undefined);
+
 interface Props {
   trip: Trip;
   googleKey: string;
@@ -18,7 +23,7 @@ interface Props {
   addingHotel: boolean;
   setAddingHotel: (v: boolean) => void;
   /** hint: the suggested area, when the form came from "Add booked" on a suggestion: the hotel's own name is asked for */
-  hotelForm: { name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string };
+  hotelForm: { name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string; inTime?: string; outTime?: string; ref?: string };
   setHotelForm: (f: Props["hotelForm"]) => void;
   onOpenImport: () => void;
   onOpenSettings: () => void;
@@ -147,6 +152,15 @@ export function HotelsPane({
                 <input type="date" aria-label="Hotel check-out" value={hotelForm.checkOut} onChange={(e) => setHotelForm({ ...hotelForm, checkOut: e.target.value })} />
               </div>
             </div>
+            <div className="fr"><span>Times</span>
+              <div className="two dates-two">
+                <input type="time" aria-label="Check-in from" value={hotelForm.inTime ?? DEFAULT_IN} onChange={(e) => setHotelForm({ ...hotelForm, inTime: e.target.value })} />
+                <input type="time" aria-label="Check out by" value={hotelForm.outTime ?? DEFAULT_OUT} onChange={(e) => setHotelForm({ ...hotelForm, outTime: e.target.value })} />
+              </div>
+            </div>
+            <div className="fr"><span>Booking ref</span>
+              <input aria-label="Booking reference" placeholder="Optional, e.g. HMKX2ZQHTK" value={hotelForm.ref ?? ''} onChange={(e) => setHotelForm({ ...hotelForm, ref: e.target.value })} />
+            </div>
             {overlapsStay(trip, hotelForm.checkIn, hotelForm.checkOut) && (
               <p className="note" role="status" style={{ color: 'var(--err)' }}>{overlapsStay(trip, hotelForm.checkIn, hotelForm.checkOut)} already covers some of these nights. Change the dates unless you really have two rooms.</p>
             )}
@@ -164,9 +178,10 @@ export function HotelsPane({
                     id: newId('b'),
                     kind: 'hotel',
                     title: hotelForm.name.trim(),
+                    ...(hotelForm.ref?.trim() ? { ref: hotelForm.ref.trim() } : {}),
                     events: [
-                      { type: 'checkin', date: hotelForm.checkIn, time: '15:00', where: hotelForm.name.trim(), pos },
-                      { type: 'checkout', date: hotelForm.checkOut, time: '11:00', where: hotelForm.name.trim(), pos },
+                      { type: 'checkin', date: hotelForm.checkIn, time: validTime(hotelForm.inTime) ?? DEFAULT_IN, where: hotelForm.name.trim(), pos },
+                      { type: 'checkout', date: hotelForm.checkOut, time: validTime(hotelForm.outTime) ?? DEFAULT_OUT, where: hotelForm.name.trim(), pos },
                     ],
                   };
                   setAddingHotel(false);
