@@ -269,5 +269,5 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   - **Wording:** plainer exchange-rate note; "Hotels and stays".
 
 - **Domestic flights (18 Dec):**
-  - **Fixed:** a flight with both ends in Japan (Haneda → Naha) was treated like the flight home. Adding one to the Flights tab emptied its day ("nobody in the group is here") or squeezed it to nothing. Now such a hop shows on its day but doesn't start or end the day. Only the flight into Japan and the flight home do that. Test: `src/plan/domesticHop.test.ts`.
+  - **Fixed:** a flight with both ends in Japan (Haneda → Naha) was treated like the flight home. Adding one to the Flights tab emptied its day ("nobody in the group is here") or squeezed it to nothing. Now such a hop shows on its day but doesn't start or end the day. Only the flight into Japan and the flight home do that. The "Who lands and leaves when" panel skips such hops too, so someone on domestic flights only no longer shows as landing in Japan on that day. Test: `src/plan/domesticHop.test.ts`.
   - **Still true:** a hop's day doesn't plan the ride to the airport or the wait after landing. Plan those with stops, or set the day's start time.

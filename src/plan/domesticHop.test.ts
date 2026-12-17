@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Booking } from '../types';
 import { dayWindow, DAY_END, DAY_START } from './schedule';
-import { flightFromForm } from '../ui/FlightsPane';
+import { arrivals, flightFromForm } from '../ui/FlightsPane';
 
 const HND = { lat: 35.5494, lng: 139.7798 };
 const who = ['aki', 'ben'];
@@ -45,5 +45,13 @@ describe('a flight inside Japan', () => {
     const w = dayWindow('2027-03-15', hops, DAY_START);
     expect(w.notHere).toBeUndefined();
     expect(dayWindow('2027-03-21', hops, DAY_START).notHere).toBeUndefined();
+  });
+
+  it('DH5 "Who lands and leaves when" never calls a domestic flight a landing in Japan or the flight home', () => {
+    const bs = [trip, ...hops.map((h) => ({ ...h, who: [...who, 'ying'] }))];
+    expect(arrivals(bs, ['aki', 'ying'])).toEqual([
+      { id: 'aki', lands: { date: '2027-03-11', time: '13:35' }, leaves: { date: '2027-04-02', time: '15:40' } },
+      { id: 'ying', lands: undefined, leaves: undefined },
+    ]);
   });
 });

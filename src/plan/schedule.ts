@@ -30,7 +30,7 @@ export const MIN_SHARED = 120;
 
 /** The events that bound a trip's days: a flight leg with both ends in Japan (Haneda → Naha) is a hop the day's own
  *  stops plan around, so it neither starts nor ends a day and is never the landing in or the flight home. */
-function windowEvents(b: Booking): BookingEvent[] {
+export function windowEvents(b: Booking): BookingEvent[] {
   const evs = localEvents(b);
   if (b.kind !== 'flight') return evs;
   const hop = new Set<BookingEvent>();

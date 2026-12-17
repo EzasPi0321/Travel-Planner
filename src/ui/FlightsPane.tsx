@@ -6,6 +6,7 @@ import { bookingTitle, toBooking } from '../import/toBookings';
 import { AIRPORTS } from '../import/parse';
 import { IPlane, IPlus, ITrash } from './icons';
 import { useShake } from './motion';
+import { windowEvents } from '../plan/schedule';
 
 /** A flight entered by hand, checked before it is added. Pure, so the rules are tested without a screen. */
 export interface FlightForm { flightNo: string; from: string; to: string; departDate: string; departTime: string; arriveDate: string; arriveTime: string; ref: string }
@@ -40,7 +41,8 @@ const leaves = (b: Booking) => b.events.filter((e) => e.type === 'depart').map((
 /** When each person lands in and leaves the country, from the flights they are on. Pure, for the side-by-side list. */
 export function arrivals(bookings: Booking[], ids: string[]): { id: string; lands?: { date: string; time: string }; leaves?: { date: string; time: string } }[] {
   return ids.map((id) => {
-    const evs = bookings.filter((b) => b.kind === 'flight' && (!b.who || b.who.includes(id))).flatMap((b) => b.events.filter((e) => !!e.pos));
+    // a flight inside Japan (Haneda → Naha) is neither landing in the country nor leaving it
+    const evs = bookings.filter((b) => b.kind === 'flight' && (!b.who || b.who.includes(id))).flatMap(windowEvents);
     const key = (e: { date: string; time: string }) => `${e.date} ${e.time}`;
     const lands = evs.filter((e) => e.type === 'arrive').sort((x, y) => key(x).localeCompare(key(y)))[0];
     const leaves = evs.filter((e) => e.type === 'depart' && (!lands || key(e) > key(lands))).sort((x, y) => key(y).localeCompare(key(x)))[0];
