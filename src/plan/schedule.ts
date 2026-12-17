@@ -19,11 +19,15 @@ export const ALERTS: ReadonlySet<string> = new Set(['last-train']);
 export const AFTER_LANDING = 105;
 /** before a flight: the ride out plus two hours at the airport */
 export const BEFORE_FLIGHT = 180;
+/** at the airport this long before a flight inside Japan: bag drop and security close about 20 min before */
+export const DOMESTIC_CHECKIN = 30;
 
 /** Someone in the group who is not part of a day's shared plan, and why. */
 export interface Away { id: string; why: 'not-yet' | 'gone' | 'lands-late' | 'leaves-early'; date?: ISODate; at?: string }
 /** notHere: a day before your flight into Japan lands, or after your flight home leaves: nothing to plan */
-export interface Window { start: number; end: number; why?: string; away?: Away[]; notHere?: 'before' | 'after' }
+export interface Window { start: number; end: number; why?: string; away?: Away[]; notHere?: 'before' | 'after'; hops?: Hop[] }
+/** A booked flight inside Japan on a day (Haneda → Naha): when it leaves and lands, minutes from midnight, and where. */
+export interface Hop { leaves: number; lands: number; from: LatLng; to: LatLng }
 
 /** Less shared time than this on a day and a person is not waited for: the day is planned without them. */
 export const MIN_SHARED = 120;
@@ -39,6 +43,20 @@ export function windowEvents(b: Booking): BookingEvent[] {
     if (e.type === 'depart' && a?.type === 'arrive' && e.pos && a.pos) { hop.add(e); hop.add(a); }
   });
   return evs.filter((e) => !hop.has(e));
+}
+
+/** The day's booked flights inside Japan, in the order they fly. */
+export function hopsOn(date: ISODate, bookings: Booking[]): Hop[] {
+  const hops: Hop[] = [];
+  for (const b of bookings) {
+    if (b.kind !== 'flight') continue;
+    b.events.forEach((e, i) => {
+      const a = b.events[i + 1];
+      if (e.type === 'depart' && a?.type === 'arrive' && e.pos && a.pos && e.date === date && a.date === date)
+        hops.push({ leaves: toMin(e.time), lands: toMin(a.time), from: e.pos, to: a.pos });
+    });
+  }
+  return hops.sort((x, y) => x.leaves - y.leaves);
 }
 
 /** The free time on a day for one traveller: 9:00 to 21:00, cut by a landing or a departure flight. */
@@ -59,6 +77,12 @@ function oneWindow(date: ISODate, events: BookingEvent[], you = true, from = DAY
  *  Someone who has not landed yet, has flown home, lands too late or leaves too early to share two hours of the day
  *  is left out of that day, and listed in `away` so the day can say so. */
 export function dayWindow(date: ISODate, bookings: Booking[], from = DAY_START): Window {
+  const w = boundWindow(date, bookings, from);
+  const hops = w.notHere ? [] : hopsOn(date, bookings);
+  return hops.length ? { ...w, hops } : w;
+}
+
+function boundWindow(date: ISODate, bookings: Booking[], from: number): Window {
   const people = [...new Set(bookings.flatMap((b) => b.who ?? []))];
   if (!people.length) {
     // Before the flight into Japan lands (you are at home or in the air) and after the flight home leaves, there is no
@@ -201,13 +225,29 @@ function walkDay(date: ISODate, places: Place[], base: LatLng | null, w: Window,
   // a booked ride that runs longer than its stop already covers that much of the way to the next stop: the stop sits
   // where the ride leaves, so the leg from there would count the same journey twice
   let rideCredit = 0;
+  // the day's booked flights inside Japan: the first stop on the far side of one is reached by flying, not by a ride
+  const hops = [...(w.hops ?? [])];
   for (const p of places) {
-    const raw = at ? leg(at, p, weight, allTrain) : NO_LEG;
-    // what is left after the ride is the hop from where it lands (a bus, a walk from the pier): never more than half an hour
-    const l = rideCredit ? afterRide(raw, Math.min(LOCAL_HOP_MAX, Math.max(0, raw.min - rideCredit))) : raw;
-    const own = original.get(p.id);
-    rideCredit = own && p.dur > own ? p.dur - own : 0;
-    let arrive = t + l.min;
+    const h = hops[0];
+    const flies = !!h && crowKm(p, h.to) < crowKm(p, h.from) && (!at || crowKm(at, h.from) <= crowKm(at, h.to));
+    let l: Leg, arrive: number;
+    if (flies) {
+      // to the airport, the flight, then the ride from where it lands
+      hops.shift();
+      const toAir = at ? leg(at, h.from, weight, allTrain) : NO_LEG;
+      if (rows.length && t + toAir.min > h.leaves - DOMESTIC_CHECKIN) rows[rows.length - 1].problems.push('over-time');
+      moveMin += toAir.min; yen += toAir.yen;
+      l = leg(h.to, p, weight, allTrain);
+      arrive = Math.max(t + toAir.min, h.lands) + l.min;
+      rideCredit = 0;
+    } else {
+      const raw = at ? leg(at, p, weight, allTrain) : NO_LEG;
+      // what is left after the ride is the hop from where it lands (a bus, a walk from the pier): never more than half an hour
+      l = rideCredit ? afterRide(raw, Math.min(LOCAL_HOP_MAX, Math.max(0, raw.min - rideCredit))) : raw;
+      const own = original.get(p.id);
+      rideCredit = own && p.dur > own ? p.dur - own : 0;
+      arrive = t + l.min;
+    }
     const isFixedToday = !!(p.fixed && p.fixed.date === date);
     let start = isFixedToday ? Math.max(arrive, toMin(p.fixed!.time)) : Math.max(arrive, openMin(p));
     const problems: Problem[] = [];

@@ -270,4 +270,5 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
 
 - **Domestic flights (18 Dec):**
   - **Fixed:** a flight with both ends in Japan (Haneda → Naha) was treated like the flight home. Adding one to the Flights tab emptied its day ("nobody in the group is here") or squeezed it to nothing. Now such a hop shows on its day but doesn't start or end the day. Only the flight into Japan and the flight home do that. The "Who lands and leaves when" panel skips such hops too, so someone on domestic flights only no longer shows as landing in Japan on that day. Test: `src/plan/domesticHop.test.ts`.
-  - **Still true:** a hop's day doesn't plan the ride to the airport or the wait after landing. Plan those with stops, or set the day's start time.
+  - **Flights drive the day:** the first stop on the far side of a booked domestic flight starts once it lands, plus the ride from the airport. The ride to the airport counts in the day's travel. A stop before the flight that runs past 30 minutes before take-off shows "Too late for your flight". Separate flight stops on those days are no longer needed.
+  - **Still true:** the planner sends you to the airport for a domestic flight 30 minutes before take-off, not 1.5 hours. The extra time comes from the stops you plan, like the 16 and 20 Mar check-outs.
