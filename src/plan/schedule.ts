@@ -28,6 +28,19 @@ export interface Window { start: number; end: number; why?: string; away?: Away[
 /** Less shared time than this on a day and a person is not waited for: the day is planned without them. */
 export const MIN_SHARED = 120;
 
+/** The events that bound a trip's days: a flight leg with both ends in Japan (Haneda → Naha) is a hop the day's own
+ *  stops plan around, so it neither starts nor ends a day and is never the landing in or the flight home. */
+function windowEvents(b: Booking): BookingEvent[] {
+  const evs = localEvents(b);
+  if (b.kind !== 'flight') return evs;
+  const hop = new Set<BookingEvent>();
+  b.events.forEach((e, i) => {
+    const a = b.events[i + 1];
+    if (e.type === 'depart' && a?.type === 'arrive' && e.pos && a.pos) { hop.add(e); hop.add(a); }
+  });
+  return evs.filter((e) => !hop.has(e));
+}
+
 /** The free time on a day for one traveller: 9:00 to 21:00, cut by a landing or a departure flight. */
 function oneWindow(date: ISODate, events: BookingEvent[], you = true, from = DAY_START): Window {
   let start = from, end = DAY_END; const why: string[] = [];
@@ -50,7 +63,7 @@ export function dayWindow(date: ISODate, bookings: Booking[], from = DAY_START):
   if (!people.length) {
     // Before the flight into Japan lands (you are at home or in the air) and after the flight home leaves, there is no
     // day to plan. Only when that flight is the first (or last) thing in Japan: a domestic hop mid-trip cuts nothing.
-    const evs = bookings.flatMap(localEvents);
+    const evs = bookings.flatMap(windowEvents);
     const at = (e: BookingEvent) => `${e.date} ${e.time}`;
     const inJapan = [...evs].filter((e) => e.type === 'arrive' || e.type === 'depart').sort((x, y) => at(x).localeCompare(at(y)));
     const first = inJapan[0], last = inJapan[inJapan.length - 1];
@@ -61,7 +74,7 @@ export function dayWindow(date: ISODate, bookings: Booking[], from = DAY_START):
   const away: Away[] = [];
   const here: Window[] = [];
   for (const id of people) {
-    const evs = bookings.filter((b) => !b.who || b.who.includes(id)).flatMap(localEvents);
+    const evs = bookings.filter((b) => !b.who || b.who.includes(id)).flatMap(windowEvents);
     const at = (e: BookingEvent) => `${e.date} ${e.time}`;
     const lands = evs.filter((e) => e.type === 'arrive').sort((x, y) => at(x).localeCompare(at(y)));
     const firstIn = lands[0];
