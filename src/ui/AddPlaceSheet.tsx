@@ -6,6 +6,7 @@ import { ISearch, Spinner } from './icons';
 import { useDelayedBusy } from './motion';
 import { DOW, hoursText, isISO } from '../dates';
 import { newId } from '../import/toBookings';
+import { NAME_MAX } from '../collab/schema';
 import { searchJapan, type PlaceHit } from '../search/placesSearch';
 import { aiPlaceSuggestions, CityIdeas, suggestFromCatalogue } from '../features';
 
@@ -90,10 +91,14 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   const fixedOk = (!own.fixedDate && !own.fixedTime) || (isISO(own.fixedDate) && /^([01]\d|2[0-3]):[0-5]\d$/.test(own.fixedTime));
   const durOk = +own.dur >= 10 && +own.dur <= 600;
   const posOk = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-  const ownOk = !!own.name.trim() && posOk && durOk && hoursOk && fixedOk;
+  // the trip keeps names up to NAME_MAX characters: a longer one (an old or imported name) would not save, so it is refused here
+  const nameLen = own.name.trim().length;
+  const nameOk = nameLen > 0 && nameLen <= NAME_MAX;
+  const ownOk = nameOk && posOk && durOk && hoursOk && fixedOk;
   // only what is wrong, in the order the fields appear
   const ownProblems = [
-    !own.name.trim() && 'a name',
+    !nameLen && 'a name',
+    nameLen > NAME_MAX && `a shorter name (${nameLen} characters, the most is ${NAME_MAX})`,
     !posOk && 'a map position (tap the map, or enter latitude and longitude)',
     !hoursOk && 'an opening time before the closing time, or both blank for open all day',
     !durOk && 'a time there between 10 minutes and 10 hours',
@@ -139,7 +144,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   const buildDraft = (): Partial<Place> => ({
     ...(editing ?? {}),
     // the same limits as a group trip (collab/schema.ts), so a place never saves alone and fails in a group
-    name: own.name.trim().slice(0, 120),
+    name: own.name.trim().slice(0, NAME_MAX),
     city: own.city.trim().slice(0, 80) || undefined,
     area: own.area.trim().slice(0, 80) || undefined,
     lat: Number.isFinite(lat) ? lat : init?.lat,
@@ -289,7 +294,8 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
           {searchNote && <p className="note" role="status">{searchNote}</p>}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
           {noneFor && <p className="note" role="status">No place called “{noneFor}” found in Japan. Set its position by tapping the map, or type the latitude and longitude.</p>}
-          <label className="fr"><span>Name</span><input value={own.name} maxLength={120} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
+          <label className="fr"><span>Name</span><input value={own.name} maxLength={NAME_MAX} aria-invalid={nameLen > NAME_MAX || undefined} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
+          {nameLen > NAME_MAX - 20 && <p className="note" role="status" style={{ margin: '-4px 0 4px', textAlign: 'right', color: nameLen > NAME_MAX ? 'var(--err)' : undefined }}>{nameLen} / {NAME_MAX}</p>}
           <div className="fr"><span>Position</span>
             <div className="two">
               <input aria-label="Latitude" inputMode="decimal" value={own.lat} onChange={(e) => onLatInput(e.target.value)} placeholder="35.68 or 35.68, 139.76" />

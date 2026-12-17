@@ -16,8 +16,11 @@ const bucket = z.union([isoDate, z.literal('wish'), z.literal('unplaced')]);
 const guest = z.string().regex(/^guest-([1-9]|[1-5]\d|60)$/);
 const named = z.object({ lat, lng, name: z.string().min(1).max(120) });
 
+/** The longest name a stop can have: the edit sheet refuses a longer one so it is never dropped without a word. */
+export const NAME_MAX = 120;
+
 const placeFields = {
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(1).max(NAME_MAX),
   city: text(80).optional(),
   area: text(80).optional(),
   dur: z.number().min(5).max(24 * 60), // a stop shorter than 5 minutes is a typo, and 0 broke the day's timing
