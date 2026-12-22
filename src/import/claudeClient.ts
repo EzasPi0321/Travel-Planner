@@ -11,6 +11,11 @@ export function groupClaude(serverUrl: string, code: string, token: string): str
 }
 export const isGroupClaude = (access: string) => access.startsWith(GROUP);
 
+/** True when an answer must be thrown away: cut off at the token limit, or stopped because it never matched the schema.
+ *  The library's types do not list the second reason yet, so it is compared as plain text. */
+export const answerUnusable = (res: { stop_reason: string | null }) =>
+  res.stop_reason === 'max_tokens' || res.stop_reason === 'schema_enforcement_failed';
+
 /** The Anthropic client for an access string: an own key goes straight to Anthropic; a group access goes to the relay. */
 export async function claudeClient(access: string): Promise<Anthropic> {
   const { default: Client } = await import('@anthropic-ai/sdk');

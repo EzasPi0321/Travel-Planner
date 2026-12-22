@@ -48,7 +48,9 @@ export async function aiPlaceSuggestions(apiKey: string, trip: Trip): Promise<Pl
   const cities = [...new Set(trip.places.map((p) => p.city ?? 'Tokyo'))].join(', ') || 'Tokyo';
   const res = await client.messages.create({
     model: AI_MODEL,
-    max_tokens: 900,
+    // thinking counts toward this limit, so a small one cuts the answer off
+    max_tokens: 16000,
+    output_config: { effort: 'low' },
     messages: [{
       role: 'user',
       content: `Suggest 4 distinct places to visit in ${cities}, Japan (${trip.base ? `staying near ${trip.base.name}, ` : ''}${trip.start} to ${trip.end}) that are NOT already in this list: ${existingNames}.
