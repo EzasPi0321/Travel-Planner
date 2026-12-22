@@ -299,3 +299,13 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   at 00:30 "What's next" still shows the club, and the calendar runs into the next day.
 - **A cost could not be changed or given a date**, and before 9 am in Japan it was dated the day before. fixed.
 - **Every change downloaded a list of every change ever made.** fixed: only the newest 400 are sent, compressed.
+
+## Map blank on the first open, 22 Dec 2026
+
+- **The map stayed blank when the app was first opened on a phone, until it was closed and opened again.** fixed, not
+  yet tried on a real iPhone. The map asked for its tile index, its tiles and its worker once, at the start, and never
+  again, so a phone whose connection was not up yet lost it for the whole session. Now each is asked for again (after 1,
+  2, 4 seconds, up to 30, and at once when the signal or the app comes back), the "Map paused" screen for map code that
+  did not download tries again by itself, and a saved copy of the index is used when the network is slow. The corner of
+  the map says "Loading map…" meanwhile. The plain backup map is now only for phones that cannot run the main one.
+  Not covered: a single tile whose request never answers waits for the browser to give up on it.

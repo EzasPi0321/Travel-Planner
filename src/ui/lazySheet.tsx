@@ -24,9 +24,12 @@ export class SheetBoundary extends Component<{ children: ReactNode; onFail: (e: 
   render() { return this.state.failed ? null : this.props.children; }
 }
 
+/** A part of the app that did not download, in each browser's own words (a failed style sheet is Vite's). */
+export const isLoadFail = (e: Error) => /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch|Load failed|Unable to preload CSS/i.test(e.message ?? '');
+
 /** What to say when a part of the app failed to load. */
 export function loadFailText(e: Error, offline: boolean): string {
-  const load = /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch/i.test(e.message);
+  const load = isLoadFail(e);
   if (load && offline) return "No signal, and this screen hasn't been saved for offline use yet. Try again when you're back online.";
   if (load) return "Couldn't open that just now. Check your connection and try again.";
   return 'Something went wrong opening that. Your trip is safe. Try again.';

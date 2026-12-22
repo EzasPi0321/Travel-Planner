@@ -8,6 +8,7 @@ maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import type { LatLng } from '../types';
 import { fetchWalkGeometry, resolveLegGeometry } from '../plan/routeGeo';
 import { TELEMETRY_STYLE } from './mapStyle';
+import { INDEX_WAIT_MS, TILES_WAIT_MS, mapTrouble, onBack, retrier, retryDelay } from './mapRecovery';
 
 export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air'; dimmed?: boolean; hot?: boolean }
 /** A pin on the map, kept between renders and updated in place. */
@@ -28,6 +29,9 @@ interface Props {
 
 const MAP_SPOT_MS = 400;
 const MAP_FIT_MS = 360;
+/** The map's worker has this long to answer before the map is built again with a new one. */
+const WORKER_WAIT_MS = 10_000;
+const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function hasWebGL(): boolean {
@@ -42,7 +46,7 @@ function hasWebGL(): boolean {
 
 // ---- MapLibre GL custom vector cartography ----
 function VectorMapView({
-  pins, resolved, onPick, onPin, onHover, fitKey, spotlight, onFallback,
+  pins, resolved, onPick, onPin, onHover, fitKey, spotlight, onFallback, onWorkerLost, workerWaitMs,
 }: {
   pins: Pin[];
   resolved: { id: string; color: string; dashed?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
@@ -52,6 +56,9 @@ function VectorMapView({
   fitKey: string;
   spotlight?: string | null;
   onFallback: () => void;
+  /** The map's worker did not load or never answered: only a new map gets a new worker. */
+  onWorkerLost: () => void;
+  workerWaitMs: number;
 }) {
   const lastSpotRef = useRef<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -66,9 +73,11 @@ function VectorMapView({
   pinRef.current = onPin;
   hoverRef.current = onHover;
   fallbackRef.current = onFallback;
+  const lostRef = useRef(onWorkerLost);
+  lostRef.current = onWorkerLost;
   const lastFitRef = useRef('');
   const [ready, setReady] = useState(false);
-  const [tileOffline, setTileOffline] = useState(false);
+  const [trouble, setTrouble] = useState<'offline' | 'retrying' | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -90,14 +99,33 @@ function VectorMapView({
     }
     mapRef.current = map;
 
-    map.on('error', (e: maplibregl.ErrorEvent) => {
-      const msg = String(e.error?.message ?? '').toLowerCase();
-      if (msg.includes('webgl') || msg.includes('worker')) fallbackRef.current();
-      else if (msg.includes('fetch') || msg.includes('network') || msg.includes('tile') || (typeof navigator !== 'undefined' && !navigator.onLine)) setTileOffline(true);
-    });
-    map.on('sourcedata', (e) => { if (e.sourceId === 'openmaptiles' && e.isSourceLoaded) setTileOffline(false); });
+    // the background map: its index first, then its tiles. Whatever is lost is asked for again.
+    const base = retrier(() => {
+      const src = map.getSource('openmaptiles') as maplibregl.VectorTileSource | undefined;
+      if (src?.url) src.setUrl(src.url);
+    }, isOnline);
+    base.waiting(INDEX_WAIT_MS);
+    const offBack = onBack(base.nudge);
+    let workerTimer: ReturnType<typeof setTimeout> | undefined;
 
-    map.on('load', () => {
+    map.on('error', (e: maplibregl.ErrorEvent) => {
+      const kind = mapTrouble(String(e.error?.message ?? ''), isOnline());
+      if (kind === 'webgl') fallbackRef.current();
+      else if (kind === 'worker') { clearTimeout(workerTimer); lostRef.current(); }
+      else if (kind === 'network') { setTrouble(isOnline() ? 'retrying' : 'offline'); base.failed(); }
+    });
+    map.on('sourcedata', (e) => {
+      // the worker answers for the routes without any signal, so this tells a dead worker from a slow connection
+      if (e.sourceId === 'routes') { clearTimeout(workerTimer); return; }
+      if (e.sourceId !== 'openmaptiles') return;
+      if (e.tile?.state === 'loaded') { base.arrived(); setTrouble(null); }
+      else if (e.sourceDataType === 'metadata') base.waiting(TILES_WAIT_MS);
+    });
+
+    // as soon as the style is in, not after the first tiles: the routes show even when the background is slow
+    map.on('style.load', () => {
+      if (map.getSource('routes')) return; // a style rebuilt after the phone took the graphics away keeps them
+      workerTimer = setTimeout(() => lostRef.current(), workerWaitMs);
       map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addSource('stations', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
 
@@ -164,12 +192,14 @@ function VectorMapView({
     ro.observe(containerRef.current);
 
     return () => {
+      base.stop(); offBack(); clearTimeout(workerTimer);
       ro.disconnect();
       markersRef.current.forEach((m) => m.remove()); pinEls.current.clear();
       map.remove();
       mapRef.current = null;
       setReady(false);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Routes and transfer stations: only when the lines change, not on every pin highlight
@@ -323,7 +353,7 @@ function VectorMapView({
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
-      <div className="map-attr">{tileOffline ? 'Offline map · ' : ''}© OpenFreeMap · © OpenStreetMap</div>
+      <div className="map-attr">{trouble === 'offline' ? 'Offline map · ' : trouble === 'retrying' ? 'Loading map… · ' : ''}© OpenFreeMap · © OpenStreetMap</div>
     </div>
   );
 }
@@ -525,6 +555,21 @@ export function MapView({ pins, lines, onPick, onPin, onHover, fitKey, googleKey
   const [walkRev, setWalkRev] = useState(0);
   const [vectorFailed, setVectorFailed] = useState(() => !hasWebGL());
   const [googleFallback, setGoogleFallback] = useState(false);
+  // each number is a fresh map with a fresh worker
+  const [build, setBuild] = useState(0);
+  const rebuildTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(rebuildTimer.current), []);
+  const workerFetched = useRef(0);
+  const onWorkerLost = () => {
+    clearTimeout(rebuildTimer.current);
+    rebuildTimer.current = setTimeout(async () => {
+      // a worker lost twice although its file had just been downloaded is one this phone can't run: the plain-tiles
+      // map takes over. A file that would not download is only a bad signal, so keep trying.
+      if (workerFetched.current >= 2) { setVectorFailed(true); return; }
+      if (await fetch(maplibreWorkerUrl).then((r) => r.ok, () => false)) workerFetched.current++;
+      setBuild((n) => n + 1);
+    }, retryDelay(build));
+  };
 
   // Fetch real OSRM street paths in background for walking legs
   useEffect(() => {
@@ -556,7 +601,7 @@ export function MapView({ pins, lines, onPick, onPin, onHover, fitKey, googleKey
   }
 
   if (!vectorFailed) {
-    return <VectorMapView pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />;
+    return <VectorMapView key={build} workerWaitMs={Math.min(60_000, WORKER_WAIT_MS * 2 ** build)} onWorkerLost={onWorkerLost} pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />;
   }
 
   // the plain-tiles backup for a phone without WebGL: its own file, loaded only then
