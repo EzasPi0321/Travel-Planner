@@ -1,10 +1,10 @@
-import { cityTitle, codesNamed, fmtPrice, legRows } from './flightFormat';
-import { useRef, useState } from 'react';
-import type { Booking, Trip } from '../types';
+import { cityTitle, codeOf, codesNamed, FLIGHT_IN, fmtPrice, legRows } from './flightFormat';
+import { useEffect, useRef, useState } from 'react';
+import type { Booking, BookingEvent, Trip } from '../types';
 import { fmtDay } from '../dates';
 import { bookingTitle, toBooking } from '../import/toBookings';
 import { AIRPORTS } from '../import/parse';
-import { IPlane, IPlus, ITrash } from './icons';
+import { IPen, IPlane, IPlus, ITrash } from './icons';
 import { useShake } from './motion';
 import { windowEvents } from '../plan/schedule';
 
@@ -35,6 +35,43 @@ export function flightFromForm(f: FlightForm): Booking {
   });
 }
 
+/** The flights of a booking as forms, one per take-off and landing, to change them. */
+export function formsOf(b: Booking): FlightForm[] {
+  const out: FlightForm[] = [];
+  for (let i = 0; i < b.events.length; i++) {
+    const e = b.events[i], next = b.events[i + 1];
+    if (e.type !== 'depart') continue;
+    const land = next?.type === 'arrive' ? next : undefined;
+    out.push({ flightNo: FLIGHT_IN.exec(e.where)?.[1] ?? '', from: codeOf(e.where) ?? '', to: (land && codeOf(land.where)) ?? '',
+      departDate: e.date, departTime: e.time, arriveDate: land?.date ?? e.date, arriveTime: land?.time ?? '', ref: b.ref ?? '' });
+  }
+  return out;
+}
+
+/** What is wrong with a booking's flights, naming the flight when there is more than one. */
+export function flightsProblem(fs: FlightForm[]): { at: number; text: string } | null {
+  for (let i = 0; i < fs.length; i++) {
+    const p = flightProblem(fs[i]);
+    if (p) return { at: i, text: fs.length > 1 ? `Flight ${i + 1}: ${p}` : p };
+  }
+  return null;
+}
+
+/** The booking with its flights as edited. Its price and who is on it stay, and a flight not touched keeps its own words. */
+export function bookingFromForms(old: Booking, fs: FlightForm[], ref: string): Booking {
+  const was = formsOf(old);
+  const built = fs.map((f) => flightFromForm(f));
+  const title = toBooking({ kind: 'flight', ref: null, price: null, legs: fs.map((f) => ({
+    flightNo: { value: f.flightNo.trim(), sure: true }, from: { value: f.from, sure: true }, to: { value: f.to, sure: true },
+    depart: { value: { date: f.departDate, time: f.departTime }, sure: true }, arrive: { value: { date: f.arriveDate, time: f.arriveTime }, sure: true } })) }).title;
+  const pairs = old.events.reduce<BookingEvent[][]>((acc, e) => { if (e.type === 'depart') acc.push([e]); else acc[acc.length - 1]?.push(e); return acc; }, []);
+  const untouched = (i: number) => !!was[i] && JSON.stringify({ ...was[i], ref: '' }) === JSON.stringify({ ...fs[i], ref: '' });
+  const route = (x: FlightForm[]) => x.map((f) => `${f.from}${f.to}`).join();
+  const { ref: _r, ...rest } = old; void _r;
+  return { ...rest, title: route(was) === route(fs) ? old.title : title, ...(ref.trim() ? { ref: ref.trim().toUpperCase() } : {}),
+    detail: built.map((b) => b.detail).join(' · '), events: built.flatMap((b, i) => (untouched(i) ? pairs[i] : b.events)) };
+}
+
 /** When a flight leaves: its first departure, for sorting. */
 const leaves = (b: Booking) => b.events.filter((e) => e.type === 'depart').map((e) => `${e.date} ${e.time}`).sort()[0] ?? '';
 
@@ -58,11 +95,40 @@ interface Props {
   onSetWho?: (bookingId: string, who: string[] | undefined) => void;
   onAddBookings: (bs: Booking[]) => void;
   onRemoveBooking: (b: Booking) => void;
+  /** save a changed flight (same id); without it, flights cannot be edited here */
+  onEditBooking?: (b: Booking) => void;
   onOpenImport: () => void;
 }
 
+/** The fields of one flight. `tried` marks what is wrong once someone has tried to save. */
+function LegFields({ f, set, autoFocus }: { f: FlightForm; set: (f: FlightForm) => void; autoFocus?: boolean }) {
+  const code = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+  const known = (c: string) => (CODE.test(c) ? AIRPORTS[c]?.name : undefined);
+  return (
+    <>
+      <label className="fr"><span>Flight</span><input data-field="flightNo" value={f.flightNo} maxLength={10} placeholder="QF25" autoFocus={autoFocus} onChange={(e) => set({ ...f, flightNo: e.target.value })} /></label>
+      <div className="fr"><span>From → to</span><div className="two">
+        <input data-field="from" aria-label="From airport code" value={f.from} placeholder="SYD" onChange={(e) => set({ ...f, from: code(e.target.value) })} />
+        <input data-field="to" aria-label="To airport code" value={f.to} placeholder="HND" onChange={(e) => set({ ...f, to: code(e.target.value) })} />
+      </div></div>
+      {(known(f.from) || known(f.to)) && <p className="note" style={{ margin: '0 0 6px 104px' }}>{known(f.from) ?? f.from} → {known(f.to) ?? f.to}</p>}
+      <div className="fr"><span>Leaves</span><div className="two when">
+        <input type="date" aria-label="Departure date" value={f.departDate} onChange={(e) => set({ ...f, departDate: e.target.value, arriveDate: f.arriveDate < e.target.value ? e.target.value : f.arriveDate })} />
+        <input data-field="departTime" type="time" aria-label="Departure time" value={f.departTime} onChange={(e) => set({ ...f, departTime: e.target.value })} />
+      </div></div>
+      <div className="fr"><span>Lands</span><div className="two when">
+        <input data-field="arriveDate" type="date" aria-label="Arrival date" value={f.arriveDate} onChange={(e) => set({ ...f, arriveDate: e.target.value })} />
+        <input data-field="arriveTime" type="time" aria-label="Arrival time" value={f.arriveTime} onChange={(e) => set({ ...f, arriveTime: e.target.value })} />
+      </div></div>
+    </>
+  );
+}
+/** The first field to fix, to put the cursor there. */
+const wrongField = (f: FlightForm) => (!f.flightNo.trim() ? 'flightNo' : !CODE.test(f.from) ? 'from' : !CODE.test(f.to) || f.from === f.to ? 'to'
+  : !TIME.test(f.departTime) ? 'departTime' : f.arriveDate < f.departDate ? 'arriveDate' : 'arriveTime');
+
 /** The Flights tab: every flight in the trip in order, and a short form to add one by hand. */
-export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings, onRemoveBooking, onOpenImport }: Props) {
+export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings, onRemoveBooking, onEditBooking, onOpenImport }: Props) {
   const grouped = members.length > 1 && !!onSetWho;
   const [justMe, setJustMe] = useState(false);
   const all = trip.bookings.filter((b) => b.kind === 'flight').sort((a, b) => leaves(a).localeCompare(leaves(b)));
@@ -79,49 +145,34 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
   const [f, setF] = useState<FlightForm>(() => emptyFlight(trip.start));
   const [tried, setTried] = useState(false);
   const [shaking, triggerShake] = useShake();
-  const flightNoRef = useRef<HTMLInputElement>(null);
-  const fromRef = useRef<HTMLInputElement>(null);
-  const toRef = useRef<HTMLInputElement>(null);
-  const depTimeRef = useRef<HTMLInputElement>(null);
-  const arrTimeRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const problem = flightProblem(f);
-  const code = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
-  const known = (c: string) => (CODE.test(c) ? AIRPORTS[c]?.name : undefined);
+  /** the booking being changed, in place in the list */
+  const [edit, setEdit] = useState<{ id: string; legs: FlightForm[]; ref: string } | null>(null);
+  const editing = edit && all.find((b) => b.id === edit.id);
+  const editProblem = edit ? flightsProblem(edit.legs) : null;
+  const goTo = (at: number, field: string) => formRef.current?.querySelectorAll<HTMLInputElement>(`[data-field="${field}"]`)[at]?.focus();
+  // the form opens where the card was: bring it into view when the card was at the bottom of the list
+  const editId = editing ? edit.id : '';
+  useEffect(() => { if (editId) formRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [editId]);
 
   return (
     <div className="pad">
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className={adding ? 'ghost' : 'btn'} data-wide="true" style={{ flex: 1 }} onClick={() => { setAdding(!adding); setTried(false); }}>{adding ? 'Cancel' : <><IPlus />Add a flight</>}</button>
+        <button className={adding ? 'ghost' : 'btn'} data-wide="true" style={{ flex: 1 }} onClick={() => { setAdding(!adding); setEdit(null); setTried(false); }}>{adding ? 'Cancel' : <><IPlus />Add a flight</>}</button>
         <button className="ghost" onClick={onOpenImport}>Paste confirmation</button>
       </div>
 
       {adding && (
-        <div className={`form-pane ${shaking ? 'shake' : ''}`} style={{ marginTop: 12 }}>
-          <label className="fr"><span>Flight</span><input ref={flightNoRef} value={f.flightNo} maxLength={10} placeholder="QF25" autoFocus onChange={(e) => setF({ ...f, flightNo: e.target.value })} /></label>
-          <div className="fr"><span>From → to</span><div className="two">
-            <input ref={fromRef} aria-label="From airport code" value={f.from} placeholder="SYD" onChange={(e) => setF({ ...f, from: code(e.target.value) })} />
-            <input ref={toRef} aria-label="To airport code" value={f.to} placeholder="HND" onChange={(e) => setF({ ...f, to: code(e.target.value) })} />
-          </div></div>
-          {(known(f.from) || known(f.to)) && <p className="note" style={{ margin: '0 0 6px 104px' }}>{known(f.from) ?? f.from} → {known(f.to) ?? f.to}</p>}
-          <div className="fr"><span>Leaves</span><div className="two when">
-            <input type="date" aria-label="Departure date" value={f.departDate} onChange={(e) => setF({ ...f, departDate: e.target.value, arriveDate: f.arriveDate < e.target.value ? e.target.value : f.arriveDate })} />
-            <input ref={depTimeRef} type="time" aria-label="Departure time" value={f.departTime} onChange={(e) => setF({ ...f, departTime: e.target.value })} />
-          </div></div>
-          <div className="fr"><span>Lands</span><div className="two when">
-            <input type="date" aria-label="Arrival date" value={f.arriveDate} onChange={(e) => setF({ ...f, arriveDate: e.target.value })} />
-            <input ref={arrTimeRef} type="time" aria-label="Arrival time" value={f.arriveTime} onChange={(e) => setF({ ...f, arriveTime: e.target.value })} />
-          </div></div>
+        <div ref={formRef} className={`form-pane ${shaking ? 'shake' : ''}`} style={{ marginTop: 12 }}>
+          <LegFields f={f} set={setF} autoFocus />
           <label className="fr"><span>Booking ref</span><input value={f.ref} maxLength={20} placeholder="Optional" onChange={(e) => setF({ ...f, ref: e.target.value })} /></label>
           {tried && problem && <p className="note" role="status" style={{ color: 'var(--err)' }}>{problem}</p>}
           <button className="btn wide" data-wide="true" style={{ marginTop: 8 }} onClick={() => {
             setTried(true);
             if (problem) {
               triggerShake();
-              if (!f.flightNo.trim()) flightNoRef.current?.focus();
-              else if (!CODE.test(f.from)) fromRef.current?.focus();
-              else if (!CODE.test(f.to) || f.from === f.to) toRef.current?.focus();
-              else if (!TIME.test(f.departTime)) depTimeRef.current?.focus();
-              else arrTimeRef.current?.focus();
+              goTo(0, wrongField(f));
               return;
             }
             onAddBookings([flightFromForm(f)]);
@@ -146,7 +197,27 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
         <h2>{grouped && justMe ? 'Your flights' : 'Flights'}</h2>
         {grouped && meId && <button type="button" className="linkbtn" onClick={() => setJustMe(!justMe)}>{justMe ? 'Show everyone' : 'Just mine'}</button>}
       </div>
-      {flights.length ? flights.map((b) => (
+      {flights.length ? flights.map((b) => (edit && editing?.id === b.id ? (
+        <div key={b.id} ref={formRef} className={`form-pane ${shaking ? 'shake' : ''}`} role="group" aria-label={`Change ${bookingTitle(b)}`} style={{ marginBottom: 8 }}>
+          {edit.legs.map((l, i) => (
+            <div key={i} role="group" aria-label={edit.legs.length > 1 ? `Flight ${i + 1} of ${edit.legs.length}` : undefined}>
+              {edit.legs.length > 1 && <h3>Flight {i + 1} of {edit.legs.length}</h3>}
+              <LegFields f={l} autoFocus={i === 0} set={(x) => setEdit({ ...edit, legs: edit.legs.map((y, j) => (j === i ? x : y)) })} />
+            </div>
+          ))}
+          <label className="fr"><span>Booking ref</span><input value={edit.ref} maxLength={20} placeholder="Optional" onChange={(e) => setEdit({ ...edit, ref: e.target.value })} /></label>
+          {tried && editProblem && <p className="note" role="status" style={{ color: 'var(--err)' }}>{editProblem.text}</p>}
+          <div className="samples">
+            <button type="button" className="btn" onClick={() => {
+              setTried(true);
+              if (editProblem) { triggerShake(); goTo(editProblem.at, wrongField(edit.legs[editProblem.at])); return; }
+              onEditBooking!(bookingFromForms(b, edit.legs, edit.ref));
+              setEdit(null); setTried(false);
+            }}>Save flight</button>
+            <button type="button" className="ghost" onClick={() => { setEdit(null); setTried(false); }}>Cancel</button>
+          </div>
+        </div>
+      ) : (
         <div key={b.id} className="bk">
           <span className="ic" style={{ background: 'var(--accent)' }}><IPlane /></span>
           <div>
@@ -185,14 +256,16 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
               );
             })()}
           </div>
-          <button className="icon-btn" aria-label={`Remove ${bookingTitle(b)}`} onClick={() => onRemoveBooking(b)}><ITrash /></button>
+          <div className="bk-acts">
+            {onEditBooking && <button className="icon-btn" aria-label={`Change ${bookingTitle(b)}`} title="Change" onClick={() => { setAdding(false); setTried(false); setEdit({ id: b.id, legs: formsOf(b), ref: b.ref ?? '' }); }}><IPen /></button>}
+            <button className="icon-btn" aria-label={`Remove ${bookingTitle(b)}`} title="Remove" onClick={() => onRemoveBooking(b)}><ITrash /></button>
+          </div>
         </div>
-      )) : <div className="empty">{all.length ? 'None of these flights are yours.' : 'No flights yet'}</div>}
+      ))) : <div className="empty">{all.length ? 'None of these flights are yours.' : 'No flights yet'}</div>}
     </div>
   );
 }
 
-const FLIGHT_IN = /^([A-Z0-9]{2}\s?\d{1,4})\s+(?:from|lands at|to|departs|leaves)\s+/i;
 
 /** "Sat, 3 Apr 10:40 Kansai → 13:05 Haneda": each take-off with the landing that follows it on one line. */
 export function legLines(events: { type: string; date: string; time?: string; where: string }[]): string[] {

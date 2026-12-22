@@ -1,15 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Booking, Trip } from '../src/types';
+import type { Trip } from '../src/types';
 import { parseEmail } from '../src/import/parse';
 import { toBooking } from '../src/import/toBookings';
 import { addBookings } from '../src/plan/trip';
+import { keepSnapshot } from './snapshots';
 import { AI_MODEL } from '../src/import/model';
 import type { StoredTrip, TripStore } from './store';
-import { adminsOf, applyAll, envelope, startShared, type Envelope, type Member } from '../src/collab/changes';
+import { adminsOf, applyAll, applyNoting, envelope, forPhone, startShared, type Envelope, type Member } from '../src/collab/changes';
 import { checkEnvelope, checkTrip } from '../src/collab/schema';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { extname, join, normalize as normPath, resolve as resolvePath, sep } from 'node:path';
 import { createFoodSearch } from './food';
 import { PRINT_SCRIPT } from '../src/features/export/printItinerary';
@@ -67,8 +69,12 @@ export interface ServerOptions {
 }
 
 function json(res: ServerResponse, status: number, body: unknown) {
+  const text = JSON.stringify(body);
+  // a whole trip is a few hundred KB of text and every change answers with one: compressed it is about a tenth
+  const zip = text.length > 1400 && /\bgzip\b/.test(String(res.req?.headers['accept-encoding'] ?? ''));
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
+    ...(zip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     // any header: the Anthropic library the app uses sends its own (x-api-key, anthropic-version, x-stainless-*)
@@ -76,7 +82,7 @@ function json(res: ServerResponse, status: number, body: unknown) {
     'Cache-Control': 'no-store',
     ...SECURITY_HEADERS,
   });
-  res.end(JSON.stringify(body));
+  res.end(zip ? gzipSync(text) : text);
 }
 
 const MAX_TRIPS = 500;
@@ -132,9 +138,25 @@ export function extractTripId(toAddress: string): string | null {
   return m ? m[1].toLowerCase() : null;
 }
 
-/** Merge incoming bookings into an existing trip without duplicating refs. */
-function mergeBookings(base: Trip, incoming: Booking[]): Trip {
-  return addBookings(base, incoming).trip;
+/**
+ * Save a solo trip a device sent. `base` is the rev that device last had; without it (an app from before revs) the save
+ * is taken as it is. Another device saved since then: refused, so an old copy never quietly replaces newer changes.
+ * Bookings that came by email and that the device has not seen are kept; one it had and removed stays removed.
+ */
+export function saveSolo(rec: StoredTrip, trip: Trip, from: { base?: number; device?: string }, now: string): StoredTrip | null {
+  const rev = rec.rev ?? 1, savedRev = rec.savedRev ?? rev;
+  const { base, device } = from;
+  // a device's own last save counts as seen: its answer may have been lost on the way back
+  if (base !== undefined && base < savedRev && !(device && device === rec.savedBy)) return null;
+  // before revs, which bookings came by email was not written down: with any email in the log, all of them may have
+  const emailed = rec.emailed ?? (rec.forwardedLog.length && base === undefined ? rec.trip.bookings.map((b) => ({ id: b.id, rev })) : []);
+  const has = new Set(trip.bookings.map((b) => b.id));
+  const unseen = emailed.filter((e) => !has.has(e.id) && (base === undefined || e.rev > base));
+  const back = rec.trip.bookings.filter((b) => unseen.some((e) => e.id === b.id));
+  const merged = back.length ? addBookings(trip, back).trip : trip;
+  return { ...rec, trip: merged, rev: rev + 1, savedRev: rev + 1, savedBy: device, updatedAt: now,
+    // still marked for an app without revs; one with revs has them from this answer on
+    emailed: base === undefined ? unseen : unseen.map((e) => ({ ...e, rev: rev + 1 })) };
 }
 
 /** 20 characters from a-z0-9: about 103 random bits, too many to guess or enumerate. */
@@ -154,8 +176,11 @@ function validMember(m: unknown): m is Member {
 
 /** A trip record as it may be sent to a phone: never the members' secret hashes or the restore points. */
 export function publicRecord(rec: StoredTrip) {
-  const { tokens: _t, deviceTokens: _d, snapshots: _s, previousCodes: _p, ...rest } = rec;
-  return rest;
+  const { tokens: _t, deviceTokens: _d, snapshots: _s, previousCodes: _p, savedBy: _b, emailed: _e, ...rest } = rec;
+  // a trip saved before revs existed counts as rev 1, and the phone must know: without it, its next save looks like
+  // one from an old app and quietly replaces another device's
+  const rev = rec.rev ?? 1;
+  return { ...rest, rev, savedRev: rec.savedRev ?? rev };
 }
 
 /** Compare two secrets in a time that does not depend on where they first differ. */
@@ -188,8 +213,6 @@ export function fromHostComputer(req: Pick<IncomingMessage, 'headers' | 'socket'
 }
 /** a secret for one member of one trip: the server keeps only its hash, the member's device keeps the secret */
 const issueToken = () => randomBytes(24).toString('base64url');
-const SNAPSHOT_EVERY_MS = 10 * 60 * 1000;
-const SNAPSHOTS_KEPT = 30;
 /** old codes of a trip whose members' devices may still use them (a phone offline for weeks comes back with one) */
 const PREVIOUS_CODES_KEPT = 10;
 
@@ -288,9 +311,10 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
         // reopen a group trip as one of its members on this browser: a new secret for this device, the member's others still work
         const open = /^\/api\/host\/trips\/([a-z0-9]{4,24})\/open$/i.exec(path);
         if (req.method === 'POST' && open) {
+          // the body first: a change a friend sends while it is read must not be written over
+          const body = JSON.parse(await readBody(req) || '{}') as { memberId?: string };
           const rec = store.get(open[1].toLowerCase());
           if (!rec?.shared) return json(res, 404, { error: 'No group trip with that code' });
-          const body = JSON.parse(await readBody(req) || '{}') as { memberId?: string };
           const m = rec.shared.members.find((x) => x.id === body.memberId && x.id !== EMAIL_MEMBER.id);
           if (!m || rec.shared.removed?.includes(m.id)) return json(res, 404, { error: 'That person is not in this trip' });
           const token = issueToken();
@@ -319,7 +343,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
         store.set(rec);
         return json(res, 201, { code: id, inboundEmail: rec.inboundEmail, state: shared, token });
       }
-      const sharedMatch = /^\/api\/shared\/([a-z0-9]{4,24})(\/changes|\/config|\/relink|\/claude\/v1\/messages)?$/i.exec(path);
+      const sharedMatch = /^\/api\/shared\/([a-z0-9]{4,24})(\/changes|\/config|\/relink|\/history(?:\/\d{1,9})?|\/claude\/v1\/messages)?$/i.exec(path);
       if (sharedMatch) {
         const asked = sharedMatch[1].toLowerCase();
         // a code an admin has replaced still works, but only for someone still in the trip: their device learns the new
@@ -343,7 +367,22 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
             previousCodes: [...(rec.previousCodes ?? []), rec.id].slice(-PREVIOUS_CODES_KEPT), updatedAt: new Date().toISOString() };
           store.delete(rec.id);
           store.set(next);
-          return json(res, 200, { code: id, inboundEmail: next.inboundEmail, state: next.shared });
+          return json(res, 200, { code: id, inboundEmail: next.inboundEmail, state: forPhone(next.shared!) });
+        }
+        // ---- restore points, for admins: the list, and one of them to look at. Putting one back is an ordinary edit ----
+        if (sharedMatch[2]?.startsWith('/history')) {
+          if (req.method !== 'GET') return json(res, 405, { error: 'GET only' });
+          const rec = store.get(code);
+          if (!rec?.shared) return json(res, 404, { error: 'This trip link is not valid any more' });
+          const who = memberOf(rec, String(req.headers['x-member-token'] ?? ''));
+          if (!who || !adminsOf(rec.shared).includes(who)) return json(res, 403, { error: 'Only an admin of this trip can see its earlier versions.' });
+          const snaps = rec.snapshots ?? [];
+          if (sharedMatch[2] === '/history') {
+            return json(res, 200, { points: [...snaps].reverse().map((x) => ({ version: x.version, at: x.at, start: x.trip.start, end: x.trip.end,
+              planned: Object.values(x.trip.days).flat().length, places: x.trip.places.length, bookings: x.trip.bookings.length })) });
+          }
+          const one = snaps.find((x) => x.version === Number(sharedMatch[2]!.slice('/history/'.length)));
+          return one ? json(res, 200, { at: one.at, trip: one.trip }) : json(res, 404, { error: 'That version is no longer kept. Pick another one.' });
         }
         // the host's keys, for members of this trip only
         if (sharedMatch[2] === '/config' || sharedMatch[2] === '/claude/v1/messages') {
@@ -385,7 +424,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
           if (!rec?.shared) return json(res, 404, { error: 'This trip link is not valid any more' });
           const since = Number(url.searchParams.get('since') ?? -1);
           if (since === rec.shared.version) return json(res, 200, { version: since, unchanged: true, ...movedTo });
-          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: rec.shared, ...movedTo });
+          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: forPhone(rec.shared), ...movedTo });
         }
         if (req.method === 'POST' && sharedMatch[2]) {
           if (!rateOk(req, 'changes', 180, 60_000)) return json(res, 429, { error: 'Too many edits in a short time. Wait a moment.' });
@@ -424,18 +463,19 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
             } else if (!tokenFits(rec, tokens, e.author, token)) { rejected.push(e.id); notSignedIn = true; continue; }
             accepted.push({ ...e, at: now } as Envelope);
           }
-          let shared = applyAll(rec.shared, accepted);
+          const { state: shared, done, stale } = applyNoting(rec.shared, accepted);
+          const changed = shared !== rec.shared;
           // a removed member's secret is forgotten, so nothing they send is accepted again
           const deviceTokens = { ...(rec.deviceTokens ?? {}) };
           for (const id of shared.removed ?? []) { delete tokens[id]; delete deviceTokens[id]; }
-          // restore points: the trip as it was, at most every ten minutes, the last thirty kept in the data file
-          const snaps = rec.snapshots ?? [];
-          const lastSnap = snaps[snaps.length - 1];
-          const snapshots = shared.version !== rec.shared.version && (!lastSnap || Date.parse(now) - Date.parse(lastSnap.at) > SNAPSHOT_EVERY_MS)
-            ? [...snaps, { at: now, version: rec.shared.version, trip: rec.shared.trip }].slice(-SNAPSHOTS_KEPT) : snaps;
-          store.set({ ...rec, shared, trip: shared.trip, tokens, ...(Object.keys(deviceTokens).length ? { deviceTokens } : {}), snapshots, updatedAt: now });
-          shared = store.get(code)!.shared!;
-          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: shared, rejected, ...(notSignedIn ? { notSignedIn } : {}), ...(issued ? { token: issued } : {}), ...movedTo });
+          // changes that did nothing need no write: a phone may send the same ones again
+          if (changed || issued) {
+            store.set({ ...rec, shared, trip: shared.trip, tokens, ...(Object.keys(deviceTokens).length ? { deviceTokens } : {}),
+              snapshots: changed ? keepSnapshot(rec.snapshots, { at: now, version: rec.shared.version, trip: rec.shared.trip }, accepted.length) : rec.snapshots,
+              updatedAt: changed ? now : rec.updatedAt });
+          }
+          // `rejected` tells the phone to stop sending; `stale` says which of those a friend's change had overtaken
+          return json(res, 200, { code: rec.id, inboundEmail: rec.inboundEmail, state: forPhone(shared), rejected: [...rejected, ...stale], ...(stale.length ? { stale } : {}), ...(done.length ? { done } : {}), ...(notSignedIn ? { notSignedIn } : {}), ...(issued ? { token: issued } : {}), ...movedTo });
         }
       }
 
@@ -456,6 +496,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
           trip,
           forwardedLog: [],
           updatedAt: new Date().toISOString(),
+          rev: 1, savedRev: 1, emailed: [],
         };
         store.set(rec);
         return json(res, existing ? 200 : 201, publicRecord(rec));
@@ -464,19 +505,23 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
       const tripMatch = /^\/api\/trips\/([a-z0-9]{4,24})$/i.exec(path);
       if (tripMatch) {
         const id = tripMatch[1].toLowerCase();
-        const rec = store.get(id);
+        let rec = store.get(id);
         if (!rec) return json(res, 404, { error: 'Trip not found' });
         if (req.method === 'GET') return json(res, 200, publicRecord(rec));
         if (req.method === 'PUT') {
           // a group trip changes only through its change log: a whole trip sent from one phone's copy would undo friends' edits
           if (rec.shared) return json(res, 409, { error: 'This is a group trip: send changes to /api/shared/<code>/changes instead' });
           if (!rateOk(req, 'save', 120, 60_000)) return json(res, 429, { error: 'Too many saves in a short time. Wait a moment.' });
-          const body = JSON.parse(await readBody(req) || '{}') as { trip?: unknown };
+          const body = JSON.parse(await readBody(req) || '{}') as { trip?: unknown; base?: unknown; device?: unknown };
           const trip = checkTrip(body.trip);
           if (!trip) return json(res, 400, { error: 'Invalid trip payload' });
-          // Preserve any server-forwarded bookings not yet in client's copy
-          const merged = mergeBookings(trip, rec.trip.bookings);
-          const next: StoredTrip = { ...rec, trip: merged, updatedAt: new Date().toISOString() };
+          // read again: an email may have arrived while the body did
+          rec = store.get(id) ?? rec;
+          const next = saveSolo(rec, trip, {
+            ...(typeof body.base === 'number' ? { base: body.base } : {}),
+            ...(typeof body.device === 'string' ? { device: body.device.slice(0, 60) } : {}),
+          }, new Date().toISOString());
+          if (!next) return json(res, 409, { error: 'This trip was changed on another device.', conflict: true, ...publicRecord(rec) });
           store.set(next);
           return json(res, 200, publicRecord(next));
         }
@@ -497,8 +542,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
         );
         const tripId = extractTripId(to) ?? (typeof payload.tripId === 'string' ? payload.tripId.toLowerCase() : null);
         if (!tripId) return json(res, 400, { error: 'Could not determine tripId from recipient address' });
-        const rec = store.get(tripId);
-        if (!rec) return json(res, 404, { error: `Trip ${tripId} not found` });
+        if (!store.get(tripId)) return json(res, 404, { error: `Trip ${tripId} not found` });
         // each email may be read by Claude with the host's key: a few an hour per trip is plenty for real bookings
         if (!rateOk(req, `inbound:${tripId}`, 30, 3600_000)) return json(res, 429, { error: 'Too many emails for this trip. Try again later.' });
 
@@ -509,25 +553,35 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
 
         const parsed = aiRead ? await aiRead(fullEmail) : parseEmail(fullEmail);
         const bookings = parsed.bookings.map((b) => toBooking(b));
+        // only now read the trip: Claude can take a minute over an email, and friends keep editing meanwhile
+        const rec = store.get(tripId) ?? store.all().find((r) => r.previousCodes?.includes(tripId));
+        if (!rec) return json(res, 404, { error: `Trip ${tripId} not found` });
+        const now = new Date().toISOString();
         if (rec.shared) {
           // a shared trip takes the booking as one more change, credited to "Forwarded email"
           const before = rec.shared.trip.bookings.length;
           const shared = applyAll(rec.shared, [envelope(EMAIL_MEMBER.id, { kind: 'addBookings', bookings })]);
           const added = shared.trip.bookings.length - before;
-          store.set({ ...rec, shared, trip: shared.trip, updatedAt: new Date().toISOString(),
-            forwardedLog: [{ at: new Date().toISOString(), subject: subject || '(forwarded email)', added, skipped: bookings.length - added }, ...rec.forwardedLog.slice(0, 19)] });
+          store.set({ ...rec, shared, trip: shared.trip, updatedAt: now,
+            ...(added ? { snapshots: keepSnapshot(rec.snapshots, { at: now, version: rec.shared.version, trip: rec.shared.trip }) } : {}),
+            forwardedLog: [{ at: now, subject: subject || '(forwarded email)', added, skipped: bookings.length - added }, ...rec.forwardedLog.slice(0, 19)] });
           return json(res, 200, { ok: true, tripId, added, skipped: bookings.length - added, notes: parsed.notes, trip: shared.trip });
         }
         const resAdd = addBookings(rec.trip, bookings);
         const added = bookings.length - resAdd.skipped;
+        const had = new Set(rec.trip.bookings.map((b) => b.id));
+        const rev = (rec.rev ?? 1) + 1;
         const next: StoredTrip = {
           ...rec,
           trip: resAdd.trip,
+          rev,
+          savedRev: rec.savedRev ?? rec.rev ?? 1,
+          emailed: [...(rec.emailed ?? []), ...resAdd.trip.bookings.filter((b) => !had.has(b.id)).map((b) => ({ id: b.id, rev }))],
           forwardedLog: [
-            { at: new Date().toISOString(), subject: subject || '(forwarded email)', added, skipped: resAdd.skipped },
+            { at: now, subject: subject || '(forwarded email)', added, skipped: resAdd.skipped },
             ...rec.forwardedLog.slice(0, 19),
           ],
-          updatedAt: new Date().toISOString(),
+          updatedAt: now,
         };
         store.set(next);
         return json(res, 200, { ok: true, tripId, added, skipped: resAdd.skipped, notes: parsed.notes, trip: next.trip });

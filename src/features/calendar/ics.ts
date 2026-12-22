@@ -4,10 +4,11 @@ import { simulateTrip } from '../../plan/trip';
 import { localEvents } from '../../import/toBookings';
 import { LUNCH_MIN } from '../../plan/schedule';
 import { modeLabel } from '../../plan/geo';
-import { toHM, toMin } from '../../dates';
+import { addDays, toHM, toMin } from '../../dates';
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
-const stamp = (date: string, min: number) => `${date.replace(/-/g, '')}T${toHM(Math.min(min, 23 * 60 + 59)).replace(':', '')}00`;
+/** A stop that runs past midnight ends on the next date. */
+const stamp = (date: string, min: number) => { const m = Math.round(min), d = Math.floor(m / 1440); return `${addDays(date, d).replace(/-/g, '')}T${toHM(m - d * 1440).replace(':', '')}00`; };
 /** Lines over 75 octets are folded, as the calendar format requires. */
 const fold = (line: string) => { const out: string[] = []; let s = line; while (s.length > 74) { out.push(s.slice(0, 74)); s = ' ' + s.slice(74); } out.push(s); return out.join('\r\n'); };
 

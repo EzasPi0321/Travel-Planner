@@ -5,7 +5,7 @@ import { Spinner } from './icons';
 import { useDelayedBusy } from './motion';
 import { AI_MODEL } from '../import/model';
 import { backupName, backupOf, readBackup } from '../collab/hostTrips';
-import { createSyncedTrip, joinSyncedTrip, pullSyncedTrip, saveSync, type SyncConfig } from '../sync';
+import { createSyncedTrip, joinSyncedTrip, saveBase, saveSync, type SyncConfig } from '../sync';
 
 const KEY = 'travel-planner.anthropic-key';
 const GKEY = 'travel-planner.google-key';
@@ -24,6 +24,8 @@ interface Props {
   onGoogleKey: (k: string) => void;
   sync: SyncConfig | null;
   onSync: (c: SyncConfig | null) => void;
+  /** one round of sync now: sends what changed here and brings in what changed elsewhere */
+  onSyncNow: () => Promise<void>;
   /** 'empty' starts a blank trip; 'sample' loads the Tokyo sample */
   onReset: (kind: 'empty' | 'sample') => void;
   onClose: () => void;
@@ -31,7 +33,7 @@ interface Props {
   groupServer?: string;
 }
 
-export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, sync, onSync, onReset, onClose, groupServer }: Props) {
+export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, sync, onSync, onSyncNow, onReset, onClose, groupServer }: Props) {
   const [key, setKey] = useState(loadKey());
   const [gKey, setGKey] = useState(loadGoogleKey());
   const [gSaved, setGSaved] = useState(false);
@@ -101,9 +103,8 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
     if (!sync) return;
     setSyncMsg(''); setSyncBusy(true);
     try {
-      const r = await pullSyncedTrip(sync);
-      onTrip(() => r.trip);
-      setSyncMsg(`Synced (${r.trip.bookings.length} booking${r.trip.bookings.length === 1 ? '' : 's'}).`);
+      await onSyncNow();
+      setSyncMsg('Synced: this device and the server have the same trip.');
     } catch (e) { setSyncMsg((e as Error).message); }
     finally { setSyncBusy(false); }
   };
@@ -126,7 +127,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
             <div className="note">Trip code: <b>{sync.tripId}</b>{sync.inboundEmail && <> · Forwarding: <b>{sync.inboundEmail}</b></>}</div>
             <div className="samples">
               <button type="button" className="ghost" disabled={syncBusy} onClick={pullNow}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Syncing…' : 'Sync now'}</button>
-              <button type="button" className="ghost" disabled={syncBusy} onClick={() => { saveSync(null); onSync(null); setSyncMsg('Disconnected'); }}>Disconnect</button>
+              <button type="button" className="ghost" disabled={syncBusy} onClick={() => { saveSync(null); saveBase(null); onSync(null); setSyncMsg('Disconnected'); }}>Disconnect</button>
             </div>
           </div>
         ) : (

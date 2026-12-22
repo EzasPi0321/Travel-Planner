@@ -1,11 +1,11 @@
 import { fmtPrice } from './flightFormat';
-import { useRef, useState } from 'react';
-import { fmtDay, tripDays } from '../dates';
+import { useEffect, useRef, useState } from 'react';
+import { fmtDay, isISO, tripDays } from '../dates';
 import { newId, resolveHotelPos } from '../import/toBookings';
 import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
-import { pullSyncedTrip, type SyncConfig } from '../sync';
+import type { SyncConfig } from '../sync';
 import type { Booking, Trip } from '../types';
-import { IBed, ICheck, ICopy, ITrash, Spinner } from './icons';
+import { IBed, ICheck, ICopy, IPen, ITrash, Spinner } from './icons';
 import { Expander, useDelayedBusy } from './motion';
 import { copyTextFallback } from '../utils/clipboard';
 
@@ -13,6 +13,35 @@ const DEFAULT_IN = '15:00';
 const DEFAULT_OUT = '11:00';
 /** a typed HH:MM, or undefined when the field was cleared or is half-filled */
 const validTime = (t?: string) => (t && /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : undefined);
+
+/** A stay as typed. `id` is set while changing one that is already in the trip. */
+export interface HotelForm { name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string; inTime?: string; outTime?: string; ref?: string; id?: string }
+
+/** A saved stay back in the form, to change it. */
+export function formOfStay(b: Booking): HotelForm {
+  const ci = b.events.find((e) => e.type === 'checkin'), co = b.events.find((e) => e.type === 'checkout');
+  const pos = ci?.pos ?? co?.pos;
+  return { id: b.id, name: b.title, lat: pos ? String(pos.lat) : '', lng: pos ? String(pos.lng) : '', checkIn: ci?.date ?? '', checkOut: co?.date ?? '',
+    inTime: ci?.time ?? DEFAULT_IN, outTime: co?.time ?? DEFAULT_OUT, ref: b.ref ?? '' };
+}
+
+/** The booking for a stay as typed; `old` is the saved one being changed, which keeps its price, address, PIN and notes. */
+export function stayFromForm(f: HotelForm, old?: Booking): Booking {
+  const name = f.name.trim(), lat = parseFloat(f.lat), lng = parseFloat(f.lng);
+  const pos = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : resolveHotelPos(name);
+  const oldIn = old?.events.find((e) => e.type === 'checkin'), oldOut = old?.events.find((e) => e.type === 'checkout');
+  const where = (e?: { where: string }) => (e && old?.title === name ? e.where : name);
+  const { ref: _r, address, ...rest } = old ?? { id: newId('b'), kind: 'hotel' as const }; void _r;
+  // another hotel under the same booking: the old street address is not its address
+  const moved = old && pos && oldIn?.pos && (oldIn.pos.lat !== pos.lat || oldIn.pos.lng !== pos.lng);
+  return {
+    ...rest, kind: 'hotel', title: name, ...(address && !moved ? { address } : {}), ...(f.ref?.trim() ? { ref: f.ref.trim() } : {}),
+    events: [
+      { type: 'checkin', date: f.checkIn, time: validTime(f.inTime) ?? DEFAULT_IN, where: where(oldIn), ...(pos ? { pos } : {}) },
+      { type: 'checkout', date: f.checkOut, time: validTime(f.outTime) ?? DEFAULT_OUT, where: where(oldOut), ...(pos ? { pos } : {}) },
+    ],
+  };
+}
 
 interface Props {
   trip: Trip;
@@ -23,13 +52,16 @@ interface Props {
   addingHotel: boolean;
   setAddingHotel: (v: boolean) => void;
   /** hint: the suggested area, when the form came from "Add booked" on a suggestion: the hotel's own name is asked for */
-  hotelForm: { name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string; inTime?: string; outTime?: string; ref?: string };
-  setHotelForm: (f: Props["hotelForm"]) => void;
+  hotelForm: HotelForm;
+  setHotelForm: (f: HotelForm) => void;
   onOpenImport: () => void;
   onOpenSettings: () => void;
   onAddBookings: (bs: Booking[]) => void;
   onRemoveBooking: (b: Booking) => void;
-  onSyncRemoteBookings: (remoteTrip: Trip) => void;
+  /** save a changed stay (same id) */
+  onEditBooking: (b: Booking) => void;
+  /** ask the trip server for anything new, such as a forwarded booking */
+  onSyncNow: () => Promise<void>;
   onFlash: (msg: string) => void;
 }
 
@@ -46,7 +78,8 @@ export function HotelsPane({
   onOpenImport,
   onAddBookings,
   onRemoveBooking,
-  onSyncRemoteBookings,
+  onEditBooking,
+  onSyncNow,
   onFlash,
 }: Props) {
   const [hotelHits, setHotelHits] = useState<PlaceHit[]>([]);
@@ -56,9 +89,20 @@ export function HotelsPane({
   const [hotelFindMsg, setHotelFindMsg] = useState('');
   const [copiedAddr, setCopiedAddr] = useState(false);
   const copyTimerRef = useRef<number | undefined>(undefined);
+  const editing = hotelForm.id ? trip.bookings.find((b) => b.id === hotelForm.id) : undefined;
+  const wasAt = editing && formOfStay(editing);
+  const datesOk = isISO(hotelForm.checkIn) && isISO(hotelForm.checkOut) && hotelForm.checkOut > hotelForm.checkIn;
+  // someone in the group removed the stay being changed: there is nothing left to save it to
+  const gone = addingHotel && !!hotelForm.id && !editing;
+  useEffect(() => { if (gone) { setAddingHotel(false); onFlash('That stay was just removed from the trip.'); } }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the form is at the top of the list, the card may be far down it: go to the form
+  const paneRef = useRef<HTMLDivElement>(null);
+  const formName = useRef<HTMLHeadingElement>(null);
+  const editId = addingHotel ? hotelForm.id : undefined;
+  useEffect(() => { if (editId) { paneRef.current?.scrollTo?.({ top: 0 }); formName.current?.focus({ preventScroll: true }); } }, [editId]);
 
   return (
-    <div className="pane" key="hotels">
+    <div className="pane" key="hotels" ref={paneRef}>
       <div className="pad">
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={onOpenImport}>Import email</button>
@@ -69,8 +113,8 @@ export function HotelsPane({
             onClick={() => {
               const gap = freeNights(trip);
               setHotelForm({ name: '', lat: '', lng: '', checkIn: gap.checkIn, checkOut: gap.checkOut });
-              setHotelHits([]);
-              setAddingHotel(!addingHotel);
+              setHotelHits([]); setHotelFindMsg('');
+              setAddingHotel(!addingHotel || !!hotelForm.id);
             }}
           >
             + Add hotel
@@ -79,6 +123,7 @@ export function HotelsPane({
 
         <Expander open={addingHotel}>
           <div className="form-pane" style={{ marginTop: 12 }}>
+            {editing && <h2 ref={formName} tabIndex={-1} style={{ marginTop: 0, outline: 'none' }}>Change {editing.title}</h2>}
             <div className="fr"><span>Hotel</span>
               <div className="input-box">
                 <input
@@ -143,6 +188,9 @@ export function HotelsPane({
                   : 'Not placed on the map yet, so days will start at their first stop. Use Find to place it.'}
               </p>
             )}
+            {wasAt && wasAt.lat && hotelForm.name.trim() && hotelForm.name.trim() !== wasAt.name && hotelForm.lat === wasAt.lat && hotelForm.lng === wasAt.lng && !hotelHits.length && (
+              <p className="note" role="status">Still placed on the map where {wasAt.name} was. If this is a different hotel, use Find to place it.</p>
+            )}
             {hotelForm.hint && Number.isFinite(parseFloat(hotelForm.lat)) && !hotelHits.length && (
               <p className="note">Placed at {hotelForm.hint} for now. Use Find with your hotel's name to place it exactly.</p>
             )}
@@ -161,34 +209,23 @@ export function HotelsPane({
             <div className="fr"><span>Booking ref</span>
               <input aria-label="Booking reference" placeholder="Optional, e.g. HMKX2ZQHTK" value={hotelForm.ref ?? ''} onChange={(e) => setHotelForm({ ...hotelForm, ref: e.target.value })} />
             </div>
-            {overlapsStay(trip, hotelForm.checkIn, hotelForm.checkOut) && (
-              <p className="note" role="status" style={{ color: 'var(--err)' }}>{overlapsStay(trip, hotelForm.checkIn, hotelForm.checkOut)} already covers some of these nights. Change the dates unless you really have two rooms.</p>
+            {!datesOk && <p className="note" role="status" style={{ color: 'var(--err)' }}>Check-out has to be after check-in.</p>}
+            {datesOk && overlapsStay(trip, hotelForm.checkIn, hotelForm.checkOut, hotelForm.id) && (
+              <p className="note" role="status" style={{ color: 'var(--err)' }}>{overlapsStay(trip, hotelForm.checkIn, hotelForm.checkOut, hotelForm.id)} already covers some of these nights. Change the dates unless you really have two rooms.</p>
             )}
             <div className="samples">
               <button
                 type="button"
                 className="btn"
                 style={{ fontSize: 14, padding: '8px 14px' }}
-                disabled={!hotelForm.name.trim() || hotelForm.checkOut <= hotelForm.checkIn}
+                disabled={!hotelForm.name.trim() || !datesOk}
                 onClick={() => {
-                  const pos = Number.isFinite(parseFloat(hotelForm.lat)) && Number.isFinite(parseFloat(hotelForm.lng))
-                    ? { lat: parseFloat(hotelForm.lat), lng: parseFloat(hotelForm.lng) }
-                    : resolveHotelPos(hotelForm.name);
-                  const b: Booking = {
-                    id: newId('b'),
-                    kind: 'hotel',
-                    title: hotelForm.name.trim(),
-                    ...(hotelForm.ref?.trim() ? { ref: hotelForm.ref.trim() } : {}),
-                    events: [
-                      { type: 'checkin', date: hotelForm.checkIn, time: validTime(hotelForm.inTime) ?? DEFAULT_IN, where: hotelForm.name.trim(), pos },
-                      { type: 'checkout', date: hotelForm.checkOut, time: validTime(hotelForm.outTime) ?? DEFAULT_OUT, where: hotelForm.name.trim(), pos },
-                    ],
-                  };
                   setAddingHotel(false);
-                  onAddBookings([b]);
+                  if (editing) onEditBooking(stayFromForm(hotelForm, editing));
+                  else onAddBookings([stayFromForm(hotelForm)]);
                 }}
               >
-                Save hotel stay
+                {editing ? 'Save changes' : 'Save hotel stay'}
               </button>
               <button type="button" className="ghost" onClick={() => setAddingHotel(false)}>Cancel</button>
             </div>
@@ -248,10 +285,8 @@ export function HotelsPane({
                 className="linkbtn"
                 style={{ fontSize: 12.5 }}
                 onClick={() => {
-                  pullSyncedTrip(sync).then((r) => {
-                    onSyncRemoteBookings(r.trip);
-                    onFlash(`Checked inbox · ${r.trip.bookings.length} booking${r.trip.bookings.length === 1 ? '' : 's'}`);
-                  }).catch((e) => onFlash((e as Error).message));
+                  onFlash('Checking for forwarded bookings…');
+                  onSyncNow().catch((e: unknown) => onFlash((e as Error).message));
                 }}
               >
                 Check forwarded emails
@@ -275,9 +310,10 @@ export function HotelsPane({
                 {b.detail && <div>{b.detail}</div>}
               </div>
             </div>
-            <button className="icon-btn" aria-label={`Remove ${b.title}`} onClick={() => onRemoveBooking(b)}>
-              <ITrash />
-            </button>
+            <div className="bk-acts">
+              <button className="icon-btn" aria-label={`Change ${b.title}`} title="Change" onClick={() => { setHotelHits([]); setHotelFindMsg(''); setHotelForm(formOfStay(b)); setAddingHotel(true); }}><IPen /></button>
+              <button className="icon-btn" aria-label={`Remove ${b.title}`} title="Remove" onClick={() => onRemoveBooking(b)}><ITrash /></button>
+            </div>
           </div>
         )) : <div className="empty">No hotels booked yet</div>}
       </div>
@@ -295,7 +331,7 @@ export function hotelList(t: Trip) {
 }
 const stays = (t: Trip) => t.bookings.filter((b) => b.kind === 'hotel').flatMap((b) => {
   const ci = b.events.find((e) => e.type === 'checkin')?.date, co = b.events.find((e) => e.type === 'checkout')?.date;
-  return ci && co ? [{ title: b.title, ci, co }] : [];
+  return ci && co ? [{ id: b.id, title: b.title, ci, co }] : [];
 });
 
 /** Dates for a new hotel: from the first night of the trip no hotel covers, to the next booked stay or the trip's end. */
@@ -308,7 +344,7 @@ export function freeNights(t: Trip): { checkIn: string; checkOut: string } {
   return { checkIn: first, checkOut: next ?? t.end };
 }
 
-/** The hotel already booked for any of these nights, if one is. */
-export function overlapsStay(t: Trip, checkIn: string, checkOut: string): string {
-  return stays(t).find((x) => x.ci < checkOut && checkIn < x.co)?.title ?? '';
+/** The hotel already booked for any of these nights, if one is; `but` is the stay being changed, which is not in its own way. */
+export function overlapsStay(t: Trip, checkIn: string, checkOut: string, but?: string): string {
+  return stays(t).find((x) => x.id !== but && x.ci < checkOut && checkIn < x.co)?.title ?? '';
 }

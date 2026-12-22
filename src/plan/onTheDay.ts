@@ -2,7 +2,7 @@
 // running-late check. The app does not know where you are: it knows the plan and the phone's clock. When the clock
 // says you should already have left a stop, it asks; your answer pushes the rest of the day back.
 import type { ISODate, Trip } from '../types';
-import { dur, toHM, toMin } from '../dates';
+import { clockHM as toHM, dur, toMin } from '../dates';
 import { BEFORE_FLIGHT, type DaySim, type Row } from './schedule';
 import { crowKm, modeLabel } from './geo';
 import type { LatLng } from '../types';

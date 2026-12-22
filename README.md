@@ -58,7 +58,7 @@ Good to know:
 - **On your phone and your laptop?** In **Plan with friends**, copy *your link for another device* and open it there. You stay one person, so your votes are not counted twice. Treat that link like a key.
 - **Edits made offline are kept** on the phone while the app stays open, and sent when it reconnects. Changes travel one at a time: adding, moving or editing a place only touches that place, and only the fields you changed. So when two people edit at the same moment, both edits are kept. When two people move the *same* place, the move that reaches the server last wins. The rules are checked in `src/collab/changes.test.ts` and `server/shared.test.ts`.
 - **Each person can only send changes as themselves.** Joining gives your device a secret for that trip. The server checks it on every change, sets every time itself, and refuses any change that breaks the rules in `src/collab/schema.ts`.
-- **Restore points.** The server keeps the trip as it was, at most one copy every ten minutes and the last 30, inside its data file (`snapshots` on each trip). There is no restore button yet.
+- **Restore points.** The server keeps the trip as it was, at most one copy every ten minutes and the last 30, inside its data file (`snapshots` on each trip). Admins can look at them and bring one back under **Plan with friends → Earlier versions**.
 - **Leaving the group** brings back the trip you had on that device before you joined.
 
 ### Share your Claude and Google keys with the group

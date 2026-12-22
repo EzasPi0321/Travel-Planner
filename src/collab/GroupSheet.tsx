@@ -6,7 +6,8 @@ import { activeMembers, adminsOf, COLOR_NAMES, MEMBER_COLORS, type Envelope, typ
 import { deviceLink, isLoopback, newProfile, pickColor, reachableLink, serverAlive, serverLanUrl, type Group, type Profile } from './useGroup';
 import { copyTextFallback } from '../utils/clipboard';
 import { DatePoll } from '../features';
-import type { ISODate } from '../types';
+import type { ISODate, Trip } from '../types';
+import { RestorePoints } from './RestorePoints';
 
 /** One line per change for the activity list, in the words of the person who made it. */
 export function describe(e: Envelope, s: SharedState): string {
@@ -26,10 +27,12 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'meta': return metaText(who, c.patch);
     case 'addBookings': return `${who} added ${c.bookings.length > 1 ? `${c.bookings.length} bookings` : `a booking: ${c.bookings[0]?.title ?? ''}`}`;
     case 'removeBooking': return `${who} removed a booking`;
+    case 'updateBooking': return `${who} changed ${c.booking.title}`;
     case 'vote': return c.on ? `${who} voted for ${place(c.placeId)}` : `${who} took back a vote`;
     case 'comment': return `${who} commented on ${place(c.comment.placeId)}`;
     case 'removeComment': return `${who} deleted a comment`;
     case 'addExpense': return `${who} logged ${c.expense.what}`;
+    case 'updateExpense': return `${who} changed the cost ${c.expense.what}`;
     case 'removeExpense': return `${who} deleted a cost`;
     case 'rates': return `${who} changed exchange rates`;
     case 'addTodo': return `${who} added "${c.todo.text}" to the checklist`;
@@ -132,9 +135,11 @@ interface Props {
   onStart: (serverUrl: string, p: Profile) => Promise<void>;
   onRename: (p: Profile) => void;
   onApplyDates?: (start: ISODate, end: ISODate) => void;
+  /** put the trip back to an earlier version; `when` names it */
+  onRestore?: (old: Trip, when: string) => void;
 }
 
-export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultServer, onStart, onRename, onApplyDates }: Props) {
+export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultServer, onStart, onRename, onApplyDates, onRestore }: Props) {
   const [name, setName] = useState(me?.name ?? '');
   const [color, setColor] = useState(me?.color ?? MEMBER_COLORS[0]);
   const [server, setServer] = useState(group?.session.serverUrl ?? defaultServer);
@@ -313,6 +318,8 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
             ); })}
           </ul>
         ) : <p className="empty">Nothing yet.</p>}
+
+        {iAmAdmin && onRestore && <RestorePoints group={group} onRestore={onRestore} />}
 
         <h2>Leave</h2>
         {leaving ? (

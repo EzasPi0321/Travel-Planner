@@ -275,3 +275,27 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
 
 - **Long stop names (18 Dec):**
   - **Fixed:** a stop name over 120 characters looked saved in the edit sheet, but the trip never stored it. This happened with names already longer than the limit, which the box shows in full. The sheet now shows a count from 100 characters ("135 / 120", in red when over), says "Still needs a shorter name", and greys out Save until it fits.
+
+## Functional audit, 22 Dec 2026
+
+- **Typing a trip date could empty the plan.** fixed. A date box sends a value for every key, so typing a year moved the
+  trip to year 0002 on the way and took every stop off its day. Dates now apply when you press Enter or leave the box,
+  dates over 30 days are refused, and if stops would lose their day the app says how many and asks first. Undo works.
+- **Saving a trip of your own doubled bookings that had no reference.** fixed: the server takes the trip as it is sent,
+  and keeps only the emailed bookings this device has not seen yet.
+- **A group edit to something a friend had removed was sent again every 3 seconds, for ever.** fixed: it is refused
+  once, and the app says which stop, booking or cost it was.
+- **Changes to a booking were dropped in a group trip.** fixed: they are shared like any other change.
+- **Flights and hotel stays could not be changed**, only removed and added again. fixed: a pencil on each card. The
+  price, PIN, address and who is on it stay.
+- **There was no way back to an earlier version.** fixed. Admins see "Earlier versions" in Plan with friends, with what
+  would change before they choose. Costs, comments and votes stay as they are. A restore can be undone.
+- **Two devices with the same solo trip overwrote each other.** fixed: both sets of changes are kept. If both change the
+  same thing, the device that saves last wins. A device's very first save after this update is still taken as it is,
+  because it has no earlier copy to compare with.
+- **A second flight with the same booking reference was skipped as a copy.** fixed: only the same flights are a copy.
+- **Moving the trip's dates left stops placed by hand on the old dates**, so Auto-Plan moved them. fixed.
+- **After midnight the app forgot a night out that was still going**, and the calendar export ended it at 23:59. fixed:
+  at 00:30 "What's next" still shows the club, and the calendar runs into the next day.
+- **A cost could not be changed or given a date**, and before 9 am in Japan it was dated the day before. fixed.
+- **Every change downloaded a list of every change ever made.** fixed: only the newest 400 are sent, compressed.

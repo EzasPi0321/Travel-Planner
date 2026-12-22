@@ -1,10 +1,11 @@
 // Feature: shared expenses. Cut by deleting src/features/expenses and its line in src/features/index.ts.
 // Stored under its own browser key, so the trip model knows nothing about it.
-import { IX } from '../../ui/icons';
+import { IPen, IX } from '../../ui/icons';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { balances, convert, dayRate, DEFAULT_RATES, fmtAud, fmtYen, settle, toCents, type Currency, type Expense, type Wallet } from './money';
 import { Expander, RollingNumber, useShake } from '../../ui/motion';
-import { fmtDay } from '../../dates';
+import { fmtDay, isISO } from '../../dates';
+import { todayISO } from '../../ui/NextUp';
 import { activeMembers, guestIds as roomFor, guestName } from '../../collab/changes';
 import { GroupContext } from '../talk/PlaceTalk';
 
@@ -56,14 +57,27 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const setW = (next: Wallet | ((cur: Wallet) => Wallet)) => {
     const n = typeof next === 'function' ? next(w) : next;
     if (!g) { setOwn(n); return; }
-    const before = new Set(w.expenses.map((e) => e.id)), after = new Set(n.expenses.map((e) => e.id));
-    for (const e of n.expenses) if (!before.has(e.id)) {
-      g.act({ kind: 'addExpense', expense: { id: e.id, what: e.what, amount: e.amount, currency: e.currency, date: e.date, paidBy: members[e.paidBy]?.id ?? g.me.id, split: e.split.map((i) => members[i]?.id).filter((x): x is string => !!x), ...(e.fx ? { fx: e.fx } : {}) } });
+    const before = new Map(w.expenses.map((e) => [e.id, e])), after = new Set(n.expenses.map((e) => e.id));
+    for (const e of n.expenses) {
+      const was = before.get(e.id);
+      if (was === e || (was && JSON.stringify(was) === JSON.stringify(e))) continue;
+      g.act({ kind: was ? 'updateExpense' : 'addExpense', expense: { id: e.id, what: e.what, amount: e.amount, currency: e.currency, date: e.date, paidBy: members[e.paidBy]?.id ?? g.me.id, split: e.split.map((i) => members[i]?.id).filter((x): x is string => !!x), ...(e.fx ? { fx: e.fx } : {}) } });
     }
     for (const e of w.expenses) if (!after.has(e.id)) g.act({ kind: 'removeExpense', id: e.id });
     if (n.rates.AUD !== w.rates.AUD || n.rates.USD !== w.rates.USD) g.act({ kind: 'rates', rates: { AUD: n.rates.AUD, USD: n.rates.USD } });
   };
-  const [draft, setDraft] = useState({ what: '', amount: '', currency: 'JPY' as Currency, paidBy: 0, split: [] as number[] });
+  /** date '' means today; id is set while changing a cost already in the list */
+  const blank = { what: '', amount: '', currency: 'JPY' as Currency, paidBy: 0, split: [] as number[], date: '', id: '' };
+  const [draft, setDraft] = useState(blank);
+  // people are picked by their place in the list; when someone joins mid-form, follow the person, not the place
+  const idsKey = members.map((m) => m.id).join(',');
+  const idsWere = useRef(idsKey);
+  useEffect(() => {
+    if (!idsKey || idsWere.current === idsKey) return;
+    const old = idsWere.current.split(','), now = idsKey.split(',');
+    idsWere.current = idsKey;
+    setDraft((d) => ({ ...d, paidBy: Math.max(0, now.indexOf(old[d.paidBy])), split: d.split.map((i) => now.indexOf(old[i])).filter((i) => i >= 0) }));
+  }, [idsKey]);
   const [deleted, setDeleted] = useState<{ item: Expense; index: number } | null>(null);
   const [shownDeleted, setShownDeleted] = useState<{ item: Expense; index: number } | null>(null);
   const undoTimer = useRef<number | undefined>(undefined);
@@ -78,11 +92,16 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const amountRef = useRef<HTMLInputElement>(null);
 
   const everyone = w.people.map((_, i) => i).filter((i) => !activeIds || activeIds.has(members[i].id));
-  const paidBy = everyone.includes(draft.paidBy) ? draft.paidBy : everyone[0] ?? 0;
-  const rawSplit = draft.split.filter((i) => everyone.includes(i));
+  const editing = draft.id ? w.expenses.find((e) => e.id === draft.id) : undefined;
+  // someone who left can still be the one who paid, or shared, the cost being changed
+  const choices = w.people.map((_, i) => i).filter((i) => everyone.includes(i) || (!!editing && (editing.paidBy === i || editing.split.includes(i))));
+  const paidBy = choices.includes(draft.paidBy) ? draft.paidBy : choices[0] ?? 0;
+  const rawSplit = draft.split.filter((i) => choices.includes(i));
   const split = rawSplit.length ? rawSplit : everyone;
+  const date = draft.date || today;
+  const dateOk = isISO(date) && date >= '2000-01-01' && date <= '2100-01-01';
   const amount = parseFloat(draft.amount);
-  const ok = !!draft.what.trim() && Number.isFinite(amount) && amount > 0 && amount < 10_000_000;
+  const ok = !!draft.what.trim() && Number.isFinite(amount) && amount > 0 && amount < 10_000_000 && dateOk;
   const bal = balances(w);
   /** everything in AUD cents */
   const total = w.expenses.reduce((s, e) => s + toCents(e, w.rates), 0);
@@ -95,7 +114,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
 
   useEffect(() => () => window.clearTimeout(undoTimer.current), []);
   const myIndex = g ? members.findIndex((m) => m.id === g.me.id) : -1;
-  useEffect(() => { if (myIndex >= 0) setDraft((d) => ({ ...d, paidBy: myIndex })); }, [myIndex]);
+  useEffect(() => { if (myIndex >= 0) setDraft((d) => (d.id ? d : { ...d, paidBy: myIndex })); }, [myIndex]);
 
   // A cost logged with no signal used the fallback rate. Once the device is online, fetch that day's published rate
   // and correct it (in a group, for everyone), so settling up is never quietly 8% off.
@@ -123,21 +142,43 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
     if (!ok || !split.length) {
       triggerShake();
       if (!draft.what.trim()) whatRef.current?.focus();
-      else amountRef.current?.focus();
+      else if (dateOk) amountRef.current?.focus();
       return;
     }
-    // convert to AUD now, at the day's rate, and keep it with the cost
-    const c = draft.currency;
+    const c = draft.currency, id = draft.id;
+    const back = { ...blank, currency: c, paidBy: myIndex >= 0 ? myIndex : paidBy };
+    // the same currency and day: the rate the cost was logged with still holds
+    if (editing && editing.currency === c && editing.date === date && (c === 'AUD' || editing.fx)) {
+      const fx = editing.amount === amount ? editing.fx : editing.fx && convert(amount, c, editing.fx.rate, editing.fx.on, editing.fx.live);
+      save({ ...editing, what: draft.what.trim(), amount, paidBy, split, ...(fx ? { fx } : {}) });
+      setDraft(back); setRateNote('');
+      return;
+    }
+    // convert to AUD now, at that day's rate, and keep it with the cost; a day still to come uses the latest rate
     setAdding(true); setRateNote('');
-    const live = c === 'AUD' ? null : await dayRate(c);
+    const live = c === 'AUD' ? null : await dayRate(c, date <= todayISO() ? date : undefined);
     setAdding(false);
     const rate = live?.rate ?? (w.rates[c] ?? 1) / (w.rates.AUD || DEFAULT_RATES.AUD);
-    if (c !== 'AUD' && !live) setRateNote(`Could not get today's ${c} rate, so this cost used the rate set below (1 ${c} = A$${rate.toFixed(c === 'JPY' ? 5 : 4)}).`);
-    const ex: Expense = { id: `x-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, what: draft.what.trim(), amount, currency: c, paidBy, split, date: today,
-      fx: convert(amount, c, rate, live?.on ?? new Date().toISOString().slice(0, 10), !!live) };
-    setW((cur) => ({ ...cur, expenses: [ex, ...cur.expenses] }));
-    setDraft((d) => ({ ...d, what: '', amount: '', paidBy }));
+    if (c !== 'AUD' && !live) setRateNote(`Could not get that day's ${c} rate, so this cost used the rate set below (1 ${c} = A$${rate.toFixed(c === 'JPY' ? 5 : 4)}).`);
+    const ex: Expense = { id: id || `x-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, what: draft.what.trim(), amount, currency: c, paidBy, split, date,
+      fx: convert(amount, c, rate, live?.on ?? date, !!live) };
+    save(ex);
+    // the next cost is often on the same day, paid by the same person
+    setDraft(id ? back : { ...draft, what: '', amount: '', paidBy });
   };
+  /** put a new cost at the top, or a changed one back in its place */
+  const save = (ex: Expense) => setW((cur) => ({ ...cur, expenses: cur.expenses.some((x) => x.id === ex.id) ? cur.expenses.map((x) => (x.id === ex.id ? ex : x)) : [ex, ...cur.expenses] }));
+  const formRef = useRef<HTMLHeadingElement>(null);
+  const edit = (e: Expense) => {
+    setRateNote('');
+    setDraft({ what: e.what, amount: String(e.amount), currency: e.currency, paidBy: e.paidBy, date: e.date, id: e.id,
+      split: e.split.length === everyone.length && e.split.every((x) => everyone.includes(x)) ? [] : e.split });
+    formRef.current?.focus({ preventScroll: true });
+    formRef.current?.closest('.pane')?.scrollTo?.({ top: Math.max(0, formRef.current.offsetTop - 12) });
+  };
+  // the cost being changed was deleted, here or by a friend: what was typed stays, as a new cost
+  const lostEdit = !!draft.id && !editing;
+  useEffect(() => { if (lostEdit) { setDraft((d) => ({ ...d, id: '' })); setRateNote('That cost was deleted. Add it again here if you still want it.'); } }, [lostEdit]);
 
   const removeExpense = (e: Expense, index: number) => {
     setW({ ...w, expenses: w.expenses.filter((x) => x.id !== e.id) });
@@ -172,7 +213,7 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
         </div>
       </div>
 
-      <h2>Add a cost</h2>
+      <h2 ref={formRef} tabIndex={-1} style={{ outline: 'none' }}>{editing ? `Change ${editing.what}` : 'Add a cost'}</h2>
       <div className={shaking ? 'shake' : ''}>
         <label className="fr"><span>What</span><input ref={whatRef} value={draft.what} maxLength={120} placeholder="Dinner in Omoide Yokocho" onChange={(e) => setDraft({ ...draft, what: e.target.value })} /></label>
         <div className="fr"><span>Amount</span><div className="two">
@@ -180,13 +221,15 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
           <select aria-label="Currency" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value as Currency })}><option>JPY</option><option>AUD</option><option>USD</option></select>
         </div></div>
       </div>
-      <label className="fr"><span>Paid by</span><select value={paidBy} onChange={(e) => setDraft({ ...draft, paidBy: +e.target.value })}>{everyone.map((i) => <option key={i} value={i}>{w.people[i]}</option>)}</select></label>
+      <label className="fr"><span>Date</span><input type="date" value={date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} /></label>
+      <label className="fr"><span>Paid by</span><select value={paidBy} onChange={(e) => setDraft({ ...draft, paidBy: +e.target.value })}>{choices.map((i) => <option key={i} value={i}>{w.people[i]}</option>)}</select></label>
       <div className="fr"><span>Split with</span><div className="samples" style={{ margin: 0 }}>
-        {everyone.map((i) => { const p = w.people[i]; const on = split.includes(i); return (
+        {choices.map((i) => { const p = w.people[i]; const on = split.includes(i); return (
           <button key={i} className="chip" aria-pressed={on} style={on ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
-            onClick={() => { const next = on ? split.filter((x) => x !== i) : [...split, i].sort(); setDraft({ ...draft, split: next.length === everyone.length ? [] : next }); }}>{p}</button>); })}
+            onClick={() => { const next = on ? split.filter((x) => x !== i) : [...split, i].sort(); setDraft({ ...draft, split: next.length === everyone.length && next.every((x) => everyone.includes(x)) ? [] : next }); }}>{p}</button>); })}
       </div></div>
-      <button className="btn wide" data-wide="true" style={{ marginTop: 12 }} disabled={!ok || !split.length || adding} onClick={() => void add()}>{adding ? 'Fetching rate…' : 'Add cost'}</button>
+      <button className="btn wide" data-wide="true" style={{ marginTop: 12 }} disabled={!ok || !split.length || adding} onClick={() => void add()}>{adding ? 'Fetching rate…' : editing ? 'Save cost' : 'Add cost'}</button>
+      {editing && <button type="button" className="ghost wide" style={{ marginTop: 8 }} onClick={() => { setDraft({ ...blank, paidBy: myIndex >= 0 ? myIndex : 0 }); setRateNote(''); }}>Cancel</button>}
       {draft.currency !== 'AUD' && !rateNote && ok && <p className="note">~<b className="num">{fmtAud(Math.round(amount * ((w.rates[draft.currency] ?? 1) / (w.rates.AUD || DEFAULT_RATES.AUD)) * 100))}</b> at current rate</p>}
       {rateNote && <p className="note" role="status">{rateNote}</p>}
 
@@ -213,10 +256,11 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
         )}
       </Expander>
       {w.expenses.length ? w.expenses.map((e, i) => (
-        <div key={e.id} className="stop" style={{ gridTemplateColumns: '1fr auto auto' }}>
-          <div className="n">{e.what}<small>{w.people[e.paidBy] ?? '?'} paid · split {e.split.length === everyone.length && e.split.every((x) => everyone.includes(x)) ? 'between everyone' : e.split.map((x) => w.people[x]).join(', ')}</small></div>
+        <div key={e.id} className="stop" style={{ gridTemplateColumns: '1fr auto auto auto' }}>
+          <div className="n">{e.what}<small>{fmtDay(e.date)} · {w.people[e.paidBy] ?? '?'} paid · split {e.split.length === everyone.length && e.split.every((x) => everyone.includes(x)) ? 'between everyone' : e.split.map((x) => w.people[x]).join(', ')}</small></div>
           <div style={{ textAlign: 'right' }}><b>{fmtAud(toCents(e, w.rates))}</b>{e.currency !== 'AUD' && <div className="note" title={e.fx ? `1 ${e.currency} = A$${e.fx.rate} (${e.fx.live ? 'published rate' : 'rate set in the app'}, ${e.fx.on})` : 'Converted at the rates set below'}>{e.currency === 'JPY' ? fmtYen(e.amount) : `US$${e.amount.toFixed(2)}`}{e.fx ? (e.fx.live ? ` · rate of ${fmtDay(e.fx.on.slice(0, 10)).replace(/^\w+,?\s*/, '')}` : ' · fallback rate, updates when online') : ''}</div>}</div>
-          <button className="xbtn" aria-label={`Delete ${e.what}`} onClick={() => removeExpense(e, i)}><IX /></button>
+          <button className="xbtn" aria-label={`Change ${e.what}`} title="Change" aria-pressed={draft.id === e.id} onClick={() => edit(e)}><IPen /></button>
+          <button className="xbtn" aria-label={`Delete ${e.what}`} title="Delete" onClick={() => removeExpense(e, i)}><IX /></button>
         </div>
       )) : <div className="empty">No costs logged</div>}
 

@@ -10,6 +10,7 @@ import {
   Link2,
   MessageSquare,
   Navigation,
+  Pencil,
   Plane,
   Plus,
   Search,
@@ -27,6 +28,7 @@ export const IPlane = () => <Plane {...P} />;
 export const IBed = () => <BedDouble {...P} />;
 export const INav = () => <Navigation {...P} />;
 export const IMove = () => <EllipsisVertical {...P} />;
+export const IPen = () => <Pencil {...P} />;
 export const ITrash = () => <Trash2 {...P} />;
 export const IPlus = () => <Plus {...P} />;
 export const ISearch = () => <Search {...P} />;

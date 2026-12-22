@@ -69,6 +69,9 @@ export const memberSchema = z.object({
   joinedAt: text(40),
 });
 
+const expenseSchema = z.object({ id, what: z.string().trim().min(1).max(120), amount: z.number().positive().max(100_000_000), currency: z.enum(['JPY', 'AUD', 'USD']), paidBy: text(40), split: z.array(text(40)).min(1).max(30), date: isoDate,
+  fx: z.object({ aud: z.number().nonnegative().max(10_000_000), rate: z.number().positive().max(100_000), on: text(10), live: z.boolean() }).strict().optional() });
+
 const idList = z.array(id).max(500);
 /** the trip fields a `meta` change may set: never places, days, bookings or dates (those have their own changes) */
 const metaPatch = z.object({
@@ -100,13 +103,15 @@ export const changeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('meta'), patch: metaPatch }),
   z.object({ kind: z.literal('addBookings'), bookings: z.array(bookingSchema).min(1).max(20) }),
   z.object({ kind: z.literal('removeBooking'), id }),
+  // an edited flight or stay; who is on it has its own change below, so the two edits never undo each other
+  z.object({ kind: z.literal('updateBooking'), booking: bookingSchema.omit({ who: true }) }),
   // who is on a flight; null means everyone
   z.object({ kind: z.literal('bookingWho'), id, who: z.array(id).min(1).max(30).nullable() }),
   z.object({ kind: z.literal('vote'), placeId: id, on: z.boolean() }),
   z.object({ kind: z.literal('comment'), comment: z.object({ id, placeId: id, author: text(40), text: z.string().trim().min(1).max(500), at: text(40) }) }),
   z.object({ kind: z.literal('removeComment'), id }),
-  z.object({ kind: z.literal('addExpense'), expense: z.object({ id, what: z.string().trim().min(1).max(120), amount: z.number().positive().max(100_000_000), currency: z.enum(['JPY', 'AUD', 'USD']), paidBy: text(40), split: z.array(text(40)).min(1).max(30), date: isoDate,
-    fx: z.object({ aud: z.number().nonnegative().max(10_000_000), rate: z.number().positive().max(100_000), on: text(10), live: z.boolean() }).strict().optional() }) }),
+  z.object({ kind: z.literal('addExpense'), expense: expenseSchema }),
+  z.object({ kind: z.literal('updateExpense'), expense: expenseSchema }),
   z.object({ kind: z.literal('removeExpense'), id }),
   /** a cost logged offline at the fallback rate gets that day's published rate once the device is back online */
   z.object({ kind: z.literal('dayStart'), date: isoDate, at: hhmm.nullable() }).strict(),

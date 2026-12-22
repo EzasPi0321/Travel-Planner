@@ -9,7 +9,7 @@ import { PasteLink } from './collab/PasteLink';
 import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
 import { offlineText, onHostComputer, servedByTripServer } from './hosted';
-import { NextUp, nextUp, useNow, type LateCheck } from './ui/NextUp';
+import { dayNow, NextUp, nextUp, useNow, type LateCheck } from './ui/NextUp';
 import { LATE_ASK, deadlines, dueToLeave, flightsLeaving, hereStatus, hereText, nearestStop, nextDeadline, pushBack } from './plan/onTheDay';
 import { fmtDay, toMin, tripDays } from './dates';
 import { ExpensesPane, FEATURES, plainTripItinerary, resetFeatures } from './features';
@@ -20,13 +20,17 @@ import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
 import { applyPlan, autoPlan, LONG_WAIT, replanDay } from './plan/autoplan';
 import { dayEndpoints, nightPlace } from './plan/schedule';
-import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayLock, setDayNote, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updatePlace } from './plan/trip';
+import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDayLabel, setDayLock, setDayNote, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updateBooking, updatePlace } from './plan/trip';
+import { cityTitle } from './ui/flightFormat';
+import { bookingTitle } from './import/toBookings';
 import { useTrip } from './store';
-import { createSyncedTrip, joinSyncedTrip, loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
+import { createSyncedTrip, joinSyncedTrip, loadSync, saveBase, saveSync, type SyncConfig } from './sync';
+import { useSoloSync } from './useSoloSync';
+import { applyDates, TripDates } from './ui/TripDates';
 import { hostOpenLink, hostTripLine, hostTrips, type HostTrip } from './collab/hostTrips';
 import type { Booking, ISODate, LatLng, Place, Trip } from './types';
 import { FlightsPane } from './ui/FlightsPane';
-import { HotelsPane } from './ui/HotelsPane';
+import { HotelsPane, type HotelForm } from './ui/HotelsPane';
 import { ReservationsPane } from './ui/ReservationsPane';
 import { guessKind, setReservation } from './plan/reservations';
 import { Bucket, DayBlock, dayRenderKeys, EVENT_LABEL } from './ui/DayBlock';
@@ -131,8 +135,6 @@ export function App() {
   const [apiKey, setApiKey] = useState(loadKey);
   const [googleKey, setGoogleKey] = useState(loadGoogleKey);
   const [sync, setSync] = useState<SyncConfig | null>(loadSync);
-  /** the trip server could not take this trip's last change: it is only on this device until it can */
-  const [syncFailed, setSyncFailed] = useState(false);
   /** on the trip server's own computer: every trip it keeps, so one is never stuck in a browser or an old address */
   const [savedTrips, setSavedTrips] = useState<HostTrip[]>([]);
   const [planKey, setPlanKey] = useState(0);
@@ -148,8 +150,7 @@ export function App() {
   // a half-filled hotel form does not wait on the Bookings tab for days: leaving the tab closes it
   const [hotelTab, setHotelTab] = useState(tab);
   if (hotelTab !== tab) { setHotelTab(tab); if (tab !== 'hotels' && addingHotel) setAddingHotel(false); }
-  const [hotelForm, setHotelForm] = useState<{ name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string; inTime?: string; outTime?: string; ref?: string }>({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
-  const pullingRef = useRef(false);
+  const [hotelForm, setHotelForm] = useState<HotelForm>({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
 
   useEffect(() => {
     if (joinChecked.current || !FEATURES.group) return;
@@ -200,6 +201,8 @@ export function App() {
     setToastOpen(true);
     toastTimerRef.current = window.setTimeout(() => setToastOpen(false), 2800);
   }, []);
+  const inGroup = !!groupApi.session;
+  const { syncFailed, setSyncFailed, syncNow } = useSoloSync({ sync, trip, update, active: !inGroup, onNews: flash });
   // a change the group's server refused: say so, never let it vanish quietly
   useEffect(() => { if (groupApi.refused) flash(groupApi.refused.text); }, [groupApi.refused, flash]);
   // the group's own messages, such as being removed by an admin
@@ -244,34 +247,18 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [modal]);
 
-  useEffect(() => {
-    if (!sync || group) return;
-    if (pullingRef.current) { pullingRef.current = false; return; }
-    const timer = window.setTimeout(() => {
-      pushSyncedTrip(sync, trip).then((remote) => {
-        setSyncFailed(false);
-        if (remote.trip.bookings.length > trip.bookings.length) {
-          pullingRef.current = true;
-          update(() => remote.trip);
-          flash('Synced forwarded booking from email');
-        }
-      }).catch(() => setSyncFailed(true)); // offline or server unreachable: this device keeps everything, and says so
-    }, 500);
-    return () => window.clearTimeout(timer);
-  }, [sync, trip, update, flash, group]);
-
   // Served by a trip server, a trip of your own gets a copy there as soon as it has anything in it, and every change
   // after that is sent too (above). So the trip survives a new share-link address, another browser or a cleared one.
   const startingCopy = useRef(false);
   useEffect(() => {
-    if (!servedByTripServer() || group || sync || startingCopy.current || previewingJoin) return;
+    if (!servedByTripServer() || inGroup || sync || startingCopy.current || previewingJoin) return;
     if (!trip.places.length && !trip.bookings.length) return;
     startingCopy.current = true;
     createSyncedTrip(window.location.origin, trip)
       .then((r) => { setSync({ serverUrl: window.location.origin, tripId: r.id, inboundEmail: r.inboundEmail }); setSyncFailed(false); })
       .catch(() => setSyncFailed(true))
       .finally(() => { startingCopy.current = false; });
-  }, [trip, group, sync, previewingJoin]);
+  }, [trip, inGroup, sync, previewingJoin, setSyncFailed]);
 
   useEffect(() => {
     if (servedByTripServer() && onHostComputer() && !group) void hostTrips().then(setSavedTrips);
@@ -402,6 +389,21 @@ export function App() {
     setBanner({ text: `Removed ${b.title}.`, undo: { before, after: removeBooking(before, b.id) } });
   };
 
+  /** save a changed flight or hotel, with Undo; the days are re-planned only if you say so */
+  const editBooking = (b: Booking) => {
+    const before = trip, old = before.bookings.find((x) => x.id === b.id);
+    if (!old || JSON.stringify(old) === JSON.stringify(b)) return;
+    const r = updateBooking(before, b);
+    update((t) => updateBooking(t, b).trip);
+    const at = (x: Booking) => JSON.stringify(x.events.map((e) => [e.type, e.date, e.time, e.pos]));
+    const msgs = [`Saved ${cityTitle(bookingTitle(b))}.`];
+    if (r.stretched.includes('start')) msgs.push(`Trip now starts ${fmtDay(r.trip.start)}.`);
+    if (r.stretched.includes('end')) msgs.push(`Trip now ends ${fmtDay(r.trip.end)}.`);
+    const replan = before.planned && at(old) !== at(b);
+    if (replan) msgs.push('Re-plan the days around it?');
+    setBanner({ text: msgs.join(' '), undo: { before, after: r.trip }, ...(replan ? { replan: r.trip.weight } : {}) });
+  };
+
   /** one day's start, or every day's: applies immediately with Undo in the banner (no blocking confirm) */
   const onStart = useCallback((d: ISODate | 'all', at: string | null) => {
     const { trip } = live.current;
@@ -473,7 +475,9 @@ export function App() {
       if (!touched && el && pane && Math.abs(el.getBoundingClientRect().top - pane.getBoundingClientRect().top) > 24) go('auto');
     }, 700);
   }, []);
-  const { today, nowMin } = useNow();
+  const wall = useNow();
+  // after midnight a night out still belongs to the day it started
+  const { today, nowMin } = useMemo(() => dayNow(sims, wall.today, wall.nowMin), [sims, wall]);
   const nowMinRef = useRef(nowMin); nowMinRef.current = nowMin;
   // The day's own "no longer works" note re-orders that day only: never the whole trip, never a stop dropped.
   // Today, the stops already over stay where they were. One stable callback, so the days do not redraw for it.
@@ -722,8 +726,11 @@ export function App() {
               <button className="icon-btn" onClick={() => setModal({ kind: 'settings' })} aria-label="Settings"><IGear /></button>
             </div>
             <div className={`dates desktop-only-dates ${datesOpenMobile ? 'open' : ''}`}>
-              <label>Start<input type="date" value={displayTrip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, e.target.value, t.end < e.target.value ? e.target.value : t.end)); }} /></label>
-              <label>End<input type="date" value={displayTrip.end} min={displayTrip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, t.start, e.target.value)); }} /></label>
+              <TripDates trip={displayTrip} onApply={(c) => {
+                const before = trip, after = applyDates(before, c);
+                update((t) => applyDates(t, c));
+                setBanner({ text: `The trip is now ${fmtDay(after.start)} – ${fmtDay(after.end)}.${c.lost ? ` ${c.lost === 1 ? '1 stop is' : `${c.lost} stops are`} in the wishlist.` : ''}`, undo: { before, after } });
+              }} />
               <SegmentedControl
                 className="mobile-pace-dup"
                 style={{ gridColumn: '1 / -1', marginTop: 2 }}
@@ -809,9 +816,9 @@ export function App() {
             <div className="pane"><FlightsPane trip={displayTrip}
               members={group ? groupMembers : undefined} meId={group?.me.id}
               onSetWho={group ? (id, who) => update((t) => ({ ...t, bookings: t.bookings.map((b) => { if (b.id !== id) return b; const { who: _w, ...rest } = b; void _w; return who ? { ...rest, who } : rest; }) })) : undefined}
-              onAddBookings={(bs) => { onAddBookings(bs); setTab('flights'); }} onRemoveBooking={removeBookingWithUndo} onOpenImport={() => setModal({ kind: 'import' })} /></div>
+              onAddBookings={(bs) => { onAddBookings(bs); setTab('flights'); }} onRemoveBooking={removeBookingWithUndo} onEditBooking={editBooking} onOpenImport={() => setModal({ kind: 'import' })} /></div>
           ) : tab === 'money' && ExpensesPane ? (
-            <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? displayTrip.start} /></div>
+            <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={today} /></div>
           ) : tab === 'bookings' ? (
             <ReservationsPane trip={displayTrip} resets={resets} onShowDay={showDay}
               onSet={(id, r) => update((t) => setReservation(t, id, r))} />
@@ -830,7 +837,8 @@ export function App() {
               onOpenSettings={() => setModal({ kind: 'settings' })}
               onAddBookings={onAddBookings}
               onRemoveBooking={removeBookingWithUndo}
-              onSyncRemoteBookings={(remoteTrip) => update(() => remoteTrip)}
+              onEditBooking={editBooking}
+              onSyncNow={syncNow}
               onFlash={flash}
             />
           ) : null}
@@ -1030,6 +1038,13 @@ export function App() {
               defaultServer={defaultServer}
               onStart={async (server, p) => { await groupApi.start(server, p); flash('Group trip started. Share the link with your friends.'); }}
               onRename={(p) => { groupApi.renameMe(p); flash('Profile saved'); }}
+              onRestore={(old, when) => {
+                const before = trip, after = applyTripChanges(before, diffTrips(before, old));
+                update(() => after);
+                setPlanKey((k) => k + 1);
+                setModal(null);
+                setBanner({ text: `The trip is back to how it was on ${when}, for everyone.`, undo: { before, after } });
+              }}
               onApplyDates={(start, end) => {
                 const before = trip;
                 const shifted = shiftTripDates(before, start, end);
@@ -1080,7 +1095,8 @@ export function App() {
               sync={sync}
               groupServer={group ? group.session.serverUrl : undefined}
               onSync={setSync}
-              onReset={(kind) => { if (group && !group.leave()) return; reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); saveSync(null); setSync(null); setResets((n) => n + 1); setBanner(null); }}
+              onSyncNow={syncNow}
+              onReset={(kind) => { if (group && !group.leave()) return; reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); saveSync(null); saveBase(null); setSync(null); setResets((n) => n + 1); setBanner(null); }}
               onClose={() => setModal(null)}
             />
           )}
