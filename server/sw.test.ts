@@ -104,6 +104,14 @@ describe('offline worker', () => {
     expect(w.get('https://app.test/api/shared/abcd?since=3')).toBeNull();
   });
 
+  it('W8 the map\'s index comes from the phone when the network fails, hangs or answers with an error', async () => {
+    let mode: 'ok' | 'fail' | 'hang' | '503' = 'ok';
+    const w = worker(() => (mode === 'ok' ? Promise.resolve(new Response('index')) : mode === 'fail' ? offline() : mode === '503' ? Promise.resolve(new Response('no', { status: 503 })) : new Promise<Response>(() => {})));
+    const url = 'https://tiles.openfreemap.org/planet';
+    expect(await (await w.get(url)!).text()).toBe('index');
+    for (mode of ['fail', '503', 'hang'] as const) expect(await (await w.get(url)!).text(), mode).toBe('index');
+  }, 10_000);
+
   it('W7 a new version drops the last version\'s files but keeps the map tiles', async () => {
     const w = worker(async () => js('x'));
     w.store.set('travel-planner-v3', new Map([['https://app.test/assets/a.js', js('a')]]));

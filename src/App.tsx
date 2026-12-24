@@ -8,27 +8,34 @@ import { norm, peekGroup, readJoinLink, useGroup, type Session } from './collab/
 import { PasteLink } from './collab/PasteLink';
 import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
-import { offlineText, onHostComputer, servedByTripServer } from './hosted';
-import { NextUp, nextUp, useNow, type LateCheck } from './ui/NextUp';
+import { offlineText, onHostComputer, onHostedSite, servedByTripServer } from './hosted';
+import { dayNow, NextUp, nextUp, useNow, type LateCheck } from './ui/NextUp';
 import { LATE_ASK, deadlines, dueToLeave, flightsLeaving, hereStatus, hereText, nearestStop, nextDeadline, pushBack } from './plan/onTheDay';
 import { fmtDay, toMin, tripDays } from './dates';
 import { ExpensesPane, FEATURES, plainTripItinerary, resetFeatures } from './features';
 import { GroupContext } from './features/talk/PlaceTalk';
 import { useSheetDrag } from './hooks/useSheetDrag';
 import { useTripMapData, dayColor } from './hooks/useTripMapData';
-import { AI_MODEL } from './import/model';
 import { localEvents } from './import/toBookings';
-import { applyPlan, autoPlan, LONG_WAIT, replanDay } from './plan/autoplan';
-import { dayEndpoints, nightPlace } from './plan/schedule';
-import { addBookings, addPlace, movePlace, removeBooking, removePlace, setDates, setDayLabel, setDayLock, setDayNote, setDayStart, shiftTripDates, swapDays, simulateTrip, summarize, updatePlace } from './plan/trip';
+import { applyPlan, autoPlan, replanDay } from './plan/autoplan';
+import { clearDrafts } from './ui/drafts';
+import { planChangedNothing, planRunText, undoPlanRun, type PlanRun } from './plan/undoPlan';
+import { dayEndpoints } from './plan/schedule';
+import { addBookings, addPlaceTo, stillFits, troubled, movePlace, removeBooking, removePlace, setDayLabel, setDayLock, setDayNote, setDayStart, swapDays, simulateTrip, summarize, updateBooking, updatePlace } from './plan/trip';
+import { cityTitle } from './ui/flightFormat';
+import { bookingTitle } from './import/toBookings';
 import { useTrip } from './store';
-import { createSyncedTrip, joinSyncedTrip, loadSync, pushSyncedTrip, saveSync, type SyncConfig } from './sync';
+import { createSyncedTrip, joinSyncedTrip, loadSync, saveBase, saveSync, type SyncConfig } from './sync';
+import { useSoloSync } from './useSoloSync';
+import './ui/opener'; // here, not only in the sheets: it must hear the press that opens the first one
+import { applyDates, moveDates, TripDates, type DateChange } from './ui/TripDates';
+import { MapKey } from './ui/MapKey';
 import { hostOpenLink, hostTripLine, hostTrips, type HostTrip } from './collab/hostTrips';
 import type { Booking, ISODate, LatLng, Place, Trip } from './types';
 import { FlightsPane } from './ui/FlightsPane';
-import { HotelsPane } from './ui/HotelsPane';
+import { HotelsPane, type HotelForm } from './ui/HotelsPane';
 import { ReservationsPane } from './ui/ReservationsPane';
-import { guessKind, setReservation } from './plan/reservations';
+import { cleanName, guessKind, setReservation } from './plan/reservations';
 import { Bucket, DayBlock, dayRenderKeys, EVENT_LABEL } from './ui/DayBlock';
 import { HotelFinderDrawer } from './ui/HotelFinderDrawer';
 import { IGear, INav, IUsers, IX } from './ui/icons';
@@ -65,6 +72,9 @@ type Modal =
   | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string }; prev?: LatLng & { name: string }; day?: true; back?: true } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number; date?: ISODate }
   | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | { kind: 'length'; placeId: string } | { kind: 'note'; date: ISODate } | null;
 
+/** where the trip's title block folds away as the list scrolls. styles.css (.side[data-scrolled] .head-fold) uses the same query. */
+const HEAD_FOLDS = '(pointer: coarse), (max-width: 820px)';
+
 export function App() {
   const local = useTrip(servedByTripServer() ? emptyTrip : seedTrip);
   const { saved, reset } = local;
@@ -84,7 +94,9 @@ export function App() {
   const [tab, setTab] = useState<'plan' | 'flights' | 'hotels' | 'bookings' | 'money'>('plan');
   const [modal, setModal] = useState<Modal>(null);
   const [shownModal, setShownModal] = useState<Modal>(null);
-  const [banner, setBanner] = useState<{ text: string; undo?: { before: Trip; after: Trip }; settings?: boolean; /** offer to re-plan at this pace */ replan?: 0 | 1 | 2 } | null>(null);
+  const [banner, setBanner] = useState<{ text: string; undo?: { before: Trip; after: Trip }; settings?: boolean; /** offer to re-plan at this pace */ replan?: 0 | 1 | 2; /** an Auto-Plan just ran: how many stops did not fit, and its Undo */ ran?: { unfit: number }; /** the day, or 'wish', to go and look at */ see?: ISODate | 'wish' } | null>(null);
+  // the last Auto-Plan run here, kept while the app is open: its Undo must outlive the next hand edit
+  const [planRun, setPlanRun] = useState<PlanRun | null>(null);
   const [shownBanner, setShownBanner] = useState<typeof banner>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   useEffect(() => {
@@ -104,12 +116,21 @@ export function App() {
   const setHeadFolded = useCallback((side: HTMLElement, on: boolean) => {
     if (on) side.setAttribute('data-scrolled', '');
     else side.removeAttribute('data-scrolled');
+    // switched off only where the styles really fold it away: on a laptop it stays in view, so its buttons must work
+    const hidden = on && !!window.matchMedia?.(HEAD_FOLDS).matches;
     const head = side.querySelector<HTMLElement & { inert: boolean }>('.head');
     if (head) {
-      head.inert = on;
-      head.setAttribute('aria-hidden', on ? 'true' : 'false');
+      head.inert = hidden;
+      head.setAttribute('aria-hidden', hidden ? 'true' : 'false');
     }
   }, []);
+  // a window made narrower or wider while scrolled starts or stops folding the title: keep its buttons in step
+  useEffect(() => {
+    const folds = window.matchMedia?.(HEAD_FOLDS);
+    const sync = () => { const side = sideRef.current; if (side) setHeadFolded(side, side.hasAttribute('data-scrolled')); };
+    folds?.addEventListener?.('change', sync);
+    return () => folds?.removeEventListener?.('change', sync);
+  }, [sideRef, setHeadFolded]);
   useEffect(() => {
     const side = sideRef.current;
     if (!side) return;
@@ -131,8 +152,6 @@ export function App() {
   const [apiKey, setApiKey] = useState(loadKey);
   const [googleKey, setGoogleKey] = useState(loadGoogleKey);
   const [sync, setSync] = useState<SyncConfig | null>(loadSync);
-  /** the trip server could not take this trip's last change: it is only on this device until it can */
-  const [syncFailed, setSyncFailed] = useState(false);
   /** on the trip server's own computer: every trip it keeps, so one is never stuck in a browser or an old address */
   const [savedTrips, setSavedTrips] = useState<HostTrip[]>([]);
   const [planKey, setPlanKey] = useState(0);
@@ -140,6 +159,8 @@ export function App() {
   const [hotelFinderOpen, setHotelFinderOpen] = useState(false);
   const [datesOpenMobile, setDatesOpenMobile] = useState(false);
   const [focusDay, setFocusDay] = useState<ISODate | null>(null);
+  /** where Add place puts a place; kept here because the sheet closes while you pick a spot on the map */
+  const [addTo, setAddTo] = useState<ISODate | 'wish'>('wish');
   const [hotPlace, setHotPlace] = useState<string | null>(null);
   const [arrived, setArrived] = useState<string | null>(null);
   const [dragTarget, setDragTarget] = useState<{ id: string; to: ISODate | 'wish'; index?: number } | null>(null);
@@ -148,8 +169,7 @@ export function App() {
   // a half-filled hotel form does not wait on the Bookings tab for days: leaving the tab closes it
   const [hotelTab, setHotelTab] = useState(tab);
   if (hotelTab !== tab) { setHotelTab(tab); if (tab !== 'hotels' && addingHotel) setAddingHotel(false); }
-  const [hotelForm, setHotelForm] = useState<{ name: string; lat: string; lng: string; checkIn: string; checkOut: string; hint?: string; inTime?: string; outTime?: string; ref?: string }>({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
-  const pullingRef = useRef(false);
+  const [hotelForm, setHotelForm] = useState<HotelForm>({ name: '', lat: '', lng: '', checkIn: trip.start, checkOut: trip.end > trip.start ? trip.end : trip.start });
 
   useEffect(() => {
     if (joinChecked.current || !FEATURES.group) return;
@@ -200,6 +220,8 @@ export function App() {
     setToastOpen(true);
     toastTimerRef.current = window.setTimeout(() => setToastOpen(false), 2800);
   }, []);
+  const inGroup = !!groupApi.session;
+  const { syncFailed, setSyncFailed, syncNow } = useSoloSync({ sync, trip, update, active: !inGroup, onNews: flash });
   // a change the group's server refused: say so, never let it vanish quietly
   useEffect(() => { if (groupApi.refused) flash(groupApi.refused.text); }, [groupApi.refused, flash]);
   // the group's own messages, such as being removed by an admin
@@ -244,34 +266,18 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [modal]);
 
-  useEffect(() => {
-    if (!sync || group) return;
-    if (pullingRef.current) { pullingRef.current = false; return; }
-    const timer = window.setTimeout(() => {
-      pushSyncedTrip(sync, trip).then((remote) => {
-        setSyncFailed(false);
-        if (remote.trip.bookings.length > trip.bookings.length) {
-          pullingRef.current = true;
-          update(() => remote.trip);
-          flash('Synced forwarded booking from email');
-        }
-      }).catch(() => setSyncFailed(true)); // offline or server unreachable: this device keeps everything, and says so
-    }, 500);
-    return () => window.clearTimeout(timer);
-  }, [sync, trip, update, flash, group]);
-
   // Served by a trip server, a trip of your own gets a copy there as soon as it has anything in it, and every change
   // after that is sent too (above). So the trip survives a new share-link address, another browser or a cleared one.
   const startingCopy = useRef(false);
   useEffect(() => {
-    if (!servedByTripServer() || group || sync || startingCopy.current || previewingJoin) return;
+    if (!servedByTripServer() || inGroup || sync || startingCopy.current || previewingJoin) return;
     if (!trip.places.length && !trip.bookings.length) return;
     startingCopy.current = true;
     createSyncedTrip(window.location.origin, trip)
       .then((r) => { setSync({ serverUrl: window.location.origin, tripId: r.id, inboundEmail: r.inboundEmail }); setSyncFailed(false); })
       .catch(() => setSyncFailed(true))
       .finally(() => { startingCopy.current = false; });
-  }, [trip, group, sync, previewingJoin]);
+  }, [trip, inGroup, sync, previewingJoin, setSyncFailed]);
 
   useEffect(() => {
     if (servedByTripServer() && onHostComputer() && !group) void hostTrips().then(setSavedTrips);
@@ -289,29 +295,51 @@ export function App() {
   const runPlan = useCallback((weight: 0 | 1 | 2, t: Trip = trip) => {
     const r = autoPlan(t, weight);
     const next = { ...applyPlan(t, r, weight), unplacedWhy: Object.fromEntries(r.unplaced.map((u) => [u.id, u.why])) };
+    // only for the trip as it is: one passed in (with a booking just added) still has to be saved
+    if (t === trip && planChangedNothing(t, next)) { if (t.weight !== weight) update((cur) => ({ ...cur, weight })); return next; }
     update(() => next);
+    setPlanRun({ before: t, after: next });
     setPlanKey((k) => k + 1);
     return next;
   }, [trip, update]);
+  /** plan, then say what it did: stops it could not fit are far down the list, so they must be named here */
+  const planAndSay = useCallback((w: 0 | 1 | 2) => {
+    const next = runPlan(w);
+    const same = planChangedNothing(trip, next);
+    setBanner({ text: planRunText(next, trip), ...(same && !next.unplaced.length ? {} : { ran: { unfit: next.unplaced.length } }) });
+  }, [runPlan, trip]);
 
   // In a group a re-plan rearranges everyone's days, including stops friends placed by hand: ask first.
   const sharedPlan = groupMembers.length > 1;
   const askReplan = useCallback((w: 0 | 1 | 2, why = '') => {
     // ask whenever anything is on a day, planned or moved by hand: a hand move must never be undone without a word
     const anyPlanned = Object.values(trip.days).some((d) => d.length > 0);
-    if (!sharedPlan || !anyPlanned) { runPlan(w); return; }
+    if (!anyPlanned) { planAndSay(w); return; }
     // say what really leaves the plan: a stop moved by hand can still be dropped when its day no longer fits it
     const onDay = new Set(Object.values(trip.days).flat());
     const out = autoPlan(trip, w).unplaced.filter((u) => onDay.has(u.id)).map((u) => trip.places.find((p) => p.id === u.id)?.name).filter(Boolean);
+    // alone, ask only when stops would come off their days: the rest is one Undo away
+    if (!sharedPlan && !out.length) { planAndSay(w); return; }
     const lost = out.length ? ` ${out.length === 1 ? '1 stop' : `${out.length} stops`} would leave the plan for "Did not fit": ${out.slice(0, 5).join(', ')}${out.length > 5 ? ` and ${out.length - 5} more` : ''}.` : '';
     const nLocked = tripDays(trip.start, trip.end).filter((d) => trip.lockedDays?.[d]).length;
-    const ask = nLocked ? `Re-plan the unlocked days? ${nLocked === 1 ? '1 locked day stays' : `${nLocked} locked days stay`} as ${nLocked === 1 ? 'it is' : 'they are'}.` : "Re-plan everyone's days?";
+    const ask = nLocked ? `Re-plan the unlocked days? ${nLocked === 1 ? '1 locked day stays' : `${nLocked} locked days stay`} as ${nLocked === 1 ? 'it is' : 'they are'}.` : sharedPlan ? "Re-plan everyone's days?" : 'Re-plan your days?';
     setBanner({ text: `${why}${ask}${lost}`, replan: w });
-  }, [sharedPlan, trip, runPlan]);
+  }, [sharedPlan, trip, planAndSay]);
 
+  // what Undo would give now; null when there is nothing of that plan left to take back
+  const planUndo = useMemo(() => (planRun ? undoPlanRun(trip, planRun) : null), [trip, planRun]);
+  // a plan from before the app was last opened can be taken back too, until the days are edited
+  const canUndoPlan = !!planUndo || !!(trip.planned && trip.before);
   const undoPlan = useCallback(() => {
-    update((t) => (t.before ? { ...t, ...t.before, planned: false, before: undefined, unplacedWhy: undefined } : t));
-  }, [update]);
+    if (planUndo) {
+      update(() => planUndo.trip);
+      const n = planUndo.kept;
+      flash(`Auto-plan undone.${n ? ` ${n === 1 ? '1 stop' : `${n} stops`} moved since ${n === 1 ? 'stays where it is' : 'stay where they are'}.` : ''}`);
+    } else update((t) => (t.before ? { ...t, ...t.before, planned: false, before: undefined, unplacedWhy: undefined } : t));
+    setPlanRun(null);
+    setBanner((b) => (b?.ran ? null : b));
+    setPlanKey((k) => k + 1);
+  }, [planUndo, update, flash]);
 
   const onAddBookings = useCallback((added0: Booking[]) => {
     setModal(null);
@@ -353,7 +381,7 @@ export function App() {
   }, []);
   const onDragFinish = useCallback(() => { dragIdRef.current = null; setDragTarget(null); }, []);
 
-  const { hotelBookings, displayPins, lines, allBases } = useTripMapData({
+  const { hotelBookings, displayPins, lines, allBases, cities, stayColors } = useTripMapData({
     viewTrip, sims, byId, focusDay, hotPlace, group: previewingJoin ? null : group,
   });
 
@@ -371,7 +399,8 @@ export function App() {
     // "Needs booking" on a stop: it joins the Bookings tab as to book; again takes it off
     if (to === 'book') {
       const p = byId.get(id);
-      if (p) update((t) => setReservation(t, id, p.reservation ? null : { kind: guessKind(p), status: 'todo' }));
+      if (p?.reservation) dropReservation(id);
+      else if (p) update((t) => setReservation(t, id, { kind: guessKind(p), status: 'todo' }));
       return;
     }
     if (to === 'edit') {
@@ -395,11 +424,33 @@ export function App() {
   }, [update]);
 
   const toBookCount = displayTrip.places.filter((p) => p.reservation?.status === 'todo').length;
+  /** a stop no longer needs booking: its booking number and PIN go with it, so offer Undo in the banner */
+  const dropReservation = (id: string) => {
+    const before = live.current.trip, p = before.places.find((x) => x.id === id);
+    if (!p?.reservation) return;
+    update((t) => setReservation(t, id, null));
+    setBanner({ text: `${cleanName(p.name)} is off the booking list.`, undo: { before, after: setReservation(before, id, null) } });
+  };
   /** remove a flight or a hotel, with Undo in the banner */
   const removeBookingWithUndo = (b: Booking) => {
     const before = trip;
     update((t) => removeBooking(t, b.id));
     setBanner({ text: `Removed ${b.title}.`, undo: { before, after: removeBooking(before, b.id) } });
+  };
+
+  /** save a changed flight or hotel, with Undo; the days are re-planned only if you say so */
+  const editBooking = (b: Booking) => {
+    const before = trip, old = before.bookings.find((x) => x.id === b.id);
+    if (!old || JSON.stringify(old) === JSON.stringify(b)) return;
+    const r = updateBooking(before, b);
+    update((t) => updateBooking(t, b).trip);
+    const at = (x: Booking) => JSON.stringify(x.events.map((e) => [e.type, e.date, e.time, e.pos]));
+    const msgs = [`Saved ${cityTitle(bookingTitle(b))}.`];
+    if (r.stretched.includes('start')) msgs.push(`Trip now starts ${fmtDay(r.trip.start)}.`);
+    if (r.stretched.includes('end')) msgs.push(`Trip now ends ${fmtDay(r.trip.end)}.`);
+    const replan = before.planned && at(old) !== at(b);
+    if (replan) msgs.push('Re-plan the days around it?');
+    setBanner({ text: msgs.join(' '), undo: { before, after: r.trip }, ...(replan ? { replan: r.trip.weight } : {}) });
   };
 
   /** one day's start, or every day's: applies immediately with Undo in the banner (no blocking confirm) */
@@ -426,6 +477,9 @@ export function App() {
   const onNoteSheet = useCallback((d: ISODate) => setModal({ kind: 'note', date: d }), []);
   const onLock = useCallback((d: ISODate, on: boolean) => update((t) => setDayLock(t, d, on)), [update]);
 
+  // the browser tab and the phone's app switcher say which trip this is
+  useEffect(() => { document.title = displayTrip.name && displayTrip.name !== 'My trip' ? `${displayTrip.name} · Travel Planner` : 'Travel Planner'; }, [displayTrip.name]);
+
   // the picked day's chip scrolls into the one-row day filter on phones
   useEffect(() => {
     const pill = document.querySelector<HTMLElement>('.hud-pill[aria-pressed="true"]');
@@ -444,7 +498,7 @@ export function App() {
     document.body.addEventListener('scroll', back, { passive: true });
     return () => { window.removeEventListener('scroll', back); document.body.removeEventListener('scroll', back); };
   }, []);
-  /** bring a day into view in the list: from a map chip, the "what's next" row, or opening the app during the trip */
+  /** bring a day (or 'unfit' and 'wish', the two lists under the days) into view in the list: from a map chip, the "what's next" row, or opening the app during the trip */
   const showDay = useCallback((d: ISODate) => {
     setTab('plan');
     // scroll only the list: scrollIntoView would also scroll the page on a phone and push the map and day chips off screen
@@ -454,7 +508,9 @@ export function App() {
       if (!el || !pane) return;
       // land just under the sticky "what's next" row, not behind it
       const under = pane.querySelector<HTMLElement>('.next-up')?.offsetHeight ?? 0;
-      pane.scrollTo?.({ top: pane.scrollTop + el.getBoundingClientRect().top - pane.getBoundingClientRect().top - under, behavior });
+      const far = el.getBoundingClientRect().top - pane.getBoundingClientRect().top - under;
+      // a long glide is still running when the settling jump below comes, and then ends past the day: jump there instead
+      pane.scrollTo?.({ top: pane.scrollTop + far, behavior: Math.abs(far) > 3 * pane.clientHeight ? 'auto' : behavior });
     };
     window.requestAnimationFrame(() => go('smooth'));
     // the map and the hotel ideas above the list can still be loading and push the days down: settle on the day again,
@@ -473,7 +529,20 @@ export function App() {
       if (!touched && el && pane && Math.abs(el.getBoundingClientRect().top - pane.getBoundingClientRect().top) > 24) go('auto');
     }, 700);
   }, []);
-  const { today, nowMin } = useNow();
+  /** add a place to a day or the wishlist; today, never before a stop that has already started */
+  const placed = (t: Trip, p: Place, to: ISODate | 'wish') => addPlaceTo(t, p, to, to === today ? sims.find((x) => x.date === to)?.rows.filter((r) => r.start <= nowMin).length ?? 0 : 0);
+  /** go to a day, the wishlist or "Did not fit", and carry on from there with the keyboard */
+  const showList = useCallback((d: ISODate | 'wish' | 'unfit') => {
+    showDay(d);
+    // a frame later: a sheet that was open has by then let go of the page
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`day-${d}`);
+      (el?.querySelector<HTMLElement>('.day-toggle') ?? el)?.focus({ preventScroll: true });
+    });
+  }, [showDay]);
+  const wall = useNow();
+  // after midnight a night out still belongs to the day it started
+  const { today, nowMin } = useMemo(() => dayNow(sims, wall.today, wall.nowMin), [sims, wall]);
   const nowMinRef = useRef(nowMin); nowMinRef.current = nowMin;
   // The day's own "no longer works" note re-orders that day only: never the whole trip, never a stop dropped.
   // Today, the stops already over stay where they were. One stable callback, so the days do not redraw for it.
@@ -491,7 +560,7 @@ export function App() {
     setBanner({ text: `Re-ordered Day ${n}. Other days are unchanged.${stuck}`, undo: { before, after } });
   }, [update]);
   /** the days whose plan breaks a rule, by number */
-  const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.length && (!x.ok || x.rows.some((r) => r.wait >= LONG_WAIT && !nightPlace(r.place) && r.place.fixed?.date !== x.date)) ? i + 1 : 0)).filter(Boolean), [sims]);
+  const brokenDays = useMemo(() => sims.map((x, i) => (x.rows.some(troubled(x.date)) ? i + 1 : 0)).filter(Boolean), [sims]);
   const up = useMemo(() => (previewingJoin ? null : nextUp(sims, today, nowMin)), [previewingJoin, sims, today, nowMin]);
   // on the day: the next thing that will not wait, and whether you should already have left a stop
   const [leftStops, setLeftStops] = useState<ReadonlySet<string>>(() => { try { return new Set(JSON.parse(sessionStorage.getItem(`left:${today}`) ?? '[]') as string[]); } catch { return new Set<string>(); } });
@@ -595,6 +664,35 @@ export function App() {
     setFocusDay(up.date);
   }, [up, showDay]);
 
+  /** new trip dates, from the date boxes or the date poll: every stop that keeps its day keeps its place, nothing is re-planned */
+  const changeDates = (c: DateChange) => {
+    const before = trip, after = applyDates(before, c);
+    update((t) => applyDates(t, c));
+    setBanner({ text: `The trip is now ${fmtDay(after.start)} – ${fmtDay(after.end)}.${c.lost ? ` ${c.lost === 1 ? '1 stop is' : `${c.lost} stops are`} in the wishlist.` : ''}`, undo: { before, after } });
+  };
+  /** a tap on a map pin: its stop lights up and comes into view in the list. Directions is on the pin's label, and a
+   *  second tap on the same pin (the backup maps have no button on their labels) */
+  const tappedPin = useRef<string | null>(null);
+  const pinDirections = useCallback((id: string) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }, [allBases, byId]);
+  const onPin = useCallback((id: string) => {
+    if (tappedPin.current === id && hotRef.current === id) { pinDirections(id); return; }
+    tappedPin.current = id;
+    setHotPlace(id);
+    if (id.startsWith('_base_')) return;
+    setTab('plan');
+    window.requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[data-stop="${CSS.escape(id)}"]`), pane = el?.closest<HTMLElement>('.pane');
+      if (!el || !pane) return;
+      const over = pane.getBoundingClientRect(), at = el.getBoundingClientRect();
+      const head = 96; // the day's heading and "what's next" stay at the top of the list
+      const bottom = Math.min(over.bottom, window.innerHeight); // on a phone the list runs on below the screen
+      if (at.top >= over.top + head && at.bottom <= bottom - 8) return;
+      const far = at.top - over.top - Math.max(head, (bottom - over.top - at.height) / 3);
+      pane.scrollTo?.({ top: pane.scrollTop + far, behavior: Math.abs(far) > 3 * pane.clientHeight ? 'auto' : 'smooth' });
+    });
+  }, [pinDirections]);
+  const onMapBlank = useCallback(() => { tappedPin.current = null; setHotPlace(null); }, []);
+
   const onCopyItinerary = useMemo(() => (plainTripItinerary ? async () => {
     const text = plainTripItinerary!(trip);
     if (canShare()) { try { await navigator.share({ title: trip.name, text }); return; } catch (e) { if ((e as Error)?.name === 'AbortError') return; } }
@@ -608,7 +706,7 @@ export function App() {
     else update((t) => ({ ...t, weight: w }));
   }, [trip.planned, trip.days, sharedPlan, askReplan, update]);
 
-  const onAddPlaceOpen = useCallback(() => setModal({ kind: 'add', picked: null }), []);
+  const onAddPlaceOpen = useCallback(() => { setAddTo(focusDay ?? 'wish'); setModal({ kind: 'add', picked: null }); }, [focusDay]);
   const onFood = useCallback((place: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => setModal({ kind: 'food', place, meal, at, date }), []);
   /** one Directions handler per day, kept between renders so tapping a day chip redraws only the days that change */
   // the handlers read the latest trip from a ref, so they stay the same functions between edits
@@ -683,8 +781,9 @@ export function App() {
   return (
     <GroupContext.Provider value={groupCtx}>
       <div className="app">
+        <a className="skip" href="#panel-plan" onClick={(e) => { e.preventDefault(); setTab('plan'); window.requestAnimationFrame(() => document.getElementById('panel-plan')?.focus({ preventScroll: true })); }}>Skip to the plan</a>
         {/* the sheet's place (tall, low, dragging, map-only) is set on these by useSheetDrag, never by a redraw */}
-        <aside ref={sideRef} className="side">
+        <main ref={sideRef} className="side" data-map={focusDay ? 'day' : 'all'}>
           <button
             className="handle"
             onPointerDown={onHandleDown}
@@ -722,8 +821,7 @@ export function App() {
               <button className="icon-btn" onClick={() => setModal({ kind: 'settings' })} aria-label="Settings"><IGear /></button>
             </div>
             <div className={`dates desktop-only-dates ${datesOpenMobile ? 'open' : ''}`}>
-              <label>Start<input type="date" value={displayTrip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, e.target.value, t.end < e.target.value ? e.target.value : t.end)); }} /></label>
-              <label>End<input type="date" value={displayTrip.end} min={displayTrip.start} onChange={(e) => { setBanner(null); update((t) => setDates(t, t.start, e.target.value)); }} /></label>
+              <TripDates trip={displayTrip} onApply={changeDates} />
               <SegmentedControl
                 className="mobile-pace-dup"
                 style={{ gridColumn: '1 / -1', marginTop: 2 }}
@@ -737,11 +835,6 @@ export function App() {
                 <SegmentedControlItem value="2" label="Cheapest" />
               </SegmentedControl>
             </div>
-            {group && !group.online && !previewingJoin && (
-              <div className="banner" role="status">
-                <span>{offlineText(group.pending, typeof navigator !== 'undefined' && !navigator.onLine)}</span>
-              </div>
-            )}
             {groupApi.removedFrom && (
               <div className="banner" role="status">
                 <span>An admin removed you from {groupApi.removedFrom.name}. Your own trip is back on this device.{groupApi.removedFrom.money.length ? ` Still to settle: ${groupApi.removedFrom.money.join('; ')}.` : ''} If the group wants you back, open the trip's link again and join as someone new.</span>
@@ -756,7 +849,7 @@ export function App() {
                     <input aria-label="Trip name" placeholder="Japan 2027" defaultValue={trip.name === 'My trip' ? '' : trip.name} maxLength={40}
                       onBlur={(e) => { const n = e.target.value.trim(); if (n && n !== trip.name) update((t) => ({ ...t, name: n })); }}
                       onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
-                    <button type="button" className="in-btn" onClick={() => setModal({ kind: 'add', picked: null })}>Add places</button>
+                    <button type="button" className="in-btn" onClick={onAddPlaceOpen}>Add places</button>
                   </span>
                   {savedTrips.length > 0 && <SavedTrips trips={savedTrips} onOpen={openSaved} />}
                 </span>
@@ -764,7 +857,7 @@ export function App() {
             )}
             {!group && sync && syncFailed && !previewingJoin && (
               <div className="banner" role="status">
-                <span>Not saved to the trip server yet: your changes are on this device only, and are sent when the server is back. Keep a backup in Settings to be safe.</span>
+                <span>{onHostedSite() ? 'Not saved online yet: your changes are on this device only, and are sent when the connection is back.' : 'Not saved to the trip server yet: your changes are on this device only, and are sent when the server is back.'} Keep a backup in Settings to be safe.</span>
               </div>
             )}
             {servedByTripServer() && !onHostComputer() && !group && !previewingJoin && !trip.places.length && !groupApi.removedFrom && (
@@ -781,14 +874,22 @@ export function App() {
           </div>
           {/* outside the title block that folds away on a scrolled phone: an Undo or a question must stay in sight */}
           <div className="head-banner">
+          {group && !group.online && !previewingJoin && (
+            <div className="banner" role="status">
+              <span>{offlineText(group.pending, typeof navigator !== 'undefined' && !navigator.onLine, onHostedSite())}</span>
+            </div>
+          )}
               <Expander open={!!banner}>
                 {shownBanner && (
                   <div className="banner">
                     <span>
                       {shownBanner.text}
                       {shownBanner.settings && <> <button className="linkbtn" onClick={() => setModal({ kind: 'settings' })}>Settings</button></>}
-                      {shownBanner.replan !== undefined && <> <button className="linkbtn" onClick={() => { const w = shownBanner.replan!; setBanner(null); runPlan(w); }}>Re-plan</button></>}
-                      {shownBanner.undo && <>{shownBanner.replan !== undefined ? ' · ' : ' '}<button className="linkbtn" onClick={() => { const u = shownBanner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
+                      {shownBanner.replan !== undefined && <> <button className="linkbtn" onClick={() => { const w = shownBanner.replan!; planAndSay(w); }}>Re-plan</button></>}
+                      {shownBanner.ran && !!shownBanner.ran.unfit && <> <button className="linkbtn" onClick={() => showList('unfit')}>See {shownBanner.ran.unfit === 1 ? 'it' : 'them'}</button></>}
+                      {shownBanner.ran && canUndoPlan && <>{shownBanner.ran.unfit ? ' · ' : ' '}<button className="linkbtn" onClick={undoPlan}>Undo</button></>}
+                      {shownBanner.see && <> <button className="linkbtn" onClick={() => showList(shownBanner.see!)}>See it</button></>}
+                      {shownBanner.undo && <>{shownBanner.replan !== undefined || shownBanner.see ? ' · ' : ' '}<button className="linkbtn" onClick={() => { const u = shownBanner.undo!; update((cur) => applyTripChanges(cur, diffTrips(u.after, u.before))); setBanner(null); }}>Undo</button></>}
                     </span>
                     <button className="xbtn" onClick={() => setBanner(null)} aria-label="Dismiss"><IX /></button>
                   </div>
@@ -797,24 +898,24 @@ export function App() {
           </div>
 
           <TabList role="tablist" aria-label="Trip sections" className="trip-tabs" hasDivider value={tab} onChange={(v) => setTab(v as typeof tab)}>
-            <Tab value="plan" label="Plan" />
-            <Tab value="flights" label="Flights" />
-            <Tab value="hotels" label="Hotels" />
+            <Tab value="plan" panelId="panel-plan" label="Plan" />
+            <Tab value="flights" panelId="panel-flights" label="Flights" />
+            <Tab value="hotels" panelId="panel-hotels" label="Hotels" />
             {/* five tabs fit a phone only with one count: the one to act on, what is still to book */}
-            <Tab value="bookings" label="Bookings" endContent={toBookCount ? <span className="cnt">{toBookCount}</span> : undefined} />
-            {ExpensesPane && <Tab value="money" label="Money" />}
+            <Tab value="bookings" panelId="panel-bookings" label="Bookings" endContent={toBookCount ? <span className="cnt">{toBookCount}</span> : undefined} />
+            {ExpensesPane && <Tab value="money" panelId="panel-money" label="Money" />}
           </TabList>
 
           {tab === 'flights' ? (
-            <div className="pane"><FlightsPane trip={displayTrip}
+            <div className="pane" role="tabpanel" id="panel-flights" aria-label="Flights"><FlightsPane trip={displayTrip}
               members={group ? groupMembers : undefined} meId={group?.me.id}
               onSetWho={group ? (id, who) => update((t) => ({ ...t, bookings: t.bookings.map((b) => { if (b.id !== id) return b; const { who: _w, ...rest } = b; void _w; return who ? { ...rest, who } : rest; }) })) : undefined}
-              onAddBookings={(bs) => { onAddBookings(bs); setTab('flights'); }} onRemoveBooking={removeBookingWithUndo} onOpenImport={() => setModal({ kind: 'import' })} /></div>
+              onAddBookings={(bs) => { onAddBookings(bs); setTab('flights'); }} onRemoveBooking={removeBookingWithUndo} onEditBooking={editBooking} onOpenImport={() => setModal({ kind: 'import' })} /></div>
           ) : tab === 'money' && ExpensesPane ? (
-            <div className="pane" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={days.find((d) => d >= new Date().toISOString().slice(0, 10)) ?? displayTrip.start} /></div>
+            <div className="pane" role="tabpanel" id="panel-money" aria-label="Money" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={today} /></div>
           ) : tab === 'bookings' ? (
             <ReservationsPane trip={displayTrip} resets={resets} onShowDay={showDay}
-              onSet={(id, r) => update((t) => setReservation(t, id, r))} />
+              onSet={(id, r) => { if (r) update((t) => setReservation(t, id, r)); else dropReservation(id); }} />
           ) : tab === 'hotels' || (tab === 'money' && !ExpensesPane) ? (
             <HotelsPane
               trip={displayTrip}
@@ -830,13 +931,14 @@ export function App() {
               onOpenSettings={() => setModal({ kind: 'settings' })}
               onAddBookings={onAddBookings}
               onRemoveBooking={removeBookingWithUndo}
-              onSyncRemoteBookings={(remoteTrip) => update(() => remoteTrip)}
+              onEditBooking={editBooking}
+              onSyncNow={syncNow}
               onFlash={flash}
             />
           ) : null}
           {/* the plan stays built while another tab is open: coming back to it rebuilt every day (~340 ms on this trip),
               and it keeps your place in the list */}
-            <div className="pane" key="plan" hidden={tab !== 'plan'}>
+            <div className="pane" role="tabpanel" id="panel-plan" aria-label="Plan" tabIndex={-1} key="plan" hidden={tab !== 'plan'}>
               {/* during the trip the plan is for following, not building: the planning tools fold into one line, so the
                   day ahead is at the top and a stray tap cannot re-plan the trip */}
               {(() => {
@@ -845,7 +947,7 @@ export function App() {
                 trip={displayTrip}
                 summary={summary}
                 onPlan={() => askReplan(displayTrip.weight)}
-                onUndo={undoPlan}
+                onUndo={canUndoPlan ? undoPlan : undefined}
                 onWeight={onWeight}
                 onAdd={onAddPlaceOpen}
                 onCopyItinerary={onCopyItinerary}
@@ -897,6 +999,7 @@ export function App() {
                   planKey={planKey}
                   names={memberNames}
                   isDaySelected={focusDay === s.date}
+                  stayColor={stayColors[s.date]}
                   onToggleDay={onToggleDay}
                   hotPlace={hotPlace}
                   onHot={setHotPlace}
@@ -921,7 +1024,7 @@ export function App() {
               {outsideBookings.length > 0 && (
                 <section className="day" aria-label="Outside your dates">
                   <h3><span className="dot" style={{ background: 'var(--err)' }} /><span>Outside your dates</span><span className="cnt">{outsideBookings.length}</span></h3>
-                  <div className="note" style={{ marginBottom: 4 }}>Adjust trip dates to include these or remove in Bookings</div>
+                  <div className="note" style={{ marginBottom: 4 }}>Change the trip dates to include these, or remove them in {[...new Set(outsideBookings.map(({ b }) => (b.kind === 'flight' ? 'Flights' : 'Hotels')))].join(' and ')}</div>
                   {outsideBookings.map(({ b, e }, k) => (
                     <div key={k} className="stop bkg">
                       <div className="t">{e.time}</div>
@@ -937,9 +1040,9 @@ export function App() {
               <Bucket title="Did not fit" note="Left out so every rule holds" ids={displayTrip.unplaced} trip={displayTrip} why={displayTrip.unplacedWhy} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} tone="warn" />
               <Bucket title="Wishlist" note={displayTrip.wishlist.length ? 'Unassigned stops' : 'No unassigned stops'} ids={displayTrip.wishlist} trip={displayTrip} onDrop={onDrop('wish')} onMove={handleMove} onDir={onDirWish} />
             </div>
-        </aside>
+        </main>
 
-        <main className="mapwrap">
+        <section className="mapwrap" aria-label="Map of the trip. Every stop is in the plan list.">
           <MapErrorBoundary onRetry={MapView.retry}>
             <Suspense fallback={null}>
             <MapView
@@ -950,7 +1053,9 @@ export function App() {
               onHover={setHotPlace}
               spotlight={arrived}
               onPick={picking ? (pos) => { const p = picking; setPicking(null); setModal(p.edit ? { kind: 'edit', place: p.edit, picked: pos } : { kind: 'add', picked: pos, draft: p.draft }); } : undefined}
-              onPin={picking ? undefined : (id) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }}
+              onPin={picking ? undefined : onPin}
+              onDir={pinDirections}
+              onBlank={onMapBlank}
             />
             </Suspense>
           </MapErrorBoundary>
@@ -970,22 +1075,23 @@ export function App() {
                 <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => setFocusDay(null)}>All days</button>
                 {/* during the trip, one tap to today: on a 25-day trip, Day 18 is far along the row */}
                 {(() => { const ti = sims.findIndex((s) => s.date === today && s.rows.length); return ti < 0 ? null : (
-                  <button type="button" className="hud-pill today" aria-pressed={focusDay === today} aria-label={`Today, Day ${ti + 1}`}
-                    onClick={() => { if (focusDay !== today) showDay(today); onToggleDay(today); }}>Today</button>
+                  <button type="button" className="hud-pill today" aria-pressed={focusDay === today} onClick={() => { if (focusDay !== today) showDay(today); onToggleDay(today); }}>
+                    <i style={{ background: focusDay ? dayColor(ti) : stayColors[today] }} />Today · Day {ti + 1}</button>
                 ); })()}
-                {sims.map((s, i) => (s.rows.length ? (
+                {sims.map((s, i) => (s.rows.length && s.date !== today ? (
                   <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date} onClick={() => { if (focusDay !== s.date) showDay(s.date); onToggleDay(s.date); }}>
-                    <i style={{ background: dayColor(i) }} />Day {i + 1}
+                    <i style={{ background: focusDay ? dayColor(i) : stayColors[s.date] }} />Day {i + 1}
                   </button>
                 ) : null))}
               </div>
             </div>
           )}
-        </main>
+          {sims.some((s) => s.rows.length > 0) && !picking && <MapKey cities={focusDay ? [] : cities} flights={lines.some((l) => l.flight && !l.dimmed)} />}
+        </section>
 
         <SheetBoundary ref={sheetBoundary} onFail={onSheetFail}>
         <Suspense fallback={shownModal ? <SheetLoading /> : null}>
-          {shownModal?.kind === 'import' && <ImportSheet open={modal?.kind === 'import'} onClose={() => setModal(null)} onAdd={onAddBookings} aiReader={reader} aiName={AI_MODEL} googleKey={mapsKey || undefined} />}
+          {shownModal?.kind === 'import' && <ImportSheet open={modal?.kind === 'import'} onClose={(unsaved) => { setModal(null); if (unsaved) flash('Not added yet. Your email is kept in Paste confirmation.'); }} onAdd={onAddBookings} aiReader={reader} samples={!trip.bookings.length && !trip.places.length} viaGroup={!apiKey} googleKey={mapsKey || undefined} />}
           {shownModal?.kind === 'add' && (
             <AddPlaceSheet
               key={`add-${shownModal.picked?.lat ?? 'n'}-${shownModal.picked?.lng ?? 'n'}`}
@@ -996,10 +1102,18 @@ export function App() {
               googleKey={mapsKey || undefined}
               trip={trip}
               apiKey={claude || undefined}
-              onClose={() => setModal(null)}
+              onClose={(unsaved) => { setModal(null); if (unsaved) flash('Not added yet. What you typed is kept in Add place.'); }}
               onPickMode={(draft) => { setModal(null); setPicking({ draft }); setTall(false); }}
-              onAdd={(p) => { update((t) => addPlace(t, p)); setModal(null); }}
-              onAddIdea={(p) => { update((t) => addPlace(t, p)); }}
+              to={addTo}
+              onTo={setAddTo}
+              onSee={(d) => { setModal(null); showList(d); }}
+              onAdd={(p, to) => {
+                const before = trip, after = placed(before, p, to);
+                update((t) => placed(t, p, to));
+                setModal(null);
+                setBanner({ text: `Added ${p.name} to ${to === 'wish' ? 'the wishlist' : `Day ${tripDays(trip.start, trip.end).indexOf(to) + 1}`}${to === 'wish' || stillFits(before, after, to) ? '' : ', but it does not fit that day as planned'}.`, see: to, undo: { before, after } });
+              }}
+              onAddIdea={(p, to) => { update((t) => placed(t, p, to)); return to === 'wish' || stillFits(trip, placed(trip, p, to), to); }}
               onTrip={update}
             />
           )}
@@ -1013,7 +1127,7 @@ export function App() {
               googleKey={mapsKey || undefined}
               trip={trip}
               apiKey={claude || undefined}
-              onClose={() => setModal(null)}
+              onClose={(unsaved) => { setModal(null); if (unsaved) flash('Not saved yet. Your changes are kept in Edit.'); }}
               onPickMode={(draft) => { setModal(null); setPicking({ edit: { ...shownModal.place, ...draft } }); setTall(false); }}
               onAdd={(p) => { update((t) => updatePlace(t, p)); setModal(null); flash(`${p.name} updated`); }}
             />
@@ -1030,18 +1144,14 @@ export function App() {
               defaultServer={defaultServer}
               onStart={async (server, p) => { await groupApi.start(server, p); flash('Group trip started. Share the link with your friends.'); }}
               onRename={(p) => { groupApi.renameMe(p); flash('Profile saved'); }}
-              onApplyDates={(start, end) => {
-                const before = trip;
-                const shifted = shiftTripDates(before, start, end);
-                const after = before.planned ? (() => {
-                  const r = autoPlan(shifted, shifted.weight);
-                  return { ...applyPlan(shifted, r, shifted.weight), unplacedWhy: Object.fromEntries(r.unplaced.map((u) => [u.id, u.why])) };
-                })() : shifted;
+              onRestore={(old, when) => {
+                const before = trip, after = applyTripChanges(before, diffTrips(before, old));
                 update(() => after);
-                if (before.planned) setPlanKey((k) => k + 1);
+                setPlanKey((k) => k + 1);
                 setModal(null);
-                setBanner({ text: `Trip dates updated to ${fmtDay(start)} – ${fmtDay(end)}.`, undo: { before, after } });
+                setBanner({ text: `The trip is back to how it was on ${when}, for everyone.`, undo: { before, after } });
               }}
+              onApplyDates={(start, end) => { setModal(null); changeDates(moveDates(trip, start, end)); }}
             />
           )}
           {shownModal?.kind === 'join' && (
@@ -1068,7 +1178,7 @@ export function App() {
           })()}
           {shownModal?.kind === 'talk' && group && FEATURES.talk && (() => {
             const p = trip.places.find((x) => x.id === shownModal.placeId);
-            return p ? <TalkSheet open={modal?.kind === 'talk'} place={p} group={group} onClose={() => setModal(null)} /> : null;
+            return p ? <TalkSheet key={p.id} open={modal?.kind === 'talk'} place={p} group={group} onClose={(unsaved) => { setModal(null); if (unsaved) flash('Not sent yet. Your comment is kept here.'); }} /> : null;
           })()}
           {shownModal?.kind === 'settings' && (
             <SettingsSheet
@@ -1080,7 +1190,8 @@ export function App() {
               sync={sync}
               groupServer={group ? group.session.serverUrl : undefined}
               onSync={setSync}
-              onReset={(kind) => { if (group && !group.leave()) return; reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); saveSync(null); setSync(null); setResets((n) => n + 1); setBanner(null); }}
+              onSyncNow={syncNow}
+              onReset={(kind) => { if (group && !group.leave()) return; reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); clearDrafts(); saveSync(null); saveBase(null); setSync(null); setResets((n) => n + 1); setBanner(null); }}
               onClose={() => setModal(null)}
             />
           )}

@@ -1,7 +1,8 @@
 // Every change to a trip is a pure function here, so the rules can be tested without a screen.
 import type { Booking, ISODate, Place, Trip } from '../types';
+import { DAY_LABEL_MAX } from '../collab/schema';
 import { tripDays, isISO } from '../dates';
-import { dayEndpoints, simulateDay, tripDayWindow, type DaySim } from './schedule';
+import { dayEndpoints, simulateDay, tripDayWindow, troubled, type DaySim } from './schedule';
 import { bookingRange } from '../import/toBookings';
 
 /** Where a place is: 'wish', 'unplaced' or a date. */
@@ -60,9 +61,37 @@ export function movePlace(t: Trip, id: string, to: ISODate | 'wish', index?: num
   return { ...s, days: { ...s.days, [to]: list }, planned: false, pinned: { ...(s.pinned ?? {}), [id]: to } };
 }
 
-/** Name a day ("Kyoto"); a blank name clears it. Names are trimmed to 40 characters. */
+/** Add a place straight to a day, or to the wishlist. One already on a day is left there. The day's other stops keep
+ *  their order; the new one takes the best gap between them, from the `from`th on (today, the stops before it are over). */
+export function addPlaceTo(t: Trip, p: Place, to: ISODate | 'wish', from = 0): Trip {
+  const added = addPlace(t, p);
+  if (to === 'wish' || whereIs(added, p.id) !== 'wish' || !tripDays(t.start, t.end).includes(to)) return added;
+  const n = (added.days[to] ?? []).length;
+  let best = movePlace(added, p.id, to), low = gapCost(best, to, p.id);
+  for (let i = n - 1; i >= Math.min(from, n); i--) {
+    const next = movePlace(added, p.id, to, i), cost = gapCost(next, to, p.id);
+    const k = cost.findIndex((c, j) => c !== low[j]);
+    if (k >= 0 && cost[k] < low[k]) { best = next; low = cost; }
+  }
+  return best;
+}
+
+/** How bad a day is with a new stop where it is, worst first: stops already there that no longer work or wait an hour
+ *  (a new idea must not cost a booked evening), the new stop itself, it falling late at night, then time travelling. */
+function gapCost(t: Trip, date: ISODate, id: string): number[] {
+  const sim = simulateOne(t, date), row = sim.rows.find((r) => r.place.id === id), bad = sim.rows.filter(troubled(date));
+  return [bad.filter((r) => r !== row).length, row && bad.includes(row) ? 1 : 0, row && row.end > 23 * 60 ? 1 : 0, sim.moveMin];
+}
+export { troubled };
+
+/** Whether a day works as well after a change as it did before it: no more stops in trouble. */
+export function stillFits(before: Trip, after: Trip, date: ISODate): boolean {
+  return simulateOne(after, date).rows.filter(troubled(date)).length <= simulateOne(before, date).rows.filter(troubled(date)).length;
+}
+
+/** Name a day ("Kyoto"); a blank name clears it. Names are trimmed to the longest a day may have. */
 export function setDayLabel(t: Trip, date: ISODate, label: string | null): Trip {
-  const name = (label ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const name = (label ?? '').replace(/\s+/g, ' ').trim().slice(0, DAY_LABEL_MAX);
   const labels = { ...(t.dayLabels ?? {}) };
   if (name) labels[date] = name; else delete labels[date];
   const { dayLabels: _old, ...rest } = t; void _old;
@@ -147,6 +176,12 @@ export function setDates(t: Trip, start: ISODate, end: ISODate): Trip {
   };
 }
 
+/** How many stops leave their day if the trip had these dates (they would go to the wishlist). */
+export function stopsLosingTheirDay(t: Trip, start: ISODate, end: ISODate): number {
+  const after = setDates(t, start, end);
+  return Object.values(t.days).flat().length - Object.values(after.days).flat().length;
+}
+
 /** Shift trip dates by moving non-ticketed planned stops along with the new start date.
  *  Timed tickets keep their real calendar date (moving to the wishlist if outside the new range). */
 export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
@@ -159,23 +194,20 @@ export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
     return dt.toISOString().slice(0, 10);
   };
   const byId = new Map(t.places.map((p) => [p.id, p]));
-  const shiftedDays: Record<ISODate, string[]> = {};
-  const extraWish: string[] = [];
-  for (const [d, ids] of Object.entries(t.days)) {
-    const nd = shiftISO(d);
-    for (const id of ids) {
-      const p = byId.get(id);
-      if (p?.fixed) {
-        if (p.fixed.date >= start && p.fixed.date <= end) {
-          (shiftedDays[p.fixed.date] ??= []).push(id);
-        } else {
-          extraWish.push(id);
-        }
-      } else {
-        (shiftedDays[nd] ??= []).push(id);
+  const shiftDays = (from: Record<ISODate, string[]>) => {
+    const to: Record<ISODate, string[]> = {}; const out: string[] = [];
+    for (const [d, ids] of Object.entries(from)) {
+      const nd = shiftISO(d);
+      for (const id of ids) {
+        const p = byId.get(id);
+        if (!p?.fixed) (to[nd] ??= []).push(id);
+        else if (p.fixed.date >= start && p.fixed.date <= end) (to[p.fixed.date] ??= []).push(id);
+        else out.push(id);
       }
     }
-  }
+    return { to, out };
+  };
+  const { to: shiftedDays, out: extraWish } = shiftDays(t.days);
   const out = setDates(
     { ...t, start, end, days: shiftedDays, wishlist: [...t.wishlist, ...extraWish.filter((id) => !t.wishlist.includes(id))] },
     start,
@@ -186,23 +218,61 @@ export function shiftTripDates(t: Trip, start: ISODate, end: ISODate): Trip {
   const starts = Object.fromEntries(Object.entries(t.dayStarts ?? {}).map(([d, s]) => [shiftISO(d), s]));
   const notes = Object.fromEntries(Object.entries(t.dayNotes ?? {}).map(([d, s]) => [shiftISO(d), s]));
   const locks = Object.fromEntries(Object.entries(t.lockedDays ?? {}).map(([d, v]) => [shiftISO(d), v])) as Record<ISODate, true>;
-  const { dayLabels: _l, dayStarts: _s, dayNotes: _n, lockedDays: _k, ...rest } = out; void _l; void _s; void _n; void _k;
-  return { ...rest, planned: t.planned, ...(Object.keys(labels).length ? { dayLabels: labels } : {}), ...(Object.keys(starts).length ? { dayStarts: starts } : {}), ...(Object.keys(notes).length ? { dayNotes: notes } : {}), ...(Object.keys(locks).length ? { lockedDays: locks } : {}) };
+  // a stop put on a day by hand stays on that day of the trip, and so does the place a day starts from
+  const pinned = Object.fromEntries(Object.entries(t.pinned ?? {}).map(([id, d]) => [id, shiftISO(d)]));
+  const bases = Object.fromEntries(Object.entries(t.dayBases ?? {}).map(([d, b]) => [shiftISO(d), b]));
+  const old = t.before && shiftDays(t.before.days);
+  const { dayLabels: _l, dayStarts: _s, dayNotes: _n, lockedDays: _k, pinned: _p, dayBases: _b, before: _f, ...rest } = out; void _l; void _s; void _n; void _k; void _p; void _b; void _f;
+  return { ...rest, planned: t.planned, ...(Object.keys(pinned).length ? { pinned } : {}), ...(Object.keys(bases).length ? { dayBases: bases } : {}),
+    ...(old && t.before ? { before: { ...t.before, days: old.to, wishlist: [...t.before.wishlist, ...old.out] } } : {}), ...(Object.keys(labels).length ? { dayLabels: labels } : {}), ...(Object.keys(starts).length ? { dayStarts: starts } : {}), ...(Object.keys(notes).length ? { dayNotes: notes } : {}), ...(Object.keys(locks).length ? { lockedDays: locks } : {}) };
 }
 
-/** Add bookings, skip ones already here (same kind and reference), stretch the dates to fit. */
-export function addBookings(t: Trip, bs: Booking[]): { trip: Trip; skipped: number; stretched: string[] } {
-  const dupe = (b: Booking) => !!b.ref && t.bookings.some((x) => x.kind === b.kind && x.ref === b.ref);
-  const fresh = bs.filter((b) => !dupe(b));
-  let next: Trip = { ...t, bookings: [...t.bookings, ...fresh] };
-  const r = bookingRange(next.bookings); const stretched: string[] = [];
-  if (r) {
-    let { start, end } = next;
-    if (r[0] < start) { start = r[0]; stretched.push('start'); }
-    if (r[1] > end) { end = r[1]; stretched.push('end'); }
-    if (stretched.length) next = setDates(next, start, end);
+/** What a booking covers, one entry per flight or stay: "QF25 2027-03-10", or a hotel's nights. */
+function covers(b: Booking): string[] {
+  if (b.kind === 'hotel') return [b.events.map((e) => e.date).sort().join(' ')];
+  return b.events.filter((e) => e.type === 'depart').map((e) => `${/^[A-Z0-9]{2}\s?\d{1,4}\b/i.exec(e.where)?.[0].replace(/\s/g, '').toUpperCase() ?? e.where} ${e.date}`);
+}
+/** Is this booking in the list already: the same one, or the same reference for the same flights or nights.
+ *  One reference can cover several bookings (a flight out and a flight back), so the reference alone is not enough. */
+function alreadyBooked(have: Booking[], b: Booking): boolean {
+  if (have.some((x) => x.id === b.id)) return true;
+  if (!b.ref) return false;
+  const seen = new Set(have.filter((x) => x.kind === b.kind && x.ref === b.ref).flatMap(covers));
+  return seen.size > 0 && covers(b).every((c) => seen.has(c));
+}
+
+/** The longest trip the day list shows (see tripDays). */
+export const MAX_TRIP_DAYS = 30;
+export const tripLength = (start: ISODate, end: ISODate) => Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1;
+
+/** Stretch the dates to fit the bookings. Never past the longest trip the app shows: a booking with a wrong year must
+ *  not push every stop off its day, so it stays outside the dates and the plan lists it there. */
+function stretchToBookings(t: Trip): { trip: Trip; stretched: string[] } {
+  const r = bookingRange(t.bookings); const stretched: string[] = [];
+  if (!r) return { trip: t, stretched };
+  let { start, end } = t;
+  // nothing planned yet and the booking is for other dates: the trip is when the booking says
+  if ((r[0] < start || r[1] > end) && !Object.values(t.days).some((ids) => ids.length)
+    && tripLength(r[0] < start ? r[0] : start, r[1] > end ? r[1] : end) > MAX_TRIP_DAYS && tripLength(r[0], r[1]) <= MAX_TRIP_DAYS) {
+    return { trip: setDates(t, r[0], r[1]), stretched: ['start', 'end'] };
   }
-  return { trip: next, skipped: bs.length - fresh.length, stretched };
+  if (r[0] < start && tripLength(r[0], end) <= MAX_TRIP_DAYS) { start = r[0]; stretched.push('start'); }
+  if (r[1] > end && tripLength(start, r[1]) <= MAX_TRIP_DAYS) { end = r[1]; stretched.push('end'); }
+  return { trip: stretched.length ? setDates(t, start, end) : t, stretched };
+}
+
+/** Add bookings, skip ones already here, stretch the dates to fit. */
+export function addBookings(t: Trip, bs: Booking[]): { trip: Trip; skipped: number; stretched: string[] } {
+  const bookings = [...t.bookings];
+  for (const b of bs) if (!alreadyBooked(bookings, b)) bookings.push(b);
+  const added = bookings.length - t.bookings.length;
+  return { ...stretchToBookings({ ...t, bookings }), skipped: bs.length - added };
+}
+
+/** Replace a booking with its edited version (same id), and stretch the dates to fit it. */
+export function updateBooking(t: Trip, b: Booking): { trip: Trip; stretched: string[] } {
+  if (!t.bookings.some((x) => x.id === b.id)) return { trip: t, stretched: [] };
+  return stretchToBookings({ ...t, bookings: t.bookings.map((x) => (x.id === b.id ? b : x)) });
 }
 
 export function removeBooking(t: Trip, id: string): Trip { return { ...t, bookings: t.bookings.filter((b) => b.id !== id) }; }
@@ -210,10 +280,12 @@ export function removeBooking(t: Trip, id: string): Trip { return { ...t, bookin
 /** Every day of the trip, simulated in its current order. */
 export function simulateTrip(t: Trip, weight: 0 | 1 | 2 = t.weight, allTrain = false): DaySim[] {
   const byId = new Map(t.places.map((p) => [p.id, p]));
-  return tripDays(t.start, t.end).map((d) => {
-    const ep = dayEndpoints(t, d);
-    return simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), ep.start, tripDayWindow(t, d), weight, allTrain, ep.end, ep.via ?? null);
-  });
+  return tripDays(t.start, t.end).map((d) => simulateOne(t, d, weight, allTrain, byId));
+}
+
+function simulateOne(t: Trip, d: ISODate, weight: 0 | 1 | 2 = t.weight, allTrain = false, byId = new Map(t.places.map((p) => [p.id, p]))): DaySim {
+  const ep = dayEndpoints(t, d);
+  return simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), ep.start, tripDayWindow(t, d), weight, allTrain, ep.end, ep.via ?? null);
 }
 
 /** The baseline the savings are measured against: the places in their current order

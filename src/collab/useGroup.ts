@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Trip } from '../types';
 import { groupClaude } from '../import/claudeClient';
 import { moneyLines } from './groupMoney';
-import { applyAll, diffTrips, envelope, MEMBER_COLORS, type Change, type Envelope, type SharedState } from './changes';
+import { applyAll, diffTrips, envelope, memberColor, MEMBER_COLORS, type Change, type Envelope, type SharedState } from './changes';
 import { reconcile } from './rollback';
 
 const PROFILE_KEY = 'travel-planner.profile.v1';
@@ -38,7 +38,7 @@ export function newProfile(name: string, color: string): Profile {
   return { id, name: name.trim().slice(0, 40), color };
 }
 export const saveProfile = (p: Profile) => write(PROFILE_KEY, p);
-export const pickColor = (taken: string[]) => MEMBER_COLORS.find((c) => !taken.includes(c)) ?? MEMBER_COLORS[0];
+export const pickColor = (taken: string[]) => MEMBER_COLORS.find((c) => !taken.some((t) => memberColor(t) === c)) ?? MEMBER_COLORS[0];
 
 export const norm = (u: string) => u.trim().replace(/\/+$/, '');
 /** The link a friend opens. Leaves out the server when the app and the server share an address. */
@@ -78,6 +78,42 @@ export function refusedText(lost: Envelope[]): string {
   const first = cut(name(lost[0]));
   return `${lost.length > 1 ? `${first} and ${lost.length - 1} more` : first} could not be saved to the group. A name may be too long. Shorten it and add it again.`;
 }
+
+/**
+ * What to say when a friend's change overtook this one, so it no longer fits the trip ('' when there is nothing to say:
+ * removing something a friend removed too is already done). `was` is the trip as this phone last had it, for the names.
+ */
+export function overtakenText(lost: Envelope[], was: SharedState | null, now: SharedState): string {
+  const place = (id: string) => was?.trip.places.find((p) => p.id === id)?.name ?? 'a stop';
+  const gone = (id: string) => !now.trip.places.some((p) => p.id === id);
+  const lines: string[] = [];
+  for (const { change: c } of lost) {
+    let what = '';
+    if (c.kind === 'updatePlace' || c.kind === 'patchPlace' || c.kind === 'move' || c.kind === 'vote' || c.kind === 'comment') {
+      const id = c.kind === 'updatePlace' ? c.place.id : c.kind === 'vote' ? c.placeId : c.kind === 'comment' ? c.comment.placeId : c.id;
+      if (gone(id)) what = c.kind === 'updatePlace' ? c.place.name : place(id);
+      else if (c.kind === 'move') { lines.push(`${place(id)} was not moved: the trip no longer covers that day.`); continue; } else continue;
+    } else if (c.kind === 'updateBooking') what = c.booking.title;
+    else if (c.kind === 'bookingWho') what = was?.trip.bookings.find((b) => b.id === c.id)?.title ?? 'a booking';
+    else if (c.kind === 'updateExpense') what = c.expense.what;
+    else if (c.kind === 'setTodo') what = was?.todos?.find((t) => t.id === c.id)?.text ?? 'a to-do';
+    else if (c.kind === 'setAdmin' || c.kind === 'removeMember') { lines.push('That change to the group was not made: it needs an admin, and the group keeps at least one.'); continue; } else continue;
+    const cut = what.length > 40 ? `${what.slice(0, 38)}…` : what;
+    lines.push(`Your change to ${cut} was not saved: someone in the group removed it.`);
+  }
+  const unique = [...new Set(lines)];
+  return unique.length > 1 ? `${unique[0]} ${unique.length - 1} more ${unique.length === 2 ? 'change was' : 'changes were'} not saved either.` : unique[0] ?? '';
+}
+
+/** The oldest waiting changes that fit in one request: the server reads 200 at a time and takes up to 1 MB. */
+export function nextBatch(pending: Envelope[], most = 150, chars = 400_000): Envelope[] {
+  let size = 0, n = 0;
+  while (n < pending.length && n < most && (n === 0 || size + JSON.stringify(pending[n]).length <= chars)) size += JSON.stringify(pending[n++]).length;
+  return pending.slice(0, n);
+}
+
+/** One restore point of a group trip: the trip as it was just before a change at `at`. */
+export interface RestorePoint { version: number; at: string; start: string; end: string; planned: number; places: number; bookings: number }
 
 /** How long one request to the trip server may take. A weak signal (a ferry, a train between stations) can leave a
  *  request hanging for minutes; until it fails, nothing else is sent and the app still says it is online. */
@@ -130,6 +166,10 @@ export interface Group {
   leave: () => boolean;
   /** admins: move the trip to a new link, so the old one stops working for anyone not in the trip */
   newLink: () => Promise<void>;
+  /** admins: the earlier versions the server keeps, newest first */
+  history: () => Promise<RestorePoint[]>;
+  /** admins: one of those versions in full */
+  versionTrip: (version: number) => Promise<Trip>;
 }
 
 interface Local { trip: Trip; update: (f: (t: Trip) => Trip) => void }
@@ -208,25 +248,30 @@ export function useGroup(local: Local) {
   }, []);
 
   const flush = useCallback(async () => {
-    const { pending: p } = latest.current;
+    const p = nextBatch(latest.current.pending);
     if (!session || sending.current || !p.length) return;
     const code = session.code;
     sending.current = true;
+    let sentOk = false;
+    // the trip as it was when this send began: news that arrives meanwhile may already lack the stop to name
+    const was = latest.current.state;
     try {
       const token = session.token ?? tokenFor(code);
-      const r = await call<{ state: SharedState; inboundEmail?: string; rejected?: string[]; token?: string; notSignedIn?: boolean; movedTo?: string }>(`${norm(session.serverUrl)}/api/shared/${code}/changes`, { method: 'POST', body: JSON.stringify({ changes: p }), headers: token ? { 'x-member-token': token } : {} });
+      const r = await call<{ state: SharedState; inboundEmail?: string; rejected?: string[]; stale?: string[]; done?: string[]; token?: string; notSignedIn?: boolean; movedTo?: string }>(`${norm(session.serverUrl)}/api/shared/${code}/changes`, { method: 'POST', body: JSON.stringify({ changes: p }), headers: token ? { 'x-member-token': token } : {} });
       if (sessionRef.current?.code !== code) return;
       if (r.token) { keepToken(code, r.token); const s2 = { ...session, token: r.token }; write(SESSION_KEY, s2); setSession(s2); }
-      // a change the server refused will never apply: drop it rather than resend it forever
-      if (r.rejected?.length) {
-        const lost = p.filter((e) => r.rejected!.includes(e.id));
-        setPending((q) => q.filter((e) => !r.rejected!.includes(e.id)));
-        if (lost.length && !r.state.removed?.includes(meRef.current?.id ?? '')) {
-          const who = meRef.current?.name;
-          setRefused((x) => ({ n: (x?.n ?? 0) + 1, text: r.notSignedIn
-            ? `This device is no longer signed in to ${r.state.trip.name}, so ${lost.length > 1 ? `${lost.length} changes were` : 'your change was'} not saved. Open your invite link again${who ? ` to rejoin as ${who}` : ''}.`
-            : refusedText(lost) }));
-        }
+      sentOk = true;
+      // a change the server refused will never apply, and one it already has needs no second send: drop both
+      const over = new Set([...(r.rejected ?? []), ...(r.done ?? [])]);
+      if (over.size) setPending((q) => q.filter((e) => !over.has(e.id)));
+      if (r.rejected?.length && !r.state.removed?.includes(meRef.current?.id ?? '')) {
+        const stale = new Set(r.stale ?? []);
+        const lost = p.filter((e) => r.rejected!.includes(e.id) && !stale.has(e.id));
+        const who = meRef.current?.name;
+        const text = lost.length ? (r.notSignedIn
+          ? `This device is no longer signed in to ${r.state.trip.name}, so ${lost.length > 1 ? `${lost.length} changes were` : 'your change was'} not saved. Open your invite link again${who ? ` to rejoin as ${who}` : ''}.`
+          : refusedText(lost)) : overtakenText(p.filter((e) => stale.has(e.id)), was, r.state);
+        if (text) setRefused((x) => ({ n: (x?.n ?? 0) + 1, text }));
       }
       accept(code, r.state);
       if (r.inboundEmail) setInboundEmail(r.inboundEmail);
@@ -236,7 +281,8 @@ export function useGroup(local: Local) {
       setOnline(false);
       if ((e as Error).message.includes('not valid')) setError((e as Error).message);
     } finally { sending.current = false; }
-    // a change made while this send was on its way goes right after it, not on the next timer tick
+    // a change made while this send was on its way, or the next batch, goes right after it, not on the next timer tick
+    if (!sentOk) return;
     const sent = new Set(p.map((e) => e.id));
     if (sessionRef.current?.code === code && latest.current.pending.some((e) => !sent.has(e.id))) window.setTimeout(() => { void flushRef.current(); }, 0);
   }, [session, accept, moveTo]);
@@ -367,6 +413,13 @@ export function useGroup(local: Local) {
   const newLinkRef = useRef(newLink);
   newLinkRef.current = newLink;
 
+  const askHistory = async <T,>(path: string): Promise<T> => {
+    const s = sessionRef.current;
+    if (!s) throw new Error('This trip is not a group any more.');
+    const token = s.token ?? tokenFor(s.code);
+    return call<T>(`${norm(s.serverUrl)}/api/shared/${s.code}/history${path}`, token ? { headers: { 'x-member-token': token } } : undefined);
+  };
+
   const renameMe = (p: Profile) => { saveProfile(p); setMe(p); if (session) send([{ kind: 'profile', member: { ...p, joinedAt: '' } }]); };
 
   // taken out of the trip by an admin: stop syncing on this device and bring the person's own trip back
@@ -386,8 +439,9 @@ export function useGroup(local: Local) {
   leaveRef.current = leave;
   const pendingCount = pending.length;
   const group: Group | null = useMemo(() => (session && me && view && !wasRemoved
-    ? { session, me, state: view, pending: pendingCount, online, act: (c: Change) => send([c]), leave: () => leaveRef.current(), newLink: () => newLinkRef.current() } : null),
-  [session, me, view, wasRemoved, pendingCount, online, send]);
+    ? { session, me, state: view, pending: pendingCount, online, act: (c: Change) => send([c]), leave: () => leaveRef.current(), newLink: () => newLinkRef.current(),
+      history: async () => (await askHistory<{ points: RestorePoint[] }>('')).points, versionTrip: async (v: number) => (await askHistory<{ trip: Trip }>(`/${v}`)).trip } : null),
+  [session, me, view, wasRemoved, pendingCount, online, send]); // eslint-disable-line react-hooks/exhaustive-deps -- askHistory only reads refs
   return { trip: view?.trip ?? local.trip, update, group, session, online, joining: !!session && !view, error, start, join, renameMe, me, inboundEmail: session ? inboundEmail : '', refused,
     /** Claude through the trip server with the host's key, when it shares one; empty otherwise */
     groupClaude: session && sessionToken && hostKeys.claude ? groupClaude(session.serverUrl, session.code, sessionToken) : '',

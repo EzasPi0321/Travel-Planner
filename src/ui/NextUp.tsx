@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DaySim, Row } from '../plan/schedule';
 import type { ISODate, LatLng } from '../types';
-import { dur, toHM } from '../dates';
+import { addDays, clockHM as toHM, dur } from '../dates';
 import { modeLabel } from '../plan/geo';
 import { INav, Spinner } from './icons';
 import { Expander, useDelayedBusy } from './motion';
@@ -27,6 +27,22 @@ export function nextUp(sims: DaySim[], today: ISODate, nowMin: number): Up | nul
   if (next) return { kind: 'next', row: next, dayIndex: i, date: today };
   const after = sims.slice(i + 1).find((s) => s.rows.length);
   return { kind: 'done', dayIndex: i, date: today, ...(after ? { tomorrow: { row: after.rows[0], date: after.date } } : {}) };
+}
+
+/**
+ * The day you are living at this moment. After midnight, a night out that is still going (a club until 01:30, the ride
+ * home) belongs to the day before, so the clock carries on past 24:00 there: 00:30 is minute 1470 of that day.
+ */
+export function dayNow(sims: DaySim[], today: ISODate, nowMin: number): { today: ISODate; nowMin: number } {
+  const i = sims.findIndex((s) => s.date === today);
+  const before = i > 0 ? sims[i - 1] : i < 0 && sims.length && addDays(sims[sims.length - 1].date, 1) === today ? sims[sims.length - 1] : undefined;
+  const last = before?.rows[before.rows.length - 1];
+  if (!before || !last) return { today, nowMin };
+  const over = Math.max(last.end, before.back ? before.backAt : 0);
+  const first = i >= 0 ? sims[i].rows[0] : undefined;
+  // an early start wins over last night: at 04:30 you need the taxi to the 05:00 stop
+  if (nowMin + 1440 >= over || (first && nowMin >= first.arrive - (first.leg.none ? 0 : first.leg.min))) return { today, nowMin };
+  return { today: before.date, nowMin: nowMin + 1440 };
 }
 
 /** Today on this device (or the `?now=` preview day), as YYYY-MM-DD. */

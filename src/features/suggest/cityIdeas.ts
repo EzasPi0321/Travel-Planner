@@ -56,8 +56,9 @@ export function avoidedKinds(passed: NotInterested[] = []): string[] {
 const SYSTEM = `You suggest places to visit for a trip. You know the cities well, including seasonal events, festivals, blooms, closures and opening hours.
 Rules:
 - Suggest real places only, in the listed cities or an easy day trip from them. Give each its real coordinates.
-- Fit the trip dates: prefer what is at its best then (blossoms, autumn leaves, illuminations, festivals, markets), and leave out anything closed or out of season on those dates. Say in dateNote why the dates suit it, or what to watch for (closed Mondays, book ahead). Keep dateNote short; leave it empty when the dates make no difference.
-- why is one plain sentence on what makes the place worth the time. No hype.
+- Fit the trip dates: prefer what is at its best then (blossoms, autumn leaves, illuminations, festivals, markets), and leave out anything closed or out of season on those dates. Say in dateNote why the dates suit it and everything to watch for on them (closed days, booking ahead, last entry, crowds). Leave it empty when the dates make no difference.
+- why is two or three plain sentences: what the traveller will see or do there, and what makes it worth the time over similar places. No hype.
+- The traveller decides from why and dateNote alone, so keep each point tight but do not leave a useful one out to save space.
 - Never suggest a place already in the trip or one the traveller passed on, and stay away from places like the ones they passed on as not their kind of thing.
 - minutes is a sensible visit length. open and close are 24-hour HH:MM local times; use empty strings when a place is always open or has no fixed hours.
 - Spread the ideas across the listed cities and across different kinds of place.`;
@@ -119,7 +120,7 @@ export function acceptIdeas(trip: Trip, answer: IdeasAnswer, max = 10): Idea[] {
 export async function aiCityIdeas(apiKey: string, trip: Trip): Promise<Idea[]> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const { betaZodOutputFormat } = await import('@anthropic-ai/sdk/helpers/beta/zod');
-  const { claudeClient } = await import('../../import/claudeClient');
+  const { answerUnusable, claudeClient } = await import('../../import/claudeClient');
   const client = await claudeClient(apiKey);
   let res;
   try {
@@ -139,9 +140,11 @@ export async function aiCityIdeas(apiKey: string, trip: Trip): Promise<Idea[]> {
     if (e instanceof Anthropic.RateLimitError) throw new Error(e.message.includes('trip') ? "You've used the trip's Claude key a lot this hour. Try later, or add your own key in Settings." : 'Claude is busy. Try again in a minute.');
     if (e instanceof Anthropic.APIConnectionError) throw new Error('Could not reach Claude. Check your connection.');
     if (e instanceof Anthropic.APIError) throw new Error(`Claude returned an error (${e.status}). Try again.`);
+    // the library could not parse the answer (cut off, or it never matched the schema)
+    if (e instanceof Anthropic.AnthropicError) throw new Error("Claude's answer could not be read. Try again.");
     throw e;
   }
   if (res.stop_reason === 'refusal') throw new Error('Claude declined this request. Try different cities.');
-  if (!res.parsed_output) throw new Error("Claude's answer could not be read. Try again.");
+  if (answerUnusable(res) || !res.parsed_output) throw new Error("Claude's answer could not be read. Try again.");
   return acceptIdeas(trip, res.parsed_output);
 }

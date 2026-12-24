@@ -51,18 +51,19 @@ async function tile(req, url) {
     const hit = await c.match(req);
     if (hit) return hit;
   }
-  try {
-    const res = await fetch(req);
+  const net = fetch(req).then(async (res) => {
     if (res.ok) {
-      await c.put(req, res.clone());
+      // a phone with no room left still gets its tile
+      await c.put(req, res.clone()).catch(() => {});
       if (++tilePuts % 50 === 0) void trimTiles();
     }
     return res;
-  } catch (err) {
-    const hit = await c.match(req);
-    if (hit) return hit;
-    throw err;
-  }
+  });
+  const saved = fixed ? undefined : await c.match(req);
+  if (!saved) return net;
+  // the map's index: a phone just opened may wait a long time for it, and the map is blank until it comes
+  const late = new Promise((done) => setTimeout(() => done(saved), NAV_WAIT_MS));
+  return Promise.race([net.then((res) => (res.ok ? res : saved), () => saved), late]);
 }
 
 async function page(req) {

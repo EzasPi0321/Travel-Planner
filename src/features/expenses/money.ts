@@ -5,7 +5,7 @@ export type Currency = 'JPY' | 'AUD' | 'USD';
 /** The conversion a cost was added with: its AUD amount, AUD per one unit of its currency, and the rate's date.
  *  live: from the day's published rate; otherwise from the rates set in the app (no connection). */
 export interface Fx { aud: number; rate: number; on: string; live: boolean }
-export interface Expense { id: string; what: string; amount: number; currency: Currency; paidBy: number; split: number[]; date: string; fx?: Fx }
+export interface Expense { id: string; what: string; amount: number; currency: Currency; paidBy: number; split: number[]; date: string; fx?: Fx; /** set by "Mark paid": money handed back, not money spent */ paid?: true }
 export interface Wallet { people: string[]; rates: Record<Currency, number>; expenses: Expense[] }
 /** yen per unit; editable in the app because rates move */
 export const DEFAULT_RATES: Record<Currency, number> = { JPY: 1, AUD: 106, USD: 155 };
@@ -37,12 +37,33 @@ export async function dayRate(c: Currency, date?: string): Promise<{ rate: numbe
   } catch { return null; }
 }
 
+/** What someone typed as an amount, or null when it does not plainly read as a number in that currency. "4,800",
+ *  "¥4800" and "A$1,250.50" are read as written; "4,80", or "$45" for a yen cost, is refused and never guessed: a comma
+ *  once cut "4,800" down to 4 yen. Full-width digits from a Japanese keyboard count too. */
+export function parseAmount(text: string, c: Currency): number | null {
+  const sign = c === 'JPY' ? /^(?:¥|JPY)|(?:円|JPY)$/gi : c === 'AUD' ? /^(?:A?\$|AUD)|AUD$/gi : /^(?:(?:US)?\$|USD)|USD$/gi;
+  const t = text.normalize('NFKC').replace(/\s+/g, '').replace(sign, '');
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$|^\.\d+$/.test(t)) return null;
+  return Number(t.replace(/,/g, ''));
+}
+
 /** Split a whole amount (cents) across people; the leftover cents go to the first people so the parts always add up. */
 export function shares(yen: number, n: number): number[] {
   if (n <= 0) return [];
   const base = Math.floor(yen / n), extra = yen - base * n;
   return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0));
 }
+
+/** One person paying another back. It settles a debt but buys nothing, so it stays out of what the trip cost. Ones logged
+ *  before they were marked are known by what "Mark paid" always wrote: "Paid back Mia", in AUD, for one other person. */
+export function isRepayment(e: { what: string; currency: Currency; paidBy: number | string; split: (number | string)[]; fx?: unknown; paid?: true }): boolean {
+  if (e.split.length !== 1) return false;
+  return !!e.paid || (e.what.startsWith('Paid back ') && e.currency === 'AUD' && !e.fx && e.split[0] !== e.paidBy);
+}
+
+/** What the trip has cost so far, in AUD cents, and one person's part of it. Repayments are left out of both. */
+export const spent = (w: Wallet) => w.expenses.reduce((s, e) => s + (isRepayment(e) ? 0 : toCents(e, w.rates)), 0);
+export const shareOf = (w: Wallet, i: number) => w.expenses.reduce((s, e) => s + (e.split.includes(i) && !isRepayment(e) ? toCents(e, w.rates) / e.split.length : 0), 0);
 
 /** What each person is up (+) or down (-) in AUD cents. Always sums to zero. */
 export function balances(w: Wallet): number[] {

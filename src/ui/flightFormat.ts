@@ -34,8 +34,8 @@ export function fmtPrice(raw: string): string {
   return cur === 'USD' || cur === 'US$' ? `US$${two}` : `A$${two}`;
 }
 
-const FLIGHT_IN = /^([A-Z0-9]{2}\s?\d{1,4})\s+(?:from|lands at|to|departs|leaves)\s+/i;
-const codeOf = (where: string) => where.match(/\(([A-Z]{3})\)\s*$/)?.[1] ?? where.match(/\b([A-Z]{3})\s*$/)?.[1];
+export const FLIGHT_IN = /^([A-Z0-9]{2}\s?\d{1,4})\s+(?:from|lands at|to|departs|leaves)\s+/i;
+export const codeOf = (where: string) => where.match(/\(([A-Z]{3})\)\s*$/)?.[1] ?? where.match(/\b([A-Z]{3})\s*$/)?.[1];
 const placeOf = (where: string) => where.replace(FLIGHT_IN, '').trim() || where;
 
 export interface LegRow { no?: string; day: string; leaves?: string; lands?: string; from: string; to: string; nextDay: boolean }

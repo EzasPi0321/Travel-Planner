@@ -7,7 +7,7 @@ import { addBookings, removeBooking, setDates, setDayLabel, setDayLock, setDayNo
 export interface Member { id: string; name: string; color: string; joinedAt: string }
 export interface Comment { id: string; placeId: string; author: string; text: string; at: string }
 export interface Todo { id: string; text: string; done: boolean; addedBy: string; doneBy?: string }
-export interface SharedExpense { id: string; what: string; amount: number; currency: 'JPY' | 'AUD' | 'USD'; paidBy: string; split: string[]; date: string; fx?: { aud: number; rate: number; on: string; live: boolean } }
+export interface SharedExpense { id: string; what: string; amount: number; currency: 'JPY' | 'AUD' | 'USD'; paidBy: string; split: string[]; date: string; fx?: { aud: number; rate: number; on: string; live: boolean }; paid?: true }
 
 /** Where a place sits: a day, the wishlist, or the did-not-fit list. */
 export type Bucket = ISODate | 'wish' | 'unplaced';
@@ -37,15 +37,19 @@ export type Change =
   | { kind: 'dayLock'; date: ISODate; on: boolean }
   | { kind: 'addBookings'; bookings: Booking[] }
   | { kind: 'removeBooking'; id: string }
+  /** an edited flight or stay (same id). Who is on it is not part of this: see bookingWho */
+  | { kind: 'updateBooking'; booking: Omit<Booking, 'who'> }
   | { kind: 'vote'; placeId: string; on: boolean }
   | { kind: 'comment'; comment: Comment }
   | { kind: 'removeComment'; id: string }
   | { kind: 'addExpense'; expense: SharedExpense }
+  /** an edited cost (same id) */
+  | { kind: 'updateExpense'; expense: SharedExpense }
   | { kind: 'removeExpense'; id: string }
   /** the published rate for a cost that was logged offline: replaces the fallback rate, never a published one */
   | { kind: 'expenseFx'; id: string; fx: NonNullable<SharedExpense['fx']> }
   | { kind: 'rates'; rates: Partial<Record<'AUD' | 'USD', number>> }
-  | { kind: 'addTodo'; todo: Pick<Todo, 'id' | 'text'> }
+  | { kind: 'addTodo'; todo: Pick<Todo, 'id' | 'text'> & { /** put back with Undo: where it was, and as it was */ back?: { index: number } & Pick<Todo, 'done' | 'addedBy' | 'doneBy'> } }
   | { kind: 'setTodo'; id: string; done: boolean }
   | { kind: 'removeTodo'; id: string }
   | { kind: 'datePoll'; dates: ISODate[] }
@@ -244,6 +248,12 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
     case 'dayLock': next.trip = setDayLock(t, c.date, c.on); break;
     case 'addBookings': next.trip = addBookings(t, c.bookings).trip; break;
     case 'removeBooking': next.trip = removeBooking(t, c.id); break;
+    case 'updateBooking': {
+      const old = t.bookings.find((b) => b.id === c.booking.id);
+      if (!old || old.kind !== c.booking.kind) return s;
+      next.trip = { ...t, bookings: t.bookings.map((b) => (b === old ? { ...c.booking, ...(old.who ? { who: old.who } : {}) } : b)) };
+      break;
+    }
     case 'bookingWho': {
       if (!t.bookings.some((b) => b.id === c.id)) return s;
       next.trip = { ...t, bookings: t.bookings.map((b) => { if (b.id !== c.id) return b; const { who: _w, ...rest } = b; void _w; return c.who ? { ...rest, who: c.who } : rest; }) };
@@ -266,6 +276,10 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
       if (s.expenses.some((x) => x.id === c.expense.id)) return s;
       next.expenses = [...s.expenses, c.expense];
       break;
+    case 'updateExpense':
+      if (!s.expenses.some((x) => x.id === c.expense.id)) return s;
+      next.expenses = s.expenses.map((x) => (x.id === c.expense.id ? c.expense : x));
+      break;
     case 'removeExpense': next.expenses = s.expenses.filter((x) => x.id !== c.id); break;
     case 'expenseFx': {
       const x = s.expenses.find((e) => e.id === c.id);
@@ -278,7 +292,12 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
       const todos = s.todos ?? [];
       const text = c.todo.text.trim().slice(0, 120);
       if (!text || todos.some((x) => x.id === c.todo.id)) return s;
-      next.todos = [...todos, { id: c.todo.id, text, done: false, addedBy: e.author }];
+      const { back } = c.todo;
+      const todo: Todo = back
+        ? { id: c.todo.id, text, done: back.done, addedBy: back.addedBy, ...(back.done && back.doneBy ? { doneBy: back.doneBy } : {}) }
+        : { id: c.todo.id, text, done: false, addedBy: e.author };
+      const at = back ? back.index : todos.length;
+      next.todos = [...todos.slice(0, at), todo, ...todos.slice(at)];
       break;
     }
     case 'setTodo': {
@@ -303,7 +322,30 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
 
 export const applyAll = (s: SharedState, es: Envelope[]) => es.reduce(applyChange, s);
 
+/** Apply changes in order, and say which ones did nothing: `done` were applied before (sent twice), `stale` no longer
+ *  fit the trip (an edit to a stop a friend has removed). Neither will ever apply, so the sender must stop resending. */
+export function applyNoting(s: SharedState, es: Envelope[]): { state: SharedState; done: string[]; stale: string[] } {
+  const done: string[] = [], stale: string[] = [];
+  const state = es.reduce((cur, e) => {
+    const next = applyChange(cur, e);
+    if (next === cur) (cur.applied.includes(e.id) ? done : stale).push(e.id);
+    return next;
+  }, s);
+  return { state, done, stale };
+}
+
+/** How many applied ids a phone is sent. The server keeps them all, so a change sent twice is still caught there. */
+export const APPLIED_SENT = 400;
+/** The state as it travels: the list of every change ever made grows for ever, so only its newest part is sent. */
+export const forPhone = (s: SharedState): SharedState => (s.applied.length > APPLIED_SENT ? { ...s, applied: s.applied.slice(-APPLIED_SENT) } : s);
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** The same fields with the same values, in any order (a form may write them in another order than the server). */
+const sameFields = (a: object, b: object) => {
+  const sorted = (x: unknown): unknown => (Array.isArray(x) ? x.map(sorted) : x && typeof x === 'object'
+    ? Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined).sort(([m], [n]) => (m < n ? -1 : 1)).map(([k, v]) => [k, sorted(v)])) : x);
+  return same(sorted(a), sorted(b));
+};
 
 /** Take a place out of wherever it is and put it in a bucket at a position. */
 function moveTo(t: Trip, id: string, to: Bucket, index: number): Trip {
@@ -384,13 +426,18 @@ export function diffTrips(a: Trip, b: Trip): Change[] {
   const na = cur.dayNotes ?? {}, nb = b.dayNotes ?? {};
   for (const d of new Set([...Object.keys(na), ...Object.keys(nb)])) if ((na[d] ?? null) !== (nb[d] ?? null)) out.push({ kind: 'dayNote', date: d, note: nb[d] ?? null });
   const aB = new Set(a.bookings.map((x) => x.id)), bB = new Set(b.bookings.map((x) => x.id));
-  const added = b.bookings.filter((x) => !aB.has(x.id));
-  if (added.length) out.push({ kind: 'addBookings', bookings: added });
+  // removals first: a booking put back under its old id must not look like a copy of the one it replaces
   for (const x of a.bookings) if (!bB.has(x.id)) out.push({ kind: 'removeBooking', id: x.id });
-  // who is on a booking that both have
+  const added = b.bookings.filter((x) => !aB.has(x.id));
+  // twenty at a time, the most one change may carry
+  for (let i = 0; i < added.length; i += 20) out.push({ kind: 'addBookings', bookings: added.slice(i, i + 20) });
+  // a booking that both have: what it says, and who is on it
   for (const y of b.bookings) {
     const x = a.bookings.find((z) => z.id === y.id);
-    if (x && !same(x.who ?? null, y.who ?? null)) out.push({ kind: 'bookingWho', id: y.id, who: y.who?.length ? y.who : null });
+    if (!x) continue;
+    const { who: _x, ...was } = x, { who: _y, ...now } = y; void _x; void _y;
+    if (!sameFields(was, now)) out.push({ kind: 'updateBooking', booking: now });
+    if (!same(x.who ?? null, y.who ?? null)) out.push({ kind: 'bookingWho', id: y.id, who: y.who?.length ? y.who : null });
   }
   return out;
 }
@@ -407,9 +454,12 @@ export const changeId = () => `c-${Date.now().toString(36)}-${Math.random().toSt
 export const envelope = (author: string, change: Change): Envelope => ({ id: changeId(), author, at: new Date().toISOString(), change });
 
 /** Member colours, chosen to read on white and to differ from the day colours. */
-export const MEMBER_COLORS = ['#DB2777', '#EA580C', '#0D9488', '#7C3AED', '#CA8A04', '#0284C7', '#65A30D', '#475569'];
+export const MEMBER_COLORS = ['#C71E6B', '#C2410C', '#0F766E', '#7C3AED', '#A16207', '#0369A1', '#4D7C0F', '#475569'];
+/** The first set was too light for white letters. People who picked from it keep their colour, a shade darker. */
+const DARKER: Record<string, string> = { '#DB2777': '#C71E6B', '#EA580C': '#C2410C', '#0D9488': '#0F766E', '#CA8A04': '#A16207', '#0284C7': '#0369A1', '#65A30D': '#4D7C0F' };
+export const memberColor = (c: string) => DARKER[c.toUpperCase()] ?? c;
 /** what a screen reader says for each colour */
-export const COLOR_NAMES: Record<string, string> = { '#DB2777': 'Pink', '#EA580C': 'Orange', '#0D9488': 'Teal', '#7C3AED': 'Purple', '#CA8A04': 'Gold', '#0284C7': 'Blue', '#65A30D': 'Green', '#475569': 'Slate' };
+export const COLOR_NAMES: Record<string, string> = { '#C71E6B': 'Pink', '#C2410C': 'Orange', '#0F766E': 'Teal', '#7C3AED': 'Purple', '#A16207': 'Gold', '#0369A1': 'Blue', '#4D7C0F': 'Green', '#475569': 'Slate' };
 export type { LatLng };
 
 /** Find the best contiguous date window of exact length `targetDays` from a group's availability poll.

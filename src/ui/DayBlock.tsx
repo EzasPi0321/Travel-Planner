@@ -1,4 +1,4 @@
-import { memo, useContext, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { memo, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { dur, fmtDay, hm, hoursText, toHM, toMin, tripDays } from '../dates';
@@ -11,11 +11,12 @@ import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
 import { modeLabel } from '../plan/geo';
 import { DAY_NOTE_MAX } from '../plan/trip';
+import { DAY_LABEL_MAX } from '../collab/schema';
 import { ICheck, IChevronDown, IMove, INav } from './icons';
 import { changeText, tripConnections } from '../plan/connections';
 import { moveTargets } from '../plan/moveTargets';
 import { todayISO } from './NextUp';
-import { setNoteFolded, useNoteFolded } from './noteFold';
+import { setNoteOpen, useNoteOpen } from './noteFold';
 
 export const EVENT_LABEL: Record<BookingEvent['type'], string> = {
   arrive: 'Land',
@@ -62,6 +63,8 @@ export interface DayProps {
   /** member id → name, for who is on a flight and who is away */
   names?: Record<string, string>;
   isDaySelected: boolean;
+  /** the colour of the city this day is based in: the all-days map draws the day in it */
+  stayColor?: string;
   onToggleDay: (d: ISODate) => void;
   hotPlace: string | null;
   onHot: (id: string | null) => void;
@@ -102,6 +105,7 @@ export const DayBlock = memo(function DayBlock({
   planKey,
   names = NO_NAMES,
   isDaySelected,
+  stayColor,
   onToggleDay,
   hotPlace,
   onHot,
@@ -129,8 +133,8 @@ export const DayBlock = memo(function DayBlock({
   const saveLabel = (v: string) => { setNaming(false); if (v.trim() !== label) onLabel?.(sim.date, v); };
   const [noting, setNoting] = useState(false);
   const dayNote = trip.dayNotes?.[sim.date] ?? '';
-  // each day's note folds to one line on its own (kept on this device); a tap on a folded note opens it
-  const noteShut = useNoteFolded(sim.date);
+  // a long note shows its first two lines; each day opens on its own (kept on this device)
+  const noteOpen = useNoteOpen(sim.date);
   const saveNote = (v: string) => { setNoting(false); if (v.trim() !== dayNote) onNote?.(sim.date, v); };
   const editNote = () => (PHONE && onNoteSheet ? onNoteSheet(sim.date) : setNoting(true));
   // every flight leg on this day shows, abroad ones too ("Fly out of Sydney"): only legs in Japan shape the plan
@@ -224,6 +228,7 @@ export const DayBlock = memo(function DayBlock({
       id={`day-${sim.date}`}
       data-day={sim.date}
       className={`day ${over ? 'drop' : ''}`}
+      style={{ '--day-own': dayColor(index), '--day-stay': stayColor ?? dayColor(index) } as CSSProperties}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragEnter={() => onDragPreview(sim.date)}
       onDragLeave={() => setOver(false)}
@@ -232,7 +237,7 @@ export const DayBlock = memo(function DayBlock({
     >
       <h3>
         <button type="button" className="day-toggle" aria-pressed={isDaySelected} onClick={() => onToggleDay(sim.date)} title={isDaySelected ? 'Show all days on map' : `Focus Day ${index + 1} on map`}>
-          <span className="dot" style={{ background: sim.rows.length ? dayColor(index) : '#969188' }} />
+          <span className="dot" style={{ background: sim.rows.length ? 'var(--day-shown)' : '#969188' }} />
           <span>Day {index + 1}{label && <> · <b className="day-label">{label}</b></>} · {fmtDay(sim.date)}</span>
         </button>
         {onLabel && (naming ? (
@@ -241,7 +246,7 @@ export const DayBlock = memo(function DayBlock({
               className="day-label-input"
               autoFocus
               defaultValue={label}
-              maxLength={40}
+              maxLength={DAY_LABEL_MAX}
               placeholder={dayCity(trip, sim.date) || 'e.g. Kyoto'}
               list={`day-names-${sim.date}`}
               aria-label={`Name Day ${index + 1}`}
@@ -301,12 +306,12 @@ export const DayBlock = memo(function DayBlock({
             {stays.map(({ b, what, time }) => {
               const pos = b.events.find((e) => e.pos)?.pos;
               return (
-                <div key={`${b.id}-${what}`} className="day-stay-row">
+                <div key={`${b.id}-${what}`} className={`day-stay-row ${what}`}>
                   <div className="day-stay-main">
                     <span className={`day-stay-what ${what}`}>{what === 'out' ? <>Check out · by <span className="num">{time}</span></> : what === 'in' ? <>Check in · from <span className="num">{time}</span></> : 'Staying at'}</span>
                     <b>{b.title}</b>
-                    {b.address && <span className="day-stay-addr">{b.address}</span>}
-                    {(b.ref || b.pin) && <span className="day-stay-ref">{b.ref && <>Booking <span className="num">{b.ref}</span></>}{b.ref && b.pin ? ' · ' : ''}{b.pin && <>PIN <span className="num">{b.pin}</span></>}</span>}
+                    {what !== 'stay' && b.address && <span className="day-stay-addr">{b.address}</span>}
+                    {what !== 'stay' && (b.ref || b.pin) && <span className="day-stay-ref">{b.ref && <>Booking <span className="num">{b.ref}</span></>}{b.ref && b.pin ? ' · ' : ''}{b.pin && <>PIN <span className="num">{b.pin}</span></>}</span>}
                   </div>
                   {pos && <button className="dir" onClick={() => onDir({ ...pos, name: b.title })} aria-label={`Directions to ${b.title}`}><INav /><span>Directions</span></button>}
                 </div>
@@ -331,23 +336,13 @@ export const DayBlock = memo(function DayBlock({
           onBlur={(e) => saveNote(e.currentTarget.value)}
         />
       ) : dayNote ? (
-        <div className={`day-note-wrap ${noteShut ? 'shut' : ''}`}>
-          {noteShut
-            ? <button type="button" className="day-note" onClick={() => setNoteFolded(sim.date, false)} title="Show this note" aria-label={`Note for Day ${index + 1} (folded). Show it`}>Note</button>
-            : onNote
-              ? <button type="button" className="day-note" onClick={editNote} title={`Edit the note for Day ${index + 1} (clear it to remove)`} aria-label={`Note for Day ${index + 1}: ${dayNote}. Edit`}>{dayNote}</button>
-              : <p className="day-note">{dayNote}</p>}
-          <button type="button" className="day-note-fold" aria-expanded={!noteShut}
-            onClick={() => setNoteFolded(sim.date, !noteShut)}
-            title={noteShut ? 'Show this note in full' : 'Fold this note to one line'}
-            aria-label={noteShut ? `Show the Day ${index + 1} note in full` : `Collapse the Day ${index + 1} note`}><IChevronDown /></button>
-        </div>
+        <DayNote key={dayNote} text={dayNote} n={index + 1} open={noteOpen} onOpen={(o) => setNoteOpen(sim.date, o)} onEdit={onNote ? editNote : undefined} />
       ) : null}
-      {w.away?.length ? <div className="zone away">{w.away.map((a) => awayNote(a, nameOf)).join(' · ')}</div> : null}
-      {ep.far && sim.rows.length > 0 && <div className="zone">No hotel booked here yet, so this day starts at its first stop and ends at its last. Book one in Bookings to plan the rides to and from it.</div>}
+      {w.away?.length ? <div className="zone away">{awayNotes(w.away, nameOf).join(' · ')}</div> : null}
+      {ep.far && sim.rows.length > 0 && <div className="zone">No hotel booked here yet, so this day starts at its first stop and ends at its last. Add one in Hotels to plan the rides to and from it.</div>}
       {(w.why || movedHotel) && !w.notHere && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `${sim.rows.length ? 'Day runs' : 'Free'} ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
-        <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? dayColor(index) : 'var(--line)' }}>
+        <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? 'var(--day-shown)' : 'var(--line)' }}>
           {items.filter((it) => it.at < 0).map((it) => it.node)}
           {/* a move day: the ride to the new hotel comes first, then the bags are dropped and the day starts there */}
           {sim.pre && <>
@@ -367,6 +362,32 @@ export const DayBlock = memo(function DayBlock({
     </section>
   );
 }, sameDay);
+
+/** The day's note: two lines, then "More". A tap on the words edits it. */
+function DayNote({ text, n, open, onOpen, onEdit }: { text: string; n: number; open: boolean; onOpen: (o: boolean) => void; onEdit?: () => void }) {
+  const ref = useRef<HTMLElement | null>(null);
+  // whether two lines are enough depends on the panel's width, so it is measured
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || open) return;
+    const look = () => { if (el.clientHeight) setLong(el.scrollHeight > el.clientHeight + 2); };
+    look();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(look);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open, text]);
+  const body = <span ref={ref} className={`day-note-text ${open ? '' : 'two'}`}>{text}</span>;
+  return (
+    <div className="day-note-wrap">
+      {onEdit
+        ? <button type="button" className="day-note" onClick={onEdit} title={`Edit the note for Day ${n} (clear it to remove)`} aria-label={`Note for Day ${n}: ${text}. Edit`}>{body}</button>
+        : <p className="day-note">{body}</p>}
+      {(long || open) && <button type="button" className="linkbtn day-note-more" aria-expanded={open} aria-label={open ? `Less of the Day ${n} note` : `More of the Day ${n} note`} onClick={() => onOpen(!open)}>{open ? 'Less' : 'More'}</button>}
+    </div>
+  );
+}
 
 /** Keys for each day of the trip: the day's plan, its name, note, start time, hotel ends and bookings, plus what the
  *  move and swap menus list for every day. Built once per edit, so the comparison below is a string compare. */
@@ -409,10 +430,26 @@ export function mealTags(rows: Pick<Row, 'place' | 'start' | 'end'>[]): Map<stri
   return out;
 }
 
+/** Who is not part of a day's plan: people who arrive together, or have flown home, share one line. */
+export function awayNotes(away: Away[], nameOf: (id: string) => string): string[] {
+  const same = new Map<string, Away[]>();
+  for (const a of away) { const k = `${a.why}|${a.date ?? ''}|${a.at ?? ''}`; same.set(k, [...(same.get(k) ?? []), a]); }
+  return [...same.values()].map((as) => {
+    if (as.length === 1) return awayNote(as[0], nameOf);
+    const [a] = as, all = as.map((x) => nameOf(x.id));
+    // a copy of a group trip, opened alone, has no names
+    const n = all.every((x) => x === 'Someone') ? `${all.length} people` : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;
+    if (a.why === 'not-yet') return `Before ${n} arrive (${[a.date ? fmtDay(a.date) : '', a.at].filter(Boolean).join(', ')})`;
+    if (a.why === 'gone') return `${n} have flown home`;
+    if (a.why === 'lands-late') return `${n} land${a.at ? ` at ${a.at}` : ''} and join later`;
+    return `${n} fly out${a.at ? ` at ${a.at}` : ''}`;
+  });
+}
+
 /** One line for someone who is not part of a day's plan. */
 export function awayNote(a: Away, nameOf: (id: string) => string): string {
   const n = nameOf(a.id);
-  if (a.why === 'not-yet') return `Before ${n} arrives (${a.date ? fmtDay(a.date) : ''}${a.at ? ` ${a.at}` : ''})`;
+  if (a.why === 'not-yet') return `Before ${n} arrives (${[a.date ? fmtDay(a.date) : '', a.at].filter(Boolean).join(', ')})`;
   if (a.why === 'gone') return `${n} has flown home`;
   if (a.why === 'lands-late') return `${n} lands${a.at ? ` at ${a.at}` : ''} and joins later`;
   return `${n} flies out${a.at ? ` at ${a.at}` : ''}`;
@@ -484,6 +521,7 @@ const StopRow = memo(function StopRow({
       </div>}
       <div
         className={`stop ${dragging ? 'dragging' : ''} ${hot ? 'hot' : ''}`}
+        data-stop={p.id}
         key={`${p.id}-${planKey}`}
         draggable
         onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHot(p.id); }}
@@ -547,7 +585,8 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
     const named = trip.dayLabels?.[d];
     return {
       id: d,
-      label: `Day ${i + 1}${named ? ` · ${named}` : ''} · ${fmtDay(d)}${city && city !== named ? ` · ${city}` : ''}`,
+      label: `Day ${i + 1} · ${fmtDay(d)}`,
+      description: [named, city && city !== named ? city : ''].filter(Boolean).join(' · ') || 'Nothing planned yet',
       isDisabled: d === here,
       onClick: () => onMove(id, d),
     };
@@ -566,7 +605,7 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
   ];
   return (
     <MoreMenu
-      label={talk.length ? `${name}: comment, move` : `Move ${name}`}
+      label={name || 'Options'}
       icon={<IMove />}
       items={items}
       placement="below"
@@ -600,7 +639,7 @@ export const Bucket = memo(function Bucket({
   if (tone === 'warn' && !ids.length) return null;
   const places = ids.map((id) => trip.places.find((p) => p.id === id)).filter((p): p is Place => !!p);
   return (
-    <section className="day" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} aria-label={title}>
+    <section className="day" id={tone === 'warn' ? 'day-unfit' : 'day-wish'} tabIndex={-1} onDragOver={(e) => e.preventDefault()} onDrop={onDrop} aria-label={title}>
       <h3><span className="dot" style={{ background: tone === 'warn' ? 'var(--err)' : '#625D55' }} /><span>{title}</span>{places.length > 0 && <span className="cnt num">{places.length}</span>}</h3>
       <div className="note" style={{ marginBottom: 4 }}>{note}</div>
       {places.map((p) => (
@@ -621,8 +660,8 @@ export const Bucket = memo(function Bucket({
   );
 });
 
-/** The day's menu: name it, add a note, start every day at this day's time, and "Swap with Day 7" for every other
- *  day of the trip, with its name or city so you can tell them apart. */
+/** The day's menu: name it, add a note, start every day at this day's time, and a list of the other days to swap
+ *  with, each with its name or city so you can tell them apart. */
 function DayMenu({ date, n, trip, label, onName, onNote, onAllStart, onLock, locked, onSwap }: {
   date: ISODate; n: number; trip: Trip; label: string;
   onName?: () => void; onNote?: () => void; onAllStart?: () => void; onLock?: () => void; locked: boolean; onSwap?: DayProps['onSwap'];
@@ -633,26 +672,17 @@ function DayMenu({ date, n, trip, label, onName, onNote, onAllStart, onLock, loc
     ...(onNote ? [{ id: 'note', label: 'Add a note', onClick: onNote }] : []),
     ...(onAllStart ? [{ id: 'all', label: `Start every day at ${toHM(dayStartOf(trip, date))}`, onClick: onAllStart }] : []),
   ];
-  // the three days either side first: a 25-day trip listed 24 swaps, longer than a phone screen.
-  // "More days…" opens the menu again with every day.
+  // the days to swap with are one line that opens a list: a 25-day trip has 24 of them
   const [open, setOpen] = useState(false);
-  const [wide, setWide] = useState(false);
-  const reopening = useRef(false);
   const all = tripDays(trip.start, trip.end);
-  const me = all.indexOf(date);
-  const near = (i: number) => wide || Math.abs(i - me) <= 3;
-  const swaps: DropdownMenuOption[] = onSwap ? all.flatMap((d, i) => {
-    if (d === date || !near(i)) return [];
-    const what = trip.dayLabels?.[d] || dayCity(trip, d) || ((trip.days[d] ?? []).length ? '' : 'nothing planned');
-    return [{ id: d, label: `Swap with Day ${i + 1} · ${fmtDay(d)}${what ? ` · ${what}` : ''}`, onClick: () => onSwap(date, d) }];
-  }) : [];
-  const hidden = onSwap && !wide ? all.filter((_, i) => i !== me && !near(i)).length : 0;
-  const more: DropdownMenuOption[] = hidden ? [{ id: 'more', label: `Swap with another day (${hidden} more)…`, onClick: () => { reopening.current = true; setWide(true); window.setTimeout(() => { setOpen(true); reopening.current = false; }, 0); } }] : [];
-  const items = [...head, ...(head.length && swaps.length ? [{ type: 'divider' as const }] : []), ...swaps, ...more];
+  const swaps: DropdownMenuOption[] = onSwap ? all.flatMap((d, i) => (d === date ? [] : [{
+    id: d, label: `Day ${i + 1} · ${fmtDay(d)}`, description: trip.dayLabels?.[d] || dayCity(trip, d) || ((trip.days[d] ?? []).length ? undefined : 'Nothing planned yet'), onClick: () => onSwap(date, d),
+  }])) : [];
+  const items = [...head, ...(head.length && swaps.length ? [{ type: 'divider' as const }] : []), ...(swaps.length ? [{ id: 'swap', label: 'Swap with another day…', items: swaps }] : [])];
   if (!items.length) return null;
   // the menu's lines are built only while it is open: 25 menus kept ~230 hidden lines in the page
   return <span className="day-swap"><MoreMenu label={`Day ${n} options`} icon={<IMove />} size="sm" items={open ? items : items.slice(0, 1)}
-    isMenuOpen={open} onOpenChange={(o) => { setOpen(o); if (!o && !reopening.current) setWide(false); }} /></span>;
+    isMenuOpen={open} onOpenChange={setOpen} /></span>;
 }
 
 /** Lengths to offer for a stop: 15 minutes to 8 hours, and its own length if that is not one of them. */

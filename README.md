@@ -58,7 +58,7 @@ Good to know:
 - **On your phone and your laptop?** In **Plan with friends**, copy *your link for another device* and open it there. You stay one person, so your votes are not counted twice. Treat that link like a key.
 - **Edits made offline are kept** on the phone while the app stays open, and sent when it reconnects. Changes travel one at a time: adding, moving or editing a place only touches that place, and only the fields you changed. So when two people edit at the same moment, both edits are kept. When two people move the *same* place, the move that reaches the server last wins. The rules are checked in `src/collab/changes.test.ts` and `server/shared.test.ts`.
 - **Each person can only send changes as themselves.** Joining gives your device a secret for that trip. The server checks it on every change, sets every time itself, and refuses any change that breaks the rules in `src/collab/schema.ts`.
-- **Restore points.** The server keeps the trip as it was, at most one copy every ten minutes and the last 30, inside its data file (`snapshots` on each trip). There is no restore button yet.
+- **Restore points.** The server keeps the trip as it was, at most one copy every ten minutes and the last 30, inside its data file (`snapshots` on each trip). Admins can look at them and bring one back under **Plan with friends → Earlier versions**.
 - **Leaving the group** brings back the trip you had on that device before you joined.
 
 ### Share your Claude and Google keys with the group
@@ -91,14 +91,14 @@ Worked examples:
 
 - **Dates.** Pick start and end. Change them later, and places on days that disappear go back to the wishlist instead of being lost.
 - **Import bookings.** Paste a confirmation email or drop a `.txt` / `.eml` file. Flights and hotels are read into a form that lights up the text each detail came from. Anything the reader guessed (a date with no year, say) is marked in amber for you to check. Adding a booking stretches the trip to fit it, and importing the same email twice is skipped.
-- **AI reading (optional).** Add your own Claude API key in Settings and emails are read by Claude (`claude-opus-5-5`) instead of the built-in reader. The key stays in your browser and is sent only to Anthropic.
+- **AI reading (optional).** Add your own Claude API key in Settings and emails are read by Claude (`claude-opus-5-6`) instead of the built-in reader. The key stays in your browser and is sent only to Anthropic. Anthropic keeps what is sent to this model for 30 days.
 - **Add and edit places.** Search about 40 Tokyo places with typical hours and closed days, add your own by name and by tapping the map, or edit any place's hours, closed days, duration and ticket time.
 - **Smart Auto-Plan.** Groups places into one area per day, then times each day. It never puts a place on a day it is closed, never schedules a visit outside opening hours, keeps tickets at their time, starts after your landing and ends three hours before your flight. What does not fit is listed with the reason, never dropped.
 - **Fastest, Balanced, Cheapest.** A slider that sets when to walk instead of taking the train. It shows the minutes and yen saved against your order before Auto-Plan, and whether a Tokyo Subway 24, 48 or 72-hour ticket pays off.
 - **Move things yourself.** Drag stops between days on a computer, or use the move menu on any screen. A hand-made order that breaks a rule is flagged ("Closed this day", "Closes before you finish").
 - **Directions & route export.** Every place, hotel and airport has a Directions button, each planned day has a **Route** link to open the full multi-stop route in Google Maps, and you can copy or download the itinerary as `.md`.
 - **Place suggestions.** Add Place recommends unvisited stops matching your trip's cities and meals offline, or asks Claude when a key is saved.
-- **Date availability poll.** In a group trip, friends tap dates they are free in **Plan with friends** and apply the best overlapping window.
+- **Date availability poll** (switched off: `datePoll` in `src/features/index.ts`). In a group trip, friends tap dates they are free in **Plan with friends** and apply the best overlapping window.
 - **Food nearby.** Lunch and dinner stops open restaurant cards with Google ratings next to Tabelog-style scores. These are **sample data** for now.
 
 ## What is estimated

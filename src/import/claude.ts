@@ -7,7 +7,7 @@ import type { Field, Parsed, ParseResult, Span, When } from './parse';
 import { isISO } from '../dates';
 
 import { AI_MODEL } from './model';
-import { claudeClient } from './claudeClient';
+import { answerUnusable, claudeClient } from './claudeClient';
 export { AI_MODEL };
 
 const Quoted = z.object({ value: z.string(), quote: z.string(), sure: z.boolean() });
@@ -77,10 +77,12 @@ export function aiReader(apiKey: string, today = new Date()) {
       if (e instanceof Anthropic.RateLimitError) throw new Error('rate limited, try again in a minute');
       if (e instanceof Anthropic.APIConnectionError) throw new Error('no connection to Anthropic');
       if (e instanceof Anthropic.APIError) throw new Error(`Anthropic API error ${e.status}`);
+      // the library could not parse the answer (cut off, or it never matched the schema)
+      if (e instanceof Anthropic.AnthropicError) throw new Error('the answer did not match the booking format');
       throw e;
     }
     if (response.stop_reason === 'refusal') throw new Error('the model declined this email');
-    if (!response.parsed_output) throw new Error('the answer did not match the booking format');
+    if (answerUnusable(response) || !response.parsed_output) throw new Error('the answer did not match the booking format');
     return fromAi(text, response.parsed_output);
   };
 }

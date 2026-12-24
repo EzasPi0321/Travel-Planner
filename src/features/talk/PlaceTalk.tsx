@@ -1,7 +1,9 @@
 // Feature: comments on places in a group trip. Cut with `talk: false` in src/features/index.ts.
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { Place } from '../../types';
 import { Sheet } from '../../ui/Sheet';
+import { keepDraft, readDraft } from '../../ui/drafts';
+import { UndoLine, withUndoLine, type Removed } from '../../ui/UndoLine';
 import { IChat } from '../../ui/icons';
 import { Avatar } from '../../collab/GroupSheet';
 import { changeId, type Member } from '../../collab/changes';
@@ -32,9 +34,13 @@ export function PlaceSocial({ placeId }: { placeId: string }) {
 }
 
 /** The comment thread for one place. */
-export function TalkSheet({ open = true, place, group: g, onClose }: { open?: boolean; place: Place; group: Group; onClose: () => void }) {
-  const [text, setText] = useState('');
-  const thread = g.state.comments.filter((c) => c.placeId === place.id);
+export function TalkSheet({ open = true, place, group: g, onClose }: { open?: boolean; place: Place; group: Group; /** unsaved: a comment was typed but not sent; it is kept */ onClose: (unsaved?: boolean) => void }) {
+  const draftKey = `talk:${g.session.code}:${place.id}`;
+  const [text, setText] = useState(() => readDraft<string>(draftKey) ?? '');
+  useEffect(() => keepDraft(draftKey, text.trim() ? text : undefined), [draftKey, text]);
+  // by the time they were written: one put back with Undo returns to its place
+  const thread = g.state.comments.filter((c) => c.placeId === place.id).sort((a, b) => a.at.localeCompare(b.at));
+  const [removed, setRemoved] = useState<Removed | null>(null);
   const send = () => {
     const t = text.trim();
     if (!t) return;
@@ -42,21 +48,21 @@ export function TalkSheet({ open = true, place, group: g, onClose }: { open?: bo
     setText('');
   };
   return (
-    <Sheet open={open} eyebrow="Comments" title={place.name} onClose={onClose}
+    <Sheet open={open} eyebrow="Comments" title={place.name} onClose={() => onClose(!!text.trim())}
       foot={<>
         <input className="talk-input" value={text} maxLength={500} placeholder="Add a comment" aria-label="Comment" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} />
         <button className="btn" disabled={!text.trim()} onClick={send}>Send</button>
       </>}>
       <div className="pad">
-        {thread.length ? (
+        {thread.length || removed ? (
           <ul className="thread">
-            {thread.map((c) => { const m = memberOf(g, c.author); return (
+            {withUndoLine(thread, removed, (c, i) => { const m = memberOf(g, c.author); return (
               <li key={c.id}>
                 {m && <Avatar m={m} size={24} />}
-                <div><b>{m?.name ?? 'Someone'}</b> <span className="note">{new Date(c.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><p>{c.text}</p></div>
-                {c.author === g.me.id && <button className="linkbtn" onClick={() => g.act({ kind: 'removeComment', id: c.id })}>Delete</button>}
+                <div><b>{m?.name ?? 'Someone'}</b> <span className="note">{new Date(c.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</span><p>{c.text}</p></div>
+                {c.author === g.me.id && <button className="linkbtn" data-removes={c.id} onClick={() => { g.act({ kind: 'removeComment', id: c.id }); setRemoved({ id: c.id, index: i, text: c.text, undo: () => g.act({ kind: 'comment', comment: c }) }); }}>Delete</button>}
               </li>
-            ); })}
+            ); }, (r) => <li key="undo" className="undo-row"><UndoLine removed={r} onClose={() => setRemoved(null)} /></li>)}
           </ul>
         ) : <p className="empty">No comments yet. Ask the group what they think.</p>}
       </div>

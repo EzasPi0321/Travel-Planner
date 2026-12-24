@@ -13,7 +13,8 @@ interface PlanControlsProps {
   trip: Trip;
   summary: ReturnType<typeof summarize> | null;
   onPlan: () => void;
-  onUndo: () => void;
+  /** take the last Auto-Plan back; missing when there is none to take back */
+  onUndo?: () => void;
   onWeight: (w: 0 | 1 | 2) => void;
   onAdd: () => void;
   onCopyItinerary?: () => void;
@@ -58,6 +59,8 @@ export const PlanControls = memo(function PlanControls({
           <IPlus />Add place
         </button>
       </div>
+      {/* outside the folded line below: on a phone an Undo in there is an Undo nobody finds */}
+      {onUndo && <button type="button" className="linkbtn plan-undo" onClick={onUndo}>Undo Auto-plan</button>}
       {!hasStops && pace}
       {(summary || hasStops) && (
       <details className="totals" open={roomy}>
@@ -74,7 +77,6 @@ export const PlanControls = memo(function PlanControls({
                   ? `${summary.pass.best.label} (−¥${summary.pass.save.toLocaleString()})`
                   : `IC ~¥${summary.pass.payg.toLocaleString()}`}
               </span>
-              <button className="linkbtn" onClick={onUndo}>Undo</button>
             </div>
           ) : <span />}
           {hasStops && exportItems.length > 0 && (

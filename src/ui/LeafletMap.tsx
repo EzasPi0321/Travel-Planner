@@ -37,7 +37,7 @@ function Picker({ onPick }: { onPick?: (p: LatLng) => void }) {
 
 export default function LeafletMap({ pins, resolved, onPick, onPin, onHover, fitKey }: {
   pins: Pin[];
-  resolved: { id: string; color: string; dashed?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
+  resolved: { id: string; color: string; dashed?: boolean; flight?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
   onPick?: (p: LatLng) => void;
   onPin?: (id: string) => void;
   onHover?: (id: string | null) => void;
@@ -51,11 +51,11 @@ export default function LeafletMap({ pins, resolved, onPick, onPin, onHover, fit
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         maxZoom={18}
       />
-      {resolved.filter((l) => !l.dimmed).map((l) => (
+      {resolved.filter((l) => !l.dimmed && !l.flight).map((l) => (
         <Polyline key={`${l.id}-halo`} positions={l.geo.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: '#FFFFFF', weight: l.dashed ? 5 : 6.5, opacity: 0.9, dashArray: l.dashed ? '2 8' : undefined, lineCap: 'round' }} interactive={false} />
       ))}
       {resolved.map((l) => (
-        <Polyline key={l.id} positions={l.geo.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: l.color, weight: l.dimmed ? 2.5 : (l.dashed ? 3 : 4), opacity: l.dimmed ? 0.16 : 0.92, dashArray: l.dashed ? '2 8' : undefined, lineCap: 'round' }} interactive={false} />
+        <Polyline key={l.id} positions={l.geo.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: l.flight ? '#5B6270' : l.color, weight: l.flight ? 2 : l.dimmed ? 2.5 : (l.dashed ? 3 : 4), opacity: l.dimmed ? 0.16 : 0.92, dashArray: l.flight ? '10 6' : l.dashed ? '2 8' : undefined, lineCap: 'round' }} interactive={false} />
       ))}
       {resolved.flatMap((l) => l.geo.connectors.map((c, idx) => (
         <Polyline key={`${l.id}-conn-${idx}`} positions={c.map((p) => [p.lat, p.lng])} pathOptions={{ color: l.color, weight: 2.5, opacity: l.dimmed ? 0.16 : 0.78, dashArray: '2 6', lineCap: 'round' }} interactive={false} />
@@ -64,7 +64,7 @@ export default function LeafletMap({ pins, resolved, onPick, onPin, onHover, fit
         <CircleMarker key={`${l.id}-st-${st.id}`} center={[st.lat, st.lng]} radius={3.5} pathOptions={{ color: l.color, weight: 2, fillColor: '#FFFFFF', fillOpacity: 1, opacity: l.dimmed ? 0.2 : 1 }} interactive={false} />
       )))}
       {pins.map((p) => (
-        <Marker key={p.id} position={[p.pos.lat, p.pos.lng]} icon={icons.get(p.id)!} zIndexOffset={p.hot ? 900 : p.dimmed ? -100 : 0} interactive={!onPick}
+        <Marker key={p.id} position={[p.pos.lat, p.pos.lng]} icon={icons.get(p.id)!} zIndexOffset={p.hot ? 900 : p.dimmed ? -100 : 0} interactive={!onPick} keyboard={false} alt=""
           eventHandlers={onPick ? undefined : {
             click: () => onPin?.(p.id),
             mouseover: () => onHover?.(p.id),

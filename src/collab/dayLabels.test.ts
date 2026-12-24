@@ -1,8 +1,8 @@
 // Name a day ("Day 8 · Kyoto"), shared with the group.
 import { describe, expect, it } from 'vitest';
 import { applyAll, diffTrips, envelope, startShared, type Member } from './changes';
-import { checkChange } from './schema';
-import { setDayLabel, shiftTripDates } from '../plan/trip';
+import { checkChange, checkTrip, DAY_LABEL_MAX, tripProblem } from './schema';
+import { setDayLabel, shiftTripDates, swapDays } from '../plan/trip';
 import { seedTrip } from '../data/seed';
 
 const member = (id: string): Member => ({ id, name: id, color: '#000000', joinedAt: '2026-11-28T00:00:00Z' });
@@ -13,7 +13,7 @@ describe('day names', () => {
     const t = seedTrip();
     const named = setDayLabel(t, t.start, '  Kyoto   day ');
     expect(named.dayLabels).toEqual({ [t.start]: 'Kyoto day' });
-    expect(setDayLabel(t, t.start, 'x'.repeat(60)).dayLabels?.[t.start]).toHaveLength(40);
+    expect(setDayLabel(t, t.start, 'x'.repeat(200)).dayLabels?.[t.start]).toHaveLength(DAY_LABEL_MAX);
     const cleared = setDayLabel(named, t.start, '   ');
     expect(cleared.dayLabels).toBeUndefined();
   });
@@ -36,5 +36,27 @@ describe('day names', () => {
     const t = setDayLabel(seedTrip(), seedTrip().start, 'Kyoto');
     const shifted = shiftTripDates(t, nextDay(t.start, 2), nextDay(t.end, 2));
     expect(shifted.dayLabels).toEqual({ [nextDay(t.start, 2)]: 'Kyoto' });
+  });
+
+  // the real trip has two names of 53 characters: it could not be shared or saved, and swapping such a day lost its name
+  const LONG = 'Tokyo · Free day (friends’ choice — shopping & chill)';
+  it('DL4 a long name can be typed, shared with the trip, and swapped to another day in a group', () => {
+    const t = setDayLabel(seedTrip(), seedTrip().start, LONG);
+    expect(t.dayLabels).toEqual({ [t.start]: LONG });
+    expect(checkTrip(t)).toBeTruthy();
+    const d2 = nextDay(t.start);
+    const s0 = applyAll(startShared(t), [envelope('dan', { kind: 'join', member: member('dan') })]);
+    const swap = diffTrips(s0.trip, swapDays(s0.trip, t.start, d2)).map((c) => envelope('dan', c));
+    expect(swap.filter((e) => !checkChange(e.change))).toEqual([]);
+    expect(applyAll(s0, swap).trip.dayLabels).toEqual({ [d2]: LONG });
+  });
+
+  it('DL5 a trip that is refused says which part to fix', () => {
+    const t = seedTrip();
+    expect(tripProblem(t)).toBe('');
+    expect(tripProblem({ ...t, dayLabels: { '2027-03-31': 'x'.repeat(81) } })).toBe('The name of Wed, 31 Mar is too long. Shorten it to 80 characters or fewer, then try again.');
+    expect(tripProblem({ ...t, places: [{ ...t.places[0], name: 'Ramen', lat: 999 }] })).toContain('the place “Ramen”');
+    expect(tripProblem(undefined)).toBe('Missing valid trip');
+    expect(tripProblem({ ...t, weight: 9 })).toBe('Missing valid trip');
   });
 });

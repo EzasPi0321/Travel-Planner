@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '../ui/Sheet';
+import { keepDraft, readDraft } from '../ui/drafts';
 import { ICopy, ICheck, ILink } from '../ui/icons';
 import { moneyLines } from './groupMoney';
-import { activeMembers, adminsOf, COLOR_NAMES, MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
+import { fmtAud } from '../features/expenses/money';
+import { activeMembers, adminsOf, COLOR_NAMES, guestName, memberColor, MEMBER_COLORS, type Envelope, type Member, type SharedState } from './changes';
 import { deviceLink, isLoopback, newProfile, pickColor, reachableLink, serverAlive, serverLanUrl, type Group, type Profile } from './useGroup';
 import { copyTextFallback } from '../utils/clipboard';
 import { DatePoll } from '../features';
-import type { ISODate } from '../types';
+import type { ISODate, Trip } from '../types';
+import { RestorePoints } from './RestorePoints';
+import { onHostedSite } from '../hosted';
 
 /** One line per change for the activity list, in the words of the person who made it. */
 export function describe(e: Envelope, s: SharedState): string {
@@ -26,13 +30,15 @@ export function describe(e: Envelope, s: SharedState): string {
     case 'meta': return metaText(who, c.patch);
     case 'addBookings': return `${who} added ${c.bookings.length > 1 ? `${c.bookings.length} bookings` : `a booking: ${c.bookings[0]?.title ?? ''}`}`;
     case 'removeBooking': return `${who} removed a booking`;
+    case 'updateBooking': return `${who} changed ${c.booking.title}`;
     case 'vote': return c.on ? `${who} voted for ${place(c.placeId)}` : `${who} took back a vote`;
     case 'comment': return `${who} commented on ${place(c.comment.placeId)}`;
     case 'removeComment': return `${who} deleted a comment`;
-    case 'addExpense': return `${who} logged ${c.expense.what}`;
+    case 'addExpense': return c.expense.paid ? `${who} marked ${fmtAud(c.expense.amount * 100)} from ${payer(s, c.expense.paidBy)} to ${payer(s, c.expense.split[0])} as paid` : `${who} logged ${c.expense.what}`;
+    case 'updateExpense': return `${who} changed the cost ${c.expense.what}`;
     case 'removeExpense': return `${who} deleted a cost`;
     case 'rates': return `${who} changed exchange rates`;
-    case 'addTodo': return `${who} added "${c.todo.text}" to the checklist`;
+    case 'addTodo': return c.todo.back ? `${who} put "${c.todo.text}" back on the checklist` : `${who} added "${c.todo.text}" to the checklist`;
     case 'setTodo': return c.done ? `${who} ticked off a checklist item` : `${who} unticked a checklist item`;
     case 'removeTodo': return `${who} removed a checklist item`;
     case 'datePoll': return `${who} updated their available dates`;
@@ -97,6 +103,8 @@ export function activityLines(s: SharedState, max = 12): { id: string; author: s
   return out.slice(0, max).map(({ moves: _m, plan: _p, ...line }) => line);
 }
 
+/** who paid or was paid: a member, or a traveller not in the app */
+const payer = (s: SharedState, id: string) => (id.startsWith('guest-') ? guestName(s, id) : memberName(s, id));
 const memberName = (s: SharedState, id: string) => s.members.find((m) => m.id === id)?.name ?? 'someone';
 
 const ago = (iso: string) => {
@@ -105,19 +113,20 @@ const ago = (iso: string) => {
 };
 
 export function Avatar({ m, size = 26, me = false }: { m: Pick<Member, 'name' | 'color'>; size?: number; me?: boolean }) {
-  const initials = m.name.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
-  return <span className="avatar" title={me ? `${m.name} (you)` : m.name} style={{ width: size, height: size, background: m.color, fontSize: size * 0.4 }}>{initials}</span>;
+  const initials = m.name.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, size < 22 ? 1 : 2).toUpperCase() || '?';
+  return <span className="avatar" title={me ? `${m.name} (you)` : m.name} style={{ width: size, height: size, background: memberColor(m.color), fontSize: Math.max(11, size * 0.4) }}>{initials}</span>;
 }
 
 export function ProfileFields({ name, color, taken, onName, onColor }: { name: string; color: string; taken: string[]; onName: (v: string) => void; onColor: (c: string) => void }) {
+  const mine = memberColor(color), used = taken.map(memberColor);
   return (
     <>
       <label className="fr"><span>Your name</span><input value={name} maxLength={40} autoComplete="nickname" placeholder="What friends call you" onChange={(e) => onName(e.target.value)} /></label>
       <div className="fr"><span>Colour</span>
         <div className="swatches" role="radiogroup" aria-label="Your colour">
           {MEMBER_COLORS.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={`${COLOR_NAMES[c] ?? 'Colour'}${taken.includes(c) ? ', taken by a friend' : ''}`}
-              className={`swatch ${color === c ? 'on' : ''} ${taken.includes(c) ? 'taken' : ''}`} style={{ background: c }} onClick={() => onColor(c)} />
+            <button key={c} type="button" role="radio" aria-checked={mine === c} aria-label={`${COLOR_NAMES[c] ?? 'Colour'}${used.includes(c) ? ', taken by a friend' : ''}`}
+              className={`swatch ${mine === c ? 'on' : ''} ${used.includes(c) ? 'taken' : ''}`} style={{ background: c }} onClick={() => onColor(c)} />
           ))}
         </div>
       </div>
@@ -132,10 +141,12 @@ interface Props {
   onStart: (serverUrl: string, p: Profile) => Promise<void>;
   onRename: (p: Profile) => void;
   onApplyDates?: (start: ISODate, end: ISODate) => void;
+  /** put the trip back to an earlier version; `when` names it */
+  onRestore?: (old: Trip, when: string) => void;
 }
 
-export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultServer, onStart, onRename, onApplyDates }: Props) {
-  const [name, setName] = useState(me?.name ?? '');
+export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultServer, onStart, onRename, onApplyDates, onRestore }: Props) {
+  const [name, setName] = useState(me?.name || (group ? '' : readDraft<string>('group-name') ?? ''));
   const [color, setColor] = useState(me?.color ?? MEMBER_COLORS[0]);
   const [server, setServer] = useState(group?.session.serverUrl ?? defaultServer);
   const [alive, setAlive] = useState<boolean | null>(null);
@@ -151,6 +162,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
   const [relink, setRelink] = useState<'' | 'ask' | 'busy' | 'done'>('');
   const [relinkErr, setRelinkErr] = useState('');
   const linkRef = useRef<HTMLInputElement>(null);
+  const hosted = onHostedSite();
   /** the trip server's Wi-Fi address, for links made on this computer's own address */
   const [lanUrl, setLanUrl] = useState('');
   // before a group exists, ask the server being offered; after, the group's own server
@@ -180,15 +192,22 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
           catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
         }}>{busy ? 'Starting…' : 'Start and get a link'}</button>}>
         <div className="pad">
-          <ProfileFields name={name} color={color} taken={[]} onName={setName} onColor={setColor} />
-          <label className="fr"><span>Server</span><input value={server} spellCheck={false} onChange={(e) => setServer(e.target.value)} /></label>
-          <p className={`note ${alive && (lanUrl || !/^https?:\/\/(localhost|127\.|\[::1\])/i.test(server)) ? 'ok-note' : ''}`} role="status">
-            {alive === null ? 'Checking the server…'
-              : !alive ? 'No server answers at this address. Start the trip server on the computer that hosts the trip.'
-              : /^https?:\/\/(localhost|127\.|\[::1\])/i.test(server)
-                ? (lanUrl ? `Server found. Friends get a link at ${lanUrl}${lanUrl.startsWith('https:') ? ', which works anywhere' : ', on the same Wi-Fi'}.` : 'Server found, but it only reaches this computer. Start it with npm run friends (same Wi-Fi) or npm run anywhere (anywhere) so friends can open your link.')
-                : 'Server found.'}
+          <ProfileFields name={name} color={color} taken={[]} onName={(n) => { setName(n); keepDraft('group-name', n || undefined); }} onColor={setColor} />
+          {hosted ? alive === false && <p className="note" role="status" style={{ color: 'var(--err)' }}>Can't reach the site right now. Try again in a moment.</p> : <>
+          {/* someone running the app at home sees whether friends can reach it; the address itself is under Advanced */}
+          <p className={`note ${alive && (lanUrl || !isLoopback(server)) ? 'ok-note' : ''}`} role="status">
+            {alive === null ? 'Checking the connection…'
+              : !alive ? 'The trip server is not answering. Start it on the computer that hosts the trip.'
+              : isLoopback(server)
+                ? (lanUrl ? `Ready. Friends get a link that works ${lanUrl.startsWith('https:') ? 'anywhere' : 'on the same Wi-Fi'}.` : 'For now the link only opens on this computer. How to share it with friends is under Advanced.')
+                : 'Ready.'}
           </p>
+          <details className="advanced" open={alive === false || undefined}>
+            <summary>Advanced</summary>
+            <label className="fr"><span>Server</span><input value={server} spellCheck={false} onChange={(e) => setServer(e.target.value)} /></label>
+            {isLoopback(server) && !lanUrl && <p className="note">Start the server with npm run friends (same Wi-Fi) or npm run anywhere (any connection) so friends can open your link.</p>}
+          </details>
+          </>}
           {err && <div className="notes"><p>{err}</p></div>}
           <p className="note" style={{ marginTop: 10 }}>Anyone with the link can edit this trip.</p>
         </div>
@@ -226,9 +245,10 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
         </div>
         {copied === 'manual' && <p className="note" role="status" style={{ color: 'var(--err)' }}>This browser would not copy the link. Press and hold the link above, then choose Copy.</p>}
         <p className="note">{localOnly
-          ? 'This link only opens on this computer. To invite friends, start the trip server with npm run friends, then open Plan with friends again.'
-          : 'Anyone with this link can see and edit the trip. Keep the trip server running while you plan.'}</p>
-        {!group.online && <div className="notes"><p>Can't reach the server. Your changes are kept on this device and sent when it is back{group.pending ? ` (${group.pending} waiting)` : ''}.</p></div>}
+          ? 'For now this link only opens on this computer. How to share it with friends is under Advanced.'
+          : `Anyone with this link can see and edit the trip.${hosted ? '' : ' Keep the trip server running while you plan.'}`}</p>
+        {localOnly && <details className="advanced"><summary>Advanced</summary><p className="note">Start the app with npm run friends (same Wi-Fi) or npm run anywhere (any connection), then open Plan with friends again.</p></details>}
+        {!group.online && <div className="notes"><p>Can't reach {hosted ? 'the site' : 'the trip server'}. Your changes are kept on this device and sent when it is back{group.pending ? ` (${group.pending} waiting)` : ''}.</p></div>}
 
         <h2>People</h2>
         <ul className="members">
@@ -280,7 +300,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
             end={group.state.trip.end}
             meId={group.me.id}
             members={people}
-            places={group.state.trip.places}
+            trip={group.state.trip}
             poll={group.state.datePoll ?? {}}
             onVote={(dates) => group.act({ kind: 'datePoll', dates })}
             onApplyDates={(start, end) => { onApplyDates?.(start, end); }}
@@ -309,10 +329,12 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
         {recent.length ? (
           <ul className="activity">
             {recent.map((e) => { const m = group.state.members.find((x) => x.id === e.author); return (
-              <li key={e.id}><span className="dot" style={{ background: m?.color ?? '#999' }} /><span>{e.text}</span><span className="note">{ago(e.at)}</span></li>
+              <li key={e.id}><span className="dot" style={{ background: m ? memberColor(m.color) : '#999' }} /><span>{e.text}</span><span className="note">{ago(e.at)}</span></li>
             ); })}
           </ul>
         ) : <p className="empty">Nothing yet.</p>}
+
+        {iAmAdmin && onRestore && <RestorePoints group={group} onRestore={onRestore} />}
 
         <h2>Leave</h2>
         {leaving ? (
@@ -332,17 +354,17 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   onRetry?: () => void; error: string; asMember?: string;
 }) {
   const people = preview ? activeMembers(preview) : [];
-  const taken = people.map((m) => m.color);
+  const taken = people.map((m) => memberColor(m.color));
   const removedSelf = !!(asMember && preview?.removed?.includes(asMember));
   const canReuseMe = !!(me && !preview?.removed?.includes(me.id));
   const [name, setName] = useState(me?.name ?? '');
-  const [color, setColor] = useState(me?.color && !taken.includes(me.color) ? me.color : pickColor(taken));
+  const [color, setColor] = useState(me?.color && !taken.includes(memberColor(me.color)) ? me.color : pickColor(taken));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   useEffect(() => {
     if (!preview) return;
-    const activeColors = activeMembers(preview).map((m) => m.color);
-    if (!me || preview.removed?.includes(me.id)) setColor((cur) => (activeColors.includes(cur) ? pickColor(activeColors) : cur));
+    const activeColors = activeMembers(preview).map((m) => memberColor(m.color));
+    if (!me || preview.removed?.includes(me.id)) setColor((cur) => (activeColors.includes(memberColor(cur)) ? pickColor(activeColors) : cur));
   }, [preview, me]);
   // "Not you?" on a personal link: show the normal join form instead
   const [notMe, setNotMe] = useState(false);

@@ -4,6 +4,7 @@ import { GroupContext } from '../talk/PlaceTalk';
 import { changeId, type Todo } from '../../collab/changes';
 import { Avatar } from '../../collab/GroupSheet';
 import { ICheck, IX } from '../../ui/icons';
+import { UndoLine, withUndoLine, type Removed } from '../../ui/UndoLine';
 
 const KEY = 'travel-planner.todos.v1';
 /** Common things to sort out before a Japan trip; one tap adds one. */
@@ -26,23 +27,30 @@ export function Checklist() {
     setText('');
   };
   const toggle = (x: Todo) => { if (g) g.act({ kind: 'setTodo', id: x.id, done: !x.done }); else setOwn(own.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y))); };
-  const remove = (x: Todo) => { if (g) g.act({ kind: 'removeTodo', id: x.id }); else setOwn(own.filter((y) => y.id !== x.id)); };
+  const [removed, setRemoved] = useState<Removed | null>(null);
+  const remove = (x: Todo, index: number) => {
+    if (g) g.act({ kind: 'removeTodo', id: x.id }); else setOwn(own.filter((y) => y.id !== x.id));
+    setRemoved({ id: x.id, index, text: x.text, undo: () => {
+      if (g) g.act({ kind: 'addTodo', todo: { id: x.id, text: x.text, back: { index, done: x.done, addedBy: x.addedBy, ...(x.doneBy ? { doneBy: x.doneBy } : {}) } } });
+      else setOwn((cur) => (cur.some((y) => y.id === x.id) ? cur : [...cur.slice(0, index), x, ...cur.slice(index)]));
+    } });
+  };
   const left = todos.filter((x) => !x.done).length;
   const who = (id?: string) => g?.state.members.find((m) => m.id === id);
 
   return (
     <section className="checklist" aria-label="Before you go">
       <h2 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>Before you go<span className="note">{todos.length ? `${left} left` : ''}</span></h2>
-      {todos.length > 0 && (
+      {(todos.length > 0 || removed) && (
         <ul className="todos">
-          {todos.map((x) => { const by = who(x.doneBy); return (
+          {withUndoLine(todos, removed, (x, i) => { const by = who(x.doneBy); return (
             <li key={x.id} className={x.done ? 'done' : ''}>
               <button className="tick" role="checkbox" aria-checked={x.done} aria-label={x.text} onClick={() => toggle(x)}>{x.done && <ICheck />}</button>
               <span className="t">{x.text}</span>
               {x.done && by && <span className="note by-done"><Avatar m={by} size={16} />{by.id === me ? 'you' : by.name}</span>}
-              <button className="xbtn" aria-label={`Remove ${x.text}`} onClick={() => remove(x)}><IX /></button>
+              <button className="xbtn" aria-label={`Remove ${x.text}`} data-removes={x.id} onClick={() => remove(x, i)}><IX /></button>
             </li>
-          ); })}
+          ); }, (r) => <li key="undo" className="undo-row"><UndoLine removed={r} onClose={() => setRemoved(null)} /></li>)}
         </ul>
       )}
       <div className="input-box">

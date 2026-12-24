@@ -3,10 +3,12 @@
 // changes again, instead of quietly keeping its newer copy while friends edit the older one.
 import type { Envelope, SharedState } from './changes';
 
-/** Is `older` simply an earlier answer from the same server (every change it has, `newer` has too, in the same order)? */
-function isPrefix(older: string[], newer: string[]): boolean {
-  if (older.length > newer.length) return false;
-  for (let i = older.length - 1; i >= 0; i--) if (older[i] !== newer[i]) return false;
+/** Do both copies come from the same history: the same change at every version both of them list? The newest id belongs
+ *  to `version` and each one before it to the version before; a phone is only sent the newest part of the list. */
+function sameHistory(a: SharedState, b: SharedState): boolean {
+  const idAt = (s: SharedState, v: number) => s.applied[s.applied.length - 1 - (s.version - v)];
+  const from = Math.max(a.version - a.applied.length, b.version - b.applied.length) + 1;
+  for (let v = Math.min(a.version, b.version); v >= from; v--) if (idAt(a, v) !== idAt(b, v)) return false;
   return true;
 }
 
@@ -28,15 +30,11 @@ export interface Reconciled {
  *   trip. Take the server's copy and send our own lost changes again on top of it.
  */
 export function reconcile(cur: SharedState | null, server: SharedState, me: string | undefined): Reconciled {
-  if (!cur || server.version >= cur.version && cur.applied.every((id, i) => server.applied[i] === id)) {
-    return { state: server, resend: [], wentBack: false };
-  }
+  const same = !cur || sameHistory(server, cur);
+  if (!cur || (same && server.version >= cur.version)) return { state: server, resend: [], wentBack: false };
   const has = new Set(server.applied);
-  const missing = cur.applied.some((id) => !has.has(id));
-  if (!missing) return { state: cur.version > server.version ? cur : server, resend: [], wentBack: false };
   const resend = me
     ? cur.recent.filter((e) => e.author === me && !has.has(e.id) && e.change.kind !== 'join')
     : [];
-  const wentBack = !isPrefix(server.applied, cur.applied);
-  return { state: wentBack || server.version >= cur.version ? server : cur, resend, wentBack };
+  return { state: same ? cur : server, resend, wentBack: !same };
 }

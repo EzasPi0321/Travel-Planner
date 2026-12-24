@@ -17,6 +17,8 @@ export function tripDays(start: ISODate, end: ISODate): ISODate[] {
 export const fmtDay = (iso: ISODate) => D(iso).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const toMin = (t: HM) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 export const toHM = (m: number): HM => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+/** A time on the clock: a late night's 25:30 reads 01:30. */
+export const clockHM = (m: number): HM => toHM(((m % 1440) + 1440) % 1440);
 /** "45m" under an hour, "1h 05m" from an hour up: short enough for a day header. */
 /** One way to write a length of time everywhere: "45 min", "1h", "1h 05m" */
 export const dur = (m: number) => {

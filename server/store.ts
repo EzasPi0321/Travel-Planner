@@ -9,6 +9,13 @@ export interface StoredTrip {
   trip: Trip;
   forwardedLog: { at: string; subject: string; added: number; skipped: number }[];
   updatedAt: string;
+  /** solo trips: goes up by one each time the trip here changes, by a device or by a forwarded email */
+  rev?: number;
+  /** solo trips: the rev of the last save from a device, and which device it was */
+  savedRev?: number;
+  savedBy?: string;
+  /** solo trips: bookings that came by email, with the rev they came in at, until a device has them */
+  emailed?: { id: string; rev: number }[];
   /** set when the trip is shared with friends: the change log's current state */
   shared?: SharedState;
   /** hash of each member's secret, so a change can only be sent as yourself */
@@ -53,7 +60,8 @@ export function createFileStore(filePath: string): TripStore {
   }
   const flush = () => {
     mkdirSync(dirname(filePath), { recursive: true });
-    writeDurably(filePath, JSON.stringify([...map.values()], null, 2));
+    // no indentation: this file is written on every change, and the spaces were a third of it
+    writeDurably(filePath, JSON.stringify([...map.values()]));
   };
   return {
     get: (id) => map.get(id),

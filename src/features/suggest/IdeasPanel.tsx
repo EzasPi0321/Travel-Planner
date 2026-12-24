@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 import type { Place, Trip } from '../../types';
 import { cityName, hoursText } from '../../dates';
 import { Spinner } from '../../ui/icons';
+import { UndoLine, type Removed } from '../../ui/UndoLine';
 import { useDelayedBusy } from '../../ui/motion';
 import { aiCityIdeas, avoidedKinds, PASS_REASONS, type Idea } from './cityIdeas';
 import { GroupContext } from '../talk/PlaceTalk';
@@ -65,10 +66,18 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
     setText('');
     setAddingCity(false);
   };
-  const removeCity = (c: string) => onTrip((t) => {
-    const rest = (t.cities?.length ? t.cities : impliedCities(t)).filter((x) => x !== c);
-    return { ...t, cities: rest.length ? rest : undefined };
-  });
+  const [removed, setRemoved] = useState<Removed | null>(null);
+  const removeCity = (c: string) => {
+    const index = cities.indexOf(c);
+    onTrip((t) => {
+      const rest = (t.cities?.length ? t.cities : impliedCities(t)).filter((x) => x !== c);
+      return { ...t, cities: rest.length ? rest : undefined };
+    });
+    setRemoved({ id: c, index, text: cityName(c), undo: () => onTrip((t) => {
+      const now = t.cities ?? [];
+      return now.includes(c) ? t : { ...t, cities: [...now.slice(0, index), c, ...now.slice(index)] };
+    }) });
+  };
   const ask = async () => {
     if (!apiKey || !cities.length) return;
     setBusy(true); setErr('');
@@ -91,7 +100,7 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
       <div className="sh-sub">Ideas for your cities</div>
       <div className="samples" style={{ marginTop: 6 }}>
         {cities.map((c) => (
-          <button key={c} type="button" className="chip active-chip" aria-label={`Remove ${c}`} onClick={() => removeCity(c)}>{cityName(c)} ×</button>
+          <button key={c} type="button" className="chip active-chip" aria-label={`Remove ${c}`} data-removes={c} onClick={() => removeCity(c)}>{cityName(c)} ×</button>
         ))}
         {fromPlaces.slice(0, 4).map((c) => (
           <button key={c} type="button" className="chip" onClick={() => addCity(c)}>+ {c}</button>
@@ -100,6 +109,7 @@ export function CityIdeas({ trip, apiKey, onAdd, onTrip }: Props) {
           <button type="button" className="chip" onClick={() => setAddingCity(true)}>+ City</button>
         )}
       </div>
+      {removed && !cities.includes(removed.id) && <UndoLine removed={removed} onClose={() => setRemoved(null)} />}
       {addingCity && (
         <div className="input-box" style={{ marginTop: 8 }}>
           <input autoFocus

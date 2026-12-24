@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { addDays, fmtDay } from '../../dates';
-import type { ISODate, Place } from '../../types';
+import type { ISODate, Trip } from '../../types';
+import { datesQuestion, lostText, moveDates } from '../../ui/TripDates';
 import { bestDateWindow, type Member } from '../../collab/changes';
 
 interface Props {
@@ -8,13 +9,14 @@ interface Props {
   end: ISODate;
   meId: string;
   members: Member[];
-  places?: Place[];
+  /** the trip these dates would move: what it would lose is said before anything changes */
+  trip: Trip;
   poll: Record<string, ISODate[]>;
   onVote: (dates: ISODate[]) => void;
   onApplyDates: (start: ISODate, end: ISODate) => void;
 }
 
-export function DatePoll({ start, end, meId, members, places = [], poll, onVote, onApplyDates }: Props) {
+export function DatePoll({ start, end, meId, members, trip, poll, onVote, onApplyDates }: Props) {
   const [offsetDays, setOffsetDays] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const mine = useMemo(() => new Set(poll[meId] ?? []), [poll, meId]);
@@ -43,12 +45,7 @@ export function DatePoll({ start, end, meId, members, places = [], poll, onVote,
   const voters = Object.keys(poll).filter((id) => (poll[id] ?? []).some((d) => visibleSet.has(d))).length;
   const enoughVoters = members.length <= 1 ? voters >= 1 : voters >= 2;
 
-  const ticketWarnings = useMemo(() => {
-    if (!best) return [];
-    return places
-      .filter((p) => p.fixed && (p.fixed.date < best.start || p.fixed.date > best.end))
-      .map((p) => `${p.name} ticket (${fmtDay(p.fixed!.date)}) moves to wishlist`);
-  }, [best, places]);
+  const change = useMemo(() => (best && confirming ? moveDates(trip, best.start, best.end) : null), [best, confirming, trip]);
 
   const toggle = (d: ISODate) => {
     const next = new Set(mine);
@@ -97,14 +94,14 @@ export function DatePoll({ start, end, meId, members, places = [], poll, onVote,
         <div className="banner">
           <span>
             Best {tripLen}-day overlap: <b>{fmtDay(best.start)} – {fmtDay(best.end)}</b> ({best.minCount}/{members.length} free every day)
-            {confirming && ticketWarnings.length > 0 && <>. {ticketWarnings.join('; ')}</>}
+            {change && <>. {datesQuestion(change)}{change.lost > 0 && <b> {lostText(change.lost)}</b>}</>}
           </span>
           {best.start === start && best.end === end ? (
             <span className="note">These are the trip dates ✓</span>
           ) : confirming ? (
             <>
-              <button type="button" className="linkbtn" onClick={() => { onApplyDates(best.start, best.end); setConfirming(false); }}>Confirm</button>
-              <button type="button" className="linkbtn" onClick={() => setConfirming(false)}>Cancel</button>
+              <button type="button" className="linkbtn" onClick={() => { onApplyDates(best.start, best.end); setConfirming(false); }}>Move the trip</button>
+              <button type="button" className="linkbtn" onClick={() => setConfirming(false)}>Keep {fmtDay(start)} – {fmtDay(end)}</button>
             </>
           ) : (
             <button type="button" className="linkbtn" onClick={() => setConfirming(true)}>Use these dates</button>

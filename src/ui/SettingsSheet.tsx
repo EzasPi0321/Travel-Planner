@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { Trip } from '../types';
 import { Sheet } from './Sheet';
+import { onHostedSite } from '../hosted';
 import { Spinner } from './icons';
 import { useDelayedBusy } from './motion';
-import { AI_MODEL } from '../import/model';
 import { backupName, backupOf, readBackup } from '../collab/hostTrips';
-import { createSyncedTrip, joinSyncedTrip, pullSyncedTrip, saveSync, type SyncConfig } from '../sync';
+import { createSyncedTrip, joinSyncedTrip, saveBase, saveSync, type SyncConfig } from '../sync';
 
 const KEY = 'travel-planner.anthropic-key';
 const GKEY = 'travel-planner.google-key';
@@ -24,6 +24,8 @@ interface Props {
   onGoogleKey: (k: string) => void;
   sync: SyncConfig | null;
   onSync: (c: SyncConfig | null) => void;
+  /** one round of sync now: sends what changed here and brings in what changed elsewhere */
+  onSyncNow: () => Promise<void>;
   /** 'empty' starts a blank trip; 'sample' loads the Tokyo sample */
   onReset: (kind: 'empty' | 'sample') => void;
   onClose: () => void;
@@ -31,7 +33,7 @@ interface Props {
   groupServer?: string;
 }
 
-export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, sync, onSync, onReset, onClose, groupServer }: Props) {
+export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, sync, onSync, onSyncNow, onReset, onClose, groupServer }: Props) {
   const [key, setKey] = useState(loadKey());
   const [gKey, setGKey] = useState(loadGoogleKey());
   const [gSaved, setGSaved] = useState(false);
@@ -58,7 +60,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
   const loadBackup = async (f: File) => {
     const r = readBackup(await f.text());
     if ('error' in r) { setBackupMsg(r.error); return; }
-    const when = r.savedAt ? ` (saved ${new Date(r.savedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })})` : '';
+    const when = r.savedAt ? ` (saved ${new Date(r.savedAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })})` : '';
     if (!window.confirm(`Replace "${trip.name}" with the backup "${r.trip.name}"${when}? ${r.trip.places.length} places, ${r.trip.bookings.length} bookings.${groupServer ? ' This changes the trip for everyone in the group.' : ''}`)) return;
     onTrip(() => r.trip);
     setBackupMsg(`Loaded "${r.trip.name}".`);
@@ -76,12 +78,13 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
     return () => window.clearTimeout(t);
   }, [kSaved]);
 
+  const hosted = onHostedSite();
   const startSync = async () => {
     setSyncMsg(''); setSyncBusy(true);
     try {
       const r = await createSyncedTrip(serverUrl, trip);
       onSync({ serverUrl: serverUrl.trim().replace(/\/+$/, ''), tripId: r.id, inboundEmail: r.inboundEmail });
-      setSyncMsg(`Connected. Share code: ${r.id}${r.inboundEmail ? ` · Email: ${r.inboundEmail}` : ''}`);
+      setSyncMsg(`Saved online. Trip code: ${r.id}${r.inboundEmail ? ` · Email: ${r.inboundEmail}` : ''}`);
     } catch (e) { setSyncMsg((e as Error).message); }
     finally { setSyncBusy(false); }
   };
@@ -101,9 +104,8 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
     if (!sync) return;
     setSyncMsg(''); setSyncBusy(true);
     try {
-      const r = await pullSyncedTrip(sync);
-      onTrip(() => r.trip);
-      setSyncMsg(`Synced (${r.trip.bookings.length} booking${r.trip.bookings.length === 1 ? '' : 's'}).`);
+      await onSyncNow();
+      setSyncMsg('Up to date: this device has the latest trip.');
     } catch (e) { setSyncMsg((e as Error).message); }
     finally { setSyncBusy(false); }
   };
@@ -117,32 +119,36 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
 
         {groupServer ? (<>
         <h2>Sync</h2>
-        <p className="note">This trip is shared with your group through <b>{groupServer}</b>. Every change saves there for everyone. Plan with friends has the link and the people.</p>
+        <p className="note">This trip is shared with your group. Every change saves for everyone. Plan with friends has the link and the people.</p>
         </>) : (<>
-        <h2>Sync between your devices</h2>
-        <label className="fr"><span>Server URL</span><input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder="http://localhost:8787" /></label>
+        <h2>Your other devices</h2>
+        <p className="note">{sync ? 'This trip is saved online. To open it on another device, open the app there and enter this trip’s code under Advanced.' : 'This trip is on this device only.'}</p>
+        <details className="advanced">
+          <summary>Advanced</summary>
+        {!hosted && <label className="fr"><span>Server URL</span><input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder="http://localhost:8787" /></label>}
         {sync ? (
           <div className="card-b">
             <div className="note">Trip code: <b>{sync.tripId}</b>{sync.inboundEmail && <> · Forwarding: <b>{sync.inboundEmail}</b></>}</div>
             <div className="samples">
               <button type="button" className="ghost" disabled={syncBusy} onClick={pullNow}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Syncing…' : 'Sync now'}</button>
-              <button type="button" className="ghost" disabled={syncBusy} onClick={() => { saveSync(null); onSync(null); setSyncMsg('Disconnected'); }}>Disconnect</button>
+              <button type="button" className="ghost" disabled={syncBusy} onClick={() => { saveSync(null); saveBase(null); onSync(null); setSyncMsg('Disconnected'); }}>Disconnect</button>
             </div>
           </div>
         ) : (
           <>
             <div className="samples">
-              <button type="button" className="ghost" disabled={syncBusy} onClick={startSync}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Creating…' : 'Create sync code'}</button>
+              <button type="button" className="ghost" disabled={syncBusy} onClick={startSync}>{showSyncSpin && <Spinner />}{showSyncSpin ? 'Creating…' : 'Get a trip code'}</button>
             </div>
-            <div className="fr" style={{ marginTop: 8 }}><span>Join code</span>
+            <div className="fr" style={{ marginTop: 8 }}><span>Trip code</span>
               <div className="input-box">
                 <input value={joinCode} placeholder="ab12cd34" onChange={(e) => setJoinCode(e.target.value.trim())} onKeyDown={(e) => { if (e.key === 'Enter' && joinCode.trim() && !syncBusy) void joinSync(); }} />
-                <button type="button" className="in-btn" disabled={!joinCode.trim() || syncBusy} onClick={joinSync}>{showSyncSpin ? 'Joining' : 'Join'}</button>
+                <button type="button" className="in-btn" disabled={!joinCode.trim() || syncBusy} onClick={joinSync}>{showSyncSpin ? 'Opening' : 'Open'}</button>
               </div>
             </div>
           </>
         )}
         {syncMsg && <p className="note">{syncMsg}</p>}
+        </details>
         </>)}
 
         {/* keys are setup, not trip planning: folded away so a friend who joined is not asked for one */}
@@ -167,13 +173,13 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
             {kSaved && <span className="note ok-note" role="status">Saved</span>}
           </div>
         )}
-        <p className="note">Keys stay in this browser ({AI_MODEL}).</p>
+        <p className="note">Your key is saved only in this browser. What you ask Claude to do, such as reading an email you import, is sent to Anthropic.</p>
 
         </details>
 
         <h2>Backup</h2>
         <div className="samples">
-          <button type="button" className="ghost" onClick={saveBackup}>Save JSON backup</button>
+          <button type="button" className="ghost" onClick={saveBackup}>Save a backup</button>
           <label className="ghost file-btn">Load backup<input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadBackup(f); }} /></label>
         </div>
         {backupMsg && <p className="note" role="status">{backupMsg}</p>}
