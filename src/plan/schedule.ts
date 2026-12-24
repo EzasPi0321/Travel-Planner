@@ -146,6 +146,13 @@ export interface Row { place: Place; leg: Leg; arrive: number; start: number; en
 /** pre: on a move day, the ride to the new hotel first thing (drop the bags, then the day's stops) */
 export interface DaySim { date: ISODate; rows: Row[]; back: Leg | null; backAt: number; moveMin: number; yen: number; window: Window; ok: boolean; pre?: { leg: Leg; to: BasePoint; at: number } }
 
+/** A wait this long (for an evening place to open, say) is dead time nobody would stand around for. */
+export const LONG_WAIT = 60;
+/** A stop that does not work where it is: closed, late, or an hour's wait outside. A note such as "after the last train"
+ *  is advice, not trouble. The "This day no longer works" line goes by this too. */
+export const troubled = (date: ISODate) => (r: DaySim['rows'][number]): boolean =>
+  r.problems.some((x) => !ALERTS.has(x)) || (r.wait >= LONG_WAIT && !nightPlace(r.place) && r.place.fixed?.date !== date);
+
 /** A stop the traveller made for lunch: named "Lunch" ("Lunch", "Lunch · Kichijoji", "Nishiki Market food crawl
  *  (lunch)", "Ramen · lunch"). "After lunch" does not count. A place merely tagged as a food
  *  stop (a morning market) is not one: it only counts as lunch when the day is at it around lunchtime. */
@@ -312,6 +319,15 @@ function hotelStays(bookings: Booking[]): HotelStay[] {
 /** A day whose stops are mostly this far from its start point is in another city: with no hotel booked there it is
  *  never routed back (a Kyoto day is not a six-hour return trip from Tokyo); it starts at its first stop instead. */
 export const FAR_KM = 100;
+
+/** A day nobody is known to be in Japan for: everyone whose flights are booked has not landed yet or has flown home, and
+ *  no hotel covers it. Someone with no flight in or out entered does not make it a day to plan on. */
+export function outsideStay(t: Pick<Trip, 'bookings'>, date: ISODate): boolean {
+  const away = new Set((dayWindow(date, t.bookings).away ?? []).filter((a) => a.why === 'not-yet' || a.why === 'gone').map((a) => a.id));
+  if (!away.size || hotelStays(t.bookings).some((s) => s.checkin <= date && date <= s.checkout)) return false;
+  const people = [...new Set(t.bookings.flatMap((b) => b.who ?? []))];
+  return people.every((id) => away.has(id) || !t.bookings.some((b) => (!b.who || b.who.includes(id)) && b.kind === 'flight' && windowEvents(b).length));
+}
 
 type EndpointTrip = Pick<Trip, 'base' | 'dayBases' | 'bookings'> & Partial<Pick<Trip, 'days' | 'places'>>;
 export interface Endpoints {

@@ -7,7 +7,7 @@ import { addBookings, removeBooking, setDates, setDayLabel, setDayLock, setDayNo
 export interface Member { id: string; name: string; color: string; joinedAt: string }
 export interface Comment { id: string; placeId: string; author: string; text: string; at: string }
 export interface Todo { id: string; text: string; done: boolean; addedBy: string; doneBy?: string }
-export interface SharedExpense { id: string; what: string; amount: number; currency: 'JPY' | 'AUD' | 'USD'; paidBy: string; split: string[]; date: string; fx?: { aud: number; rate: number; on: string; live: boolean } }
+export interface SharedExpense { id: string; what: string; amount: number; currency: 'JPY' | 'AUD' | 'USD'; paidBy: string; split: string[]; date: string; fx?: { aud: number; rate: number; on: string; live: boolean }; paid?: true }
 
 /** Where a place sits: a day, the wishlist, or the did-not-fit list. */
 export type Bucket = ISODate | 'wish' | 'unplaced';
@@ -49,7 +49,7 @@ export type Change =
   /** the published rate for a cost that was logged offline: replaces the fallback rate, never a published one */
   | { kind: 'expenseFx'; id: string; fx: NonNullable<SharedExpense['fx']> }
   | { kind: 'rates'; rates: Partial<Record<'AUD' | 'USD', number>> }
-  | { kind: 'addTodo'; todo: Pick<Todo, 'id' | 'text'> }
+  | { kind: 'addTodo'; todo: Pick<Todo, 'id' | 'text'> & { /** put back with Undo: where it was, and as it was */ back?: { index: number } & Pick<Todo, 'done' | 'addedBy' | 'doneBy'> } }
   | { kind: 'setTodo'; id: string; done: boolean }
   | { kind: 'removeTodo'; id: string }
   | { kind: 'datePoll'; dates: ISODate[] }
@@ -292,7 +292,12 @@ export function applyChange(s: SharedState, e: Envelope): SharedState {
       const todos = s.todos ?? [];
       const text = c.todo.text.trim().slice(0, 120);
       if (!text || todos.some((x) => x.id === c.todo.id)) return s;
-      next.todos = [...todos, { id: c.todo.id, text, done: false, addedBy: e.author }];
+      const { back } = c.todo;
+      const todo: Todo = back
+        ? { id: c.todo.id, text, done: back.done, addedBy: back.addedBy, ...(back.done && back.doneBy ? { doneBy: back.doneBy } : {}) }
+        : { id: c.todo.id, text, done: false, addedBy: e.author };
+      const at = back ? back.index : todos.length;
+      next.todos = [...todos.slice(0, at), todo, ...todos.slice(at)];
       break;
     }
     case 'setTodo': {
@@ -449,9 +454,12 @@ export const changeId = () => `c-${Date.now().toString(36)}-${Math.random().toSt
 export const envelope = (author: string, change: Change): Envelope => ({ id: changeId(), author, at: new Date().toISOString(), change });
 
 /** Member colours, chosen to read on white and to differ from the day colours. */
-export const MEMBER_COLORS = ['#DB2777', '#EA580C', '#0D9488', '#7C3AED', '#CA8A04', '#0284C7', '#65A30D', '#475569'];
+export const MEMBER_COLORS = ['#C71E6B', '#C2410C', '#0F766E', '#7C3AED', '#A16207', '#0369A1', '#4D7C0F', '#475569'];
+/** The first set was too light for white letters. People who picked from it keep their colour, a shade darker. */
+const DARKER: Record<string, string> = { '#DB2777': '#C71E6B', '#EA580C': '#C2410C', '#0D9488': '#0F766E', '#CA8A04': '#A16207', '#0284C7': '#0369A1', '#65A30D': '#4D7C0F' };
+export const memberColor = (c: string) => DARKER[c.toUpperCase()] ?? c;
 /** what a screen reader says for each colour */
-export const COLOR_NAMES: Record<string, string> = { '#DB2777': 'Pink', '#EA580C': 'Orange', '#0D9488': 'Teal', '#7C3AED': 'Purple', '#CA8A04': 'Gold', '#0284C7': 'Blue', '#65A30D': 'Green', '#475569': 'Slate' };
+export const COLOR_NAMES: Record<string, string> = { '#C71E6B': 'Pink', '#C2410C': 'Orange', '#0F766E': 'Teal', '#7C3AED': 'Purple', '#A16207': 'Gold', '#0369A1': 'Blue', '#4D7C0F': 'Green', '#475569': 'Slate' };
 export type { LatLng };
 
 /** Find the best contiguous date window of exact length `targetDays` from a group's availability poll.

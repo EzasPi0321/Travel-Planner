@@ -8,7 +8,7 @@ import { keepSnapshot } from './snapshots';
 import { AI_MODEL } from '../src/import/model';
 import type { StoredTrip, TripStore } from './store';
 import { adminsOf, applyAll, applyNoting, envelope, forPhone, startShared, type Envelope, type Member } from '../src/collab/changes';
-import { checkEnvelope, checkTrip } from '../src/collab/schema';
+import { checkEnvelope, checkTrip, tripProblem } from '../src/collab/schema';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -332,7 +332,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
         const body = JSON.parse(await readBody(req) || '{}') as { trip?: unknown; member?: Member };
         // the starting trip goes to every friend who opens the link, so it is checked as strictly as a change
         const trip = checkTrip(body.trip);
-        if (!trip) return json(res, 400, { error: 'Missing valid trip' });
+        if (!trip) return json(res, 400, { error: tripProblem(body.trip) });
         if (!validMember(body.member)) return json(res, 400, { error: 'Pick a name (up to 40 characters) and a colour' });
         const id = newTripCode();
         const member = { id: body.member.id, color: body.member.color, name: body.member.name.trim(), joinedAt: new Date().toISOString() };
@@ -485,7 +485,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
         if (!hasRoom(store)) return json(res, 503, { error: 'Trip limit reached on this server' });
         const body = JSON.parse(await readBody(req) || '{}') as { trip?: unknown; id?: string };
         const trip = checkTrip(body.trip);
-        if (!trip) return json(res, 400, { error: 'Missing valid trip' });
+        if (!trip) return json(res, 400, { error: tripProblem(body.trip) });
         // The trip code is the key to the trip, so only the server makes it, from ~103 random bits; client-chosen codes are ignored.
         void body.id;
         const id = newTripCode();
@@ -514,7 +514,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
           if (!rateOk(req, 'save', 120, 60_000)) return json(res, 429, { error: 'Too many saves in a short time. Wait a moment.' });
           const body = JSON.parse(await readBody(req) || '{}') as { trip?: unknown; base?: unknown; device?: unknown };
           const trip = checkTrip(body.trip);
-          if (!trip) return json(res, 400, { error: 'Invalid trip payload' });
+          if (!trip) return json(res, 400, { error: tripProblem(body.trip) });
           // read again: an email may have arrived while the body did
           rec = store.get(id) ?? rec;
           const next = saveSolo(rec, trip, {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Trip } from '../types';
 import { groupClaude } from '../import/claudeClient';
 import { moneyLines } from './groupMoney';
-import { applyAll, diffTrips, envelope, MEMBER_COLORS, type Change, type Envelope, type SharedState } from './changes';
+import { applyAll, diffTrips, envelope, memberColor, MEMBER_COLORS, type Change, type Envelope, type SharedState } from './changes';
 import { reconcile } from './rollback';
 
 const PROFILE_KEY = 'travel-planner.profile.v1';
@@ -38,7 +38,7 @@ export function newProfile(name: string, color: string): Profile {
   return { id, name: name.trim().slice(0, 40), color };
 }
 export const saveProfile = (p: Profile) => write(PROFILE_KEY, p);
-export const pickColor = (taken: string[]) => MEMBER_COLORS.find((c) => !taken.includes(c)) ?? MEMBER_COLORS[0];
+export const pickColor = (taken: string[]) => MEMBER_COLORS.find((c) => !taken.some((t) => memberColor(t) === c)) ?? MEMBER_COLORS[0];
 
 export const norm = (u: string) => u.trim().replace(/\/+$/, '');
 /** The link a friend opens. Leaves out the server when the app and the server share an address. */

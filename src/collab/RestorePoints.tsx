@@ -38,7 +38,7 @@ export function whatComesBack(now: Trip, old: Trip): string[] {
   return out;
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const when = (iso: string) => new Date(iso).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function RestorePoints({ group, onRestore }: { group: Group; onRestore: (old: Trip, when: string) => void }) {
   const [points, setPoints] = useState<RestorePoint[] | null>(null);
@@ -76,7 +76,7 @@ export function RestorePoints({ group, onRestore }: { group: Group; onRestore: (
                   {changes.length ? <>
                     <p className="note">Bringing this version back changes the trip for everyone:</p>
                     <ul>{changes.map((c) => <li key={c}>{c}</li>)}</ul>
-                    <p className="note">Costs, comments and votes stay as they are now.</p>
+                    <p className="note">Costs and comments stay as they are.</p>
                     <button type="button" className="btn" onClick={() => onRestore(picked.trip, when(p.at))}>Bring this version back</button>
                   </> : <p className="note">This version is the same as the trip now.</p>}
                 </div>

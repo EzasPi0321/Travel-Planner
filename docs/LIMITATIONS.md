@@ -99,13 +99,13 @@ Status: **fixed** (in the working tree or deployed), **open** (still a limit), *
 - **Small tap targets.** fixed: every text link gets a finger-sized hit area on touch screens, layout unchanged.
 - **Day start showed "04:30 PM" on 12-hour phones.** fixed: a 24-hour list, 05:00 to 18:00 in quarter hours.
 - **"Balanced" read as part of the dates.** fixed: the date line shows only dates.
-- **Pins on top of each other on the all-days map.** fixed: crowded pins shrink to dots in their day colour; zooming
+- **Pins on top of each other on the all-days map.** fixed: crowded pins shrink to dots in the colour of their city (of their day, with one day picked); zooming
   in brings the numbers back.
 - **No quick way to today on a long trip.** fixed: a "Today" chip during the trip.
 - **The hotel form stayed open after leaving Bookings.** fixed: leaving the tab closes it.
 - **"Open on Sat" tags on stops with nothing wrong.** fixed: removed; tags only show something to act on.
-- **A day's ⋮ menu listed 24 "Swap with Day N" lines** on a 25-day trip, longer than a phone screen. fixed: the three
-  days either side, then "Swap with another day (18 more)…", which opens the menu again with every day.
+- **A day's ⋮ menu listed 24 "Swap with Day N" lines** on a 25-day trip, longer than a phone screen. fixed: one
+  line, "Swap with another day…", which opens the list of days.
 - **Scrolling a long day lost which day you were in.** fixed: a day's header stays at the top of the list while you
   are in that day, under the "what's next" row during the trip. Jumping to a day from a map chip no longer hides it
   under that row.

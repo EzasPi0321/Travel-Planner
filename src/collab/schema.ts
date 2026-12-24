@@ -2,6 +2,7 @@
 // refuses anything that fails it, so one bad change (a client bug, an old app version, a hostile member) can never
 // put a place with no position, an unknown field or a whole new trip into the group.
 import { z } from 'zod';
+import { fmtDay } from '../dates';
 
 const id = z.string().min(1).max(80);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -18,6 +19,9 @@ const named = z.object({ lat, lng, name: z.string().min(1).max(120) });
 
 /** The longest name a stop can have: the edit sheet refuses a longer one so it is never dropped without a word. */
 export const NAME_MAX = 120;
+/** The longest name a day can have. The name box, a change and a whole trip all use this one limit: when a longer name
+ *  got in, the trip could not be shared, and moving that day in a group lost its name. */
+export const DAY_LABEL_MAX = 80;
 
 const placeFields = {
   name: z.string().trim().min(1).max(NAME_MAX),
@@ -70,7 +74,7 @@ export const memberSchema = z.object({
 });
 
 const expenseSchema = z.object({ id, what: z.string().trim().min(1).max(120), amount: z.number().positive().max(100_000_000), currency: z.enum(['JPY', 'AUD', 'USD']), paidBy: text(40), split: z.array(text(40)).min(1).max(30), date: isoDate,
-  fx: z.object({ aud: z.number().nonnegative().max(10_000_000), rate: z.number().positive().max(100_000), on: text(10), live: z.boolean() }).strict().optional() });
+  fx: z.object({ aud: z.number().nonnegative().max(10_000_000), rate: z.number().positive().max(100_000), on: text(10), live: z.boolean() }).strict().optional(), paid: z.literal(true).optional() });
 
 const idList = z.array(id).max(500);
 /** the trip fields a `meta` change may set: never places, days, bookings or dates (those have their own changes) */
@@ -117,10 +121,10 @@ export const changeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('dayStart'), date: isoDate, at: hhmm.nullable() }).strict(),
   z.object({ kind: z.literal('dayNote'), date: isoDate, note: z.string().max(1000).nullable() }).strict(),
   z.object({ kind: z.literal('dayLock'), date: isoDate, on: z.boolean() }).strict(),
-  z.object({ kind: z.literal('dayLabel'), date: isoDate, label: z.string().trim().min(1).max(40).nullable() }).strict(),
+  z.object({ kind: z.literal('dayLabel'), date: isoDate, label: z.string().trim().min(1).max(DAY_LABEL_MAX).nullable() }).strict(),
   z.object({ kind: z.literal('expenseFx'), id, fx: z.object({ aud: z.number().nonnegative().max(10_000_000), rate: z.number().positive().max(100_000), on: text(10), live: z.literal(true) }).strict() }),
   z.object({ kind: z.literal('rates'), rates: z.object({ AUD: z.number().positive().max(100_000), USD: z.number().positive().max(100_000) }).partial().strict() }),
-  z.object({ kind: z.literal('addTodo'), todo: z.object({ id, text: z.string().trim().min(1).max(120) }) }),
+  z.object({ kind: z.literal('addTodo'), todo: z.object({ id, text: z.string().trim().min(1).max(120), back: z.object({ index: z.number().int().min(0).max(10_000), done: z.boolean(), addedBy: id, doneBy: id.optional() }).optional() }) }),
   z.object({ kind: z.literal('setTodo'), id, done: z.boolean() }),
   z.object({ kind: z.literal('removeTodo'), id }),
   z.object({ kind: z.literal('datePoll'), dates: z.array(isoDate).max(60) }),
@@ -156,7 +160,7 @@ export const tripSchema = z.object({
   cities: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
   notInterested: z.array(z.object({ name: z.string().trim().min(1).max(120), city: text(80).optional(), kind: text(40).optional(), reason: text(60).optional() })).max(300).optional(),
   pinned: z.record(id, isoDate).optional(),
-  dayLabels: z.record(isoDate, text(40)).optional(),
+  dayLabels: z.record(isoDate, text(DAY_LABEL_MAX)).optional(),
   dayNotes: z.record(isoDate, text(1000)).optional(),
   dayStart: hm.optional(),
   dayStarts: z.record(isoDate, hm).optional(),
@@ -168,6 +172,22 @@ export const tripSchema = z.object({
 export function checkTrip(t: unknown) {
   const r = tripSchema.safeParse(t);
   return r.success ? (r.data as import('../types').Trip) : null;
+}
+
+/** Why checkTrip refused a trip, in words the person sharing it can act on: which day, place or booking to look at. */
+export function tripProblem(t: unknown): string {
+  const r = tripSchema.safeParse(t);
+  if (r.success) return '';
+  if (!t || typeof t !== 'object') return 'Missing valid trip';
+  const issue = r.error.issues[0], [part, key] = issue.path;
+  const long = issue.code === 'too_big';
+  const trip = t as { places?: { name?: unknown }[]; bookings?: { title?: unknown }[] };
+  const called = (x: unknown) => (typeof x === 'string' && x.trim() ? `“${x.trim().slice(0, 60)}”` : '');
+  if (part === 'dayLabels' && long) return `The name of ${fmtDay(String(key))} is too long. Shorten it to ${DAY_LABEL_MAX} characters or fewer, then try again.`;
+  if (part === 'dayNotes' && long) return `The note on ${fmtDay(String(key))} is too long. Shorten it, then try again.`;
+  if (part === 'places' && typeof key === 'number') return `Something is wrong with the place ${called(trip.places?.[key]?.name) || `number ${key + 1}`}. Edit or remove it, then try again.`;
+  if (part === 'bookings' && typeof key === 'number') return `Something is wrong with the booking ${called(trip.bookings?.[key]?.title) || `number ${key + 1}`}. Edit or remove it, then try again.`;
+  return 'Missing valid trip';
 }
 
 export const envelopeSchema = z.object({ id, author: z.string().min(1).max(40), at: text(40), change: changeSchema });

@@ -3,7 +3,8 @@
 import type { ISODate, LatLng, Place, Trip } from '../types';
 import { addDays, toMin, tripDays } from '../dates';
 import { crowKm, leg } from './geo';
-import { ALERTS, closeMin, closedOn, dayEndpoints, FAR_KM, flightCut, nightPlace, LUNCH_MIN, openMin, placeLunch, simulateDay, tripDayWindow, type BasePoint, type Endpoints, type Window } from './schedule';
+import { broken, dayCost, insertStop, keepDay, repairOrder, worthIt } from './repair';
+import { ALERTS, closeMin, closedOn, dayEndpoints, FAR_KM, flightCut, LONG_WAIT, nightPlace, LUNCH_MIN, openMin, outsideStay, placeLunch, simulateDay, tripDayWindow, type BasePoint, type Endpoints, type Window } from './schedule';
 
 export interface Unplaced { id: string; why: string }
 export interface PlanResult { days: Record<ISODate, string[]>; unplaced: Unplaced[] }
@@ -103,8 +104,9 @@ function assign(groups: Place[][], days: ISODate[], windows: Record<ISODate, Win
   return groups.map((g) => { const d = [...free].reduce((b, x) => (cost(g, x) < cost(g, b) ? x : b)); free.delete(d); return d; });
 }
 
-/** Fill one day in time order, choosing the next stop that keeps every rule and costs the least time. */
-export function buildDay(date: ISODate, cands: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, endBase: LatLng | null = base, via: BasePoint | null = null): { order: Place[]; left: Place[] } {
+/** Fill one day in time order, choosing the next stop that keeps every rule and costs the least time. `held`: stops
+ *  placed on the day by hand, which may run past its usual end, as a ticket may. */
+export function buildDay(date: ISODate, cands: Place[], base: LatLng | null, w: Window, weight: 0 | 1 | 2, endBase: LatLng | null = base, via: BasePoint | null = null, held?: Set<string>): { order: Place[]; left: Place[] } {
   const rest = [...cands].sort((a, b) => a.id.localeCompare(b.id));
   const order: Place[] = [];
   let t = w.start, at: LatLng | null = base, lunched = false;
@@ -126,7 +128,7 @@ export function buildDay(date: ISODate, cands: Place[], base: LatLng | null, w: 
       const free = end + (meal.lunch === 'after' ? LUNCH_MIN : 0);
       if (end > closeMin(p)) continue;
       // Auto-Plan fills to about 21:00, but an evening place (a club open 22:00 to 04:30) may run on: only a flight ends a day
-      if (free + (endBase ? leg(p, endBase, weight).min : 0) > w.end && (flightCut(w) || !nightPlace(p))) continue;
+      if (free + (endBase ? leg(p, endBase, weight).min : 0) > w.end && (flightCut(w) || !(nightPlace(p) || ft !== null || held?.has(p.id)))) continue;
       // keep every later ticket reachable
       if (rest.some((f) => f !== p && fixedTime(f) !== null && free + leg(p, f, weight).min > fixedTime(f)!)) continue;
       let score = start - t;
@@ -164,17 +166,30 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
   const onLocked = new Set([...locked].flatMap((d) => t.days[d] ?? []));
   const pool = poolOf(t).filter((id) => !onLocked.has(id)).map((id) => places.get(id)!);
   const windows: Record<ISODate, Window> = Object.fromEntries(dates.map((d) => [d, tripDayWindow(t, d)]));
-  const usable = dates.filter((d) => !locked.has(d) && windows[d].end - windows[d].start >= 60);
+  // before anyone lands or after they fly home, only what someone put there by hand is planned
+  const put = new Set(dates.filter((d) => (t.days[d] ?? []).some((id) => t.pinned?.[id] || places.get(id)?.fixed?.date === d)));
+  const usable = dates.filter((d) => !locked.has(d) && windows[d].end - windows[d].start >= 60 && (put.has(d) || !outsideStay(t, d)));
   const days: Record<ISODate, string[]> = Object.fromEntries(dates.map((d) => [d, locked.has(d) ? [...(t.days[d] ?? [])].filter((id) => places.has(id)) : []]));
   const unplaced: Unplaced[] = [];
   if (!usable.length) return { days, unplaced: pool.map((p) => ({ id: p.id, why: locked.size ? 'Every day with free time is locked. Unlock a day for Auto-Plan to use it.' : 'No free time in these dates. Add a day.' })) };
 
   const fixedOn: Record<ISODate, Place[]> = {};
   const free: Place[] = [];
-  // stops someone put on a day by hand stay on that day (a ticket's own date still wins)
-  const pinnedTo = (p: Place) => { const d = t.pinned?.[p.id]; return !p.fixed && d && usable.includes(d) ? d : null; };
+  const dayNow = new Map(dates.flatMap((d) => (t.days[d] ?? []).map((id) => [id, d] as const)));
+  // stops someone put on a day by hand stay on the day they are on now (a ticket's own date still wins)
+  const pinnedTo = (p: Place) => { const d = t.pinned?.[p.id], now = dayNow.get(p.id); return p.fixed || !d ? null : now && usable.includes(now) ? now : usable.includes(d) ? d : null; };
   const pinned = new Set<string>();
+  // a day someone worked on, with most of its stops placed by hand or ticketed, is that person's plan: it keeps all its
+  // stops and their order, and new ones go in the gaps
+  const byHand: Record<ISODate, Place[]> = {};
+  for (const d of usable) {
+    const ps = (t.days[d] ?? []).map((id) => places.get(id)).filter((p): p is Place => !!p);
+    const isPinned = (p: Place) => !!t.pinned?.[p.id];
+    if (ps.some(isPinned) && ps.filter((p) => isPinned(p) || p.fixed?.date === d).length * 2 > ps.length) byHand[d] = ps.filter((p) => !p.fixed || p.fixed.date === d);
+  }
+  const onHandDay = new Set(Object.values(byHand).flat().map((p) => p.id));
   for (const p of pool) {
+    if (onHandDay.has(p.id)) { pinned.add(p.id); continue; }
     const pin = pinnedTo(p);
     if (pin) { (fixedOn[pin] ??= []).push(p); pinned.add(p.id); continue; }
     if (!p.fixed) { free.push(p); continue; }
@@ -190,7 +205,29 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
   const epFor = (d: ISODate, ps: Place[]) => dayEndpoints(t, d, ps, prevOf(d));
   /** Build a day with the start and end its own final stops give it: dropping a stop can make a "far" day a home day
    *  (or back), so build again until the endpoints match the stops that stayed. */
-  const build = (d: ISODate, ps: Place[]) => {
+  const simOf = (d: ISODate) => (ps: Place[]) => { const ep = epFor(d, ps); return simulateDay(d, ps, ep.start, windows[d], weight, false, ep.end, ep.via ?? null); };
+  const build = (d: ISODate, ps: Place[]): { order: Place[]; left: Place[] } => {
+    if (byHand[d]) {
+      let order = days[d].map((id) => places.get(id)!); const left: Place[] = [];
+      const own = (p: Place) => !!p.fixed || pinned.has(p.id);
+      for (const p of ps.filter((x) => !days[d].includes(x.id)).sort((a, b) => +own(b) - +own(a))) {
+        const next = own(p) || sameArea(order, p) ? insertStop(order, p, simOf(d), own(p) || nightPlace(p)) : null;
+        if (next) order = next; else left.push(p);
+      }
+      return { order, left };
+    }
+    const all = rebuild(d, ps);
+    if (!all.left.some((p) => pinned.has(p.id) || p.fixed)) return all;
+    // a ticket or a stop placed by hand was crowded out: plan those first, then what still fits around them
+    const first = rebuild(d, ps.filter((p) => pinned.has(p.id) || p.fixed)), left = [...first.left];
+    let order = first.order;
+    for (const p of ps.filter((x) => !pinned.has(x.id) && !x.fixed)) {
+      const next = sameArea(order, p) ? insertStop(order, p, simOf(d), nightPlace(p)) : null;
+      if (next) order = next; else left.push(p);
+    }
+    return first.left.length < all.left.filter((p) => pinned.has(p.id) || p.fixed).length ? { order, left } : all;
+  };
+  const rebuild = (d: ISODate, ps: Place[]) => {
     let cur = ps, left: Place[] = [];
     for (let i = 0; i < 4; i++) {
       const ep = epFor(d, cur);
@@ -198,7 +235,7 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
       const home = ep.via ?? ep.start;
       if (ep.via) { const tooFar = cur.filter((p) => crowKm(p, ep.via!) > FAR_KM); left = [...left, ...tooFar]; cur = cur.filter((p) => !tooFar.includes(p)); }
       else if (home && !ep.end && !ep.move) { const tooFar = cur.filter((p) => crowKm(p, ep.start!) > FAR_KM); left = [...left, ...tooFar]; cur = cur.filter((p) => !tooFar.includes(p)); }
-      const r = buildDay(d, cur, ep.start, windows[d], weight, ep.end, ep.via ?? null);
+      const r = buildDay(d, cur, ep.start, windows[d], weight, ep.end, ep.via ?? null, pinned);
       left = [...left, ...r.left];
       const after = epFor(d, r.order);
       if (!!after.far === !!ep.far || !r.order.length) return { order: r.order, left };
@@ -216,6 +253,11 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
   let left: Place[] = [];
   const dayNo = (d: ISODate) => dates.indexOf(d) + 1;
   for (const d of usable) {
+    if (byHand[d]) {
+      const own = keepDay(byHand[d], simOf(d));
+      days[d] = own.order.map((p) => p.id);
+      for (const p of own.left) unplaced.push({ id: p.id, why: p.fixed ? whyNot(p, usable, windows, endpointsOf, weight) : `You put it on Day ${dayNo(d)} by hand, but it no longer fits that day. Move it to another day.` });
+    }
     const r = build(d, cands[d]);
     days[d] = r.order.map((p) => p.id);
     for (const p of r.left) {
@@ -237,8 +279,10 @@ export function autoPlan(t: Trip, weight: 0 | 1 | 2 = t.weight): PlanResult {
     }
     if (!placed) unplaced.push({ id: p.id, why: whyNot(p, usable, windows, endpointsOf, weight) });
   }
-  balance(days, usable, places, pinned, (d, ps) => build(d, ps), (d, ids) => { const ps = ids.map((id) => places.get(id)!); const ep = epFor(d, ps); return simulateDay(d, ps, ep.start, windows[d], weight, false, ep.end, ep.via ?? null); }, windows, (d) => { const ep = epFor(d, []); return ep.via ?? ep.start; });
-  fillGaps(days, usable, places, windows, (d, ids) => epFor(d, ids.map((id) => places.get(id)!)), weight, pinned);
+  // days built by hand neither give stops away nor take them to even things out
+  const open = usable.filter((d) => !byHand[d]);
+  balance(days, open, places, pinned, (d, ps) => build(d, ps), (d, ids) => { const ps = ids.map((id) => places.get(id)!); const ep = epFor(d, ps); return simulateDay(d, ps, ep.start, windows[d], weight, false, ep.end, ep.via ?? null); }, windows, (d) => { const ep = epFor(d, []); return ep.via ?? ep.start; });
+  fillGaps(days, open, places, windows, (d, ids) => epFor(d, ids.map((id) => places.get(id)!)), weight, pinned);
   return { days, unplaced };
 }
 
@@ -326,9 +370,6 @@ export function cityRuns(groups: Place[][], dayOf: ISODate[], base: LatLng | nul
  *  day never gets a Kyoto stop as a six-hour Shinkansen round trip. A far place alone on a day is a day trip. */
 export const sameArea = (day: LatLng[], p: LatLng) => day.every((x) => crowKm(x, p) <= FAR_KM);
 
-/** A wait this long (for an evening place to open, say) is dead time nobody would stand around for. */
-export const LONG_WAIT = 60;
-
 const waitOf = (d: ISODate, ids: string[], places: Map<string, Place>, w: Window, ep: Endpoints, weight: 0 | 1 | 2) =>
   simulateDay(d, ids.map((id) => places.get(id)!), ep.start, w, weight, false, ep.end, ep.via ?? null).rows.reduce((s, r) => s + r.wait, 0);
 
@@ -356,7 +397,7 @@ function fillGaps(days: Record<ISODate, string[]>, usable: ISODate[], places: Ma
         const rest = days[from].filter((x) => x !== id);
         const donor0 = sim(from, days[from]), donor1 = sim(from, rest);
         if (!donor1.ok) continue;
-        const r = buildDay(gappy, [...days[gappy].map((x) => places.get(x)!), p], ep.start, windows[gappy], weight, ep.end, ep.via ?? null);
+        const r = buildDay(gappy, [...days[gappy].map((x) => places.get(x)!), p], ep.start, windows[gappy], weight, ep.end, ep.via ?? null, pinned);
         if (r.left.length) continue;
         const to = r.order.map((x) => x.id);
         const s1 = sim(gappy, to);
@@ -385,7 +426,7 @@ function whyNot(p: Place, usable: ISODate[], windows: Record<ISODate, Window>, e
     if (ft + p.dur > closeMin(p)) return 'Closes before your ticket visit finishes.';
     const ep = endpointsOf(d);
     if (windows[d].start + (ep.start ? leg(ep.start, p, weight).min : 0) > ft) return 'Too early for that day after your flight.';
-    if (ft + p.dur + (ep.end ? leg(p, ep.end, weight).min : 0) > windows[d].end) return 'Your ticket finishes too late for that day.';
+    if (flightCut(windows[d]) && ft + p.dur + (ep.end ? leg(p, ep.end, weight).min : 0) > windows[d].end) return 'Your ticket finishes too late for that day.';
     return 'Cannot reach the ticket time from the rest of that day.';
   }
   // too far means out and back: on a check-out day there is no hotel to return to, but you still come back from it
@@ -428,9 +469,9 @@ export function applyPlan(t: Trip, r: PlanResult, weight: 0 | 1 | 2): Trip {
   return { ...t, days: r.days, wishlist: [], unplaced: r.unplaced.map((u) => u.id), weight, planned: true, before };
 }
 
-/** Re-plan one day only, for the "This day no longer works" note: put that day's own stops back in a working order,
- *  and drop nothing. A stop that still cannot fit stays on the day, at the end, and is named so the traveller can move
- *  it; other days are never touched. `from` keeps the stops before it (already done today) where they are. */
+/** Re-plan one day only, for the "This day no longer works" note: move as few of that day's own stops as it takes, and
+ *  drop nothing. A stop that still cannot fit stays on the day and is named so the traveller can move it; other days are
+ *  never touched. `from` keeps the stops before it (already done today) where they are. */
 export function replanDay(t: Trip, date: ISODate, weight: 0 | 1 | 2 = t.weight, from = 0): { order: string[]; stuck: string[]; changed: boolean } {
   const ids = t.days[date] ?? [];
   const byId = new Map(t.places.map((p) => [p.id, p]));
@@ -439,10 +480,16 @@ export function replanDay(t: Trip, date: ISODate, weight: 0 | 1 | 2 = t.weight, 
   const prev = (t.days[addDays(date, -1)] ?? []).map((id) => byId.get(id)!).filter(Boolean);
   const ep = dayEndpoints(t, date, ps, prev);
   const w = tripDayWindow(t, date);
+  const sim = (x: Place[]) => simulateDay(date, x, ep.start, w, weight, false, ep.end, ep.via ?? null);
+  let best = repairOrder(ps, sim, from);
+  const cost = dayCost(sim(best));
+  // still in trouble: see whether a day built from nothing does better
   // the stops already done today stay as they were: start the rest from where the last of them ends
   const startSim = keep.length ? simulateDay(date, keep, ep.start, w, weight, false, ep.end, ep.via ?? null) : null;
   const lastKept = startSim?.rows[startSim.rows.length - 1];
   const r = buildDay(date, rest, lastKept ? lastKept.place : ep.start, lastKept ? { ...w, start: lastKept.end } : w, weight, ep.end, keep.length ? null : ep.via ?? null);
-  const order = [...keep, ...r.order, ...r.left].map((p) => p.id);
-  return { order, stuck: r.left.map((p) => p.id), changed: order.some((id, i) => id !== ids[i]) };
+  const fresh = [...keep, ...r.order, ...r.left];
+  if (worthIt(dayCost(sim(fresh)), cost)) best = fresh;
+  const order = best.map((p) => p.id);
+  return { order, stuck: sim(best).rows.slice(from).filter(broken).map((x) => x.place.id), changed: order.some((id, i) => id !== ids[i]) };
 }

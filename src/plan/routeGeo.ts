@@ -95,6 +95,9 @@ export function resolveLegGeometry(from: LatLng, to: LatLng, walk: boolean, lane
   return { points: arcPoints(from, to), connectors: [], stations: [] };
 }
 
+/** A flight: one clean arc, never along the railway. */
+export const flightGeometry = (from: LatLng, to: LatLng): LegGeometry => ({ points: arcPoints(from, to), connectors: [], stations: [] });
+
 /** Fetches street-following walking geometry from public OSRM, cached once per leg. */
 export async function fetchWalkGeometry(from: LatLng, to: LatLng): Promise<LatLng[] | null> {
   const k = cacheKey(from, to);

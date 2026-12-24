@@ -1,7 +1,8 @@
 // Every change to a trip is a pure function here, so the rules can be tested without a screen.
 import type { Booking, ISODate, Place, Trip } from '../types';
+import { DAY_LABEL_MAX } from '../collab/schema';
 import { tripDays, isISO } from '../dates';
-import { dayEndpoints, simulateDay, tripDayWindow, type DaySim } from './schedule';
+import { dayEndpoints, simulateDay, tripDayWindow, troubled, type DaySim } from './schedule';
 import { bookingRange } from '../import/toBookings';
 
 /** Where a place is: 'wish', 'unplaced' or a date. */
@@ -60,9 +61,37 @@ export function movePlace(t: Trip, id: string, to: ISODate | 'wish', index?: num
   return { ...s, days: { ...s.days, [to]: list }, planned: false, pinned: { ...(s.pinned ?? {}), [id]: to } };
 }
 
-/** Name a day ("Kyoto"); a blank name clears it. Names are trimmed to 40 characters. */
+/** Add a place straight to a day, or to the wishlist. One already on a day is left there. The day's other stops keep
+ *  their order; the new one takes the best gap between them, from the `from`th on (today, the stops before it are over). */
+export function addPlaceTo(t: Trip, p: Place, to: ISODate | 'wish', from = 0): Trip {
+  const added = addPlace(t, p);
+  if (to === 'wish' || whereIs(added, p.id) !== 'wish' || !tripDays(t.start, t.end).includes(to)) return added;
+  const n = (added.days[to] ?? []).length;
+  let best = movePlace(added, p.id, to), low = gapCost(best, to, p.id);
+  for (let i = n - 1; i >= Math.min(from, n); i--) {
+    const next = movePlace(added, p.id, to, i), cost = gapCost(next, to, p.id);
+    const k = cost.findIndex((c, j) => c !== low[j]);
+    if (k >= 0 && cost[k] < low[k]) { best = next; low = cost; }
+  }
+  return best;
+}
+
+/** How bad a day is with a new stop where it is, worst first: stops already there that no longer work or wait an hour
+ *  (a new idea must not cost a booked evening), the new stop itself, it falling late at night, then time travelling. */
+function gapCost(t: Trip, date: ISODate, id: string): number[] {
+  const sim = simulateOne(t, date), row = sim.rows.find((r) => r.place.id === id), bad = sim.rows.filter(troubled(date));
+  return [bad.filter((r) => r !== row).length, row && bad.includes(row) ? 1 : 0, row && row.end > 23 * 60 ? 1 : 0, sim.moveMin];
+}
+export { troubled };
+
+/** Whether a day works as well after a change as it did before it: no more stops in trouble. */
+export function stillFits(before: Trip, after: Trip, date: ISODate): boolean {
+  return simulateOne(after, date).rows.filter(troubled(date)).length <= simulateOne(before, date).rows.filter(troubled(date)).length;
+}
+
+/** Name a day ("Kyoto"); a blank name clears it. Names are trimmed to the longest a day may have. */
 export function setDayLabel(t: Trip, date: ISODate, label: string | null): Trip {
-  const name = (label ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const name = (label ?? '').replace(/\s+/g, ' ').trim().slice(0, DAY_LABEL_MAX);
   const labels = { ...(t.dayLabels ?? {}) };
   if (name) labels[date] = name; else delete labels[date];
   const { dayLabels: _old, ...rest } = t; void _old;
@@ -251,10 +280,12 @@ export function removeBooking(t: Trip, id: string): Trip { return { ...t, bookin
 /** Every day of the trip, simulated in its current order. */
 export function simulateTrip(t: Trip, weight: 0 | 1 | 2 = t.weight, allTrain = false): DaySim[] {
   const byId = new Map(t.places.map((p) => [p.id, p]));
-  return tripDays(t.start, t.end).map((d) => {
-    const ep = dayEndpoints(t, d);
-    return simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), ep.start, tripDayWindow(t, d), weight, allTrain, ep.end, ep.via ?? null);
-  });
+  return tripDays(t.start, t.end).map((d) => simulateOne(t, d, weight, allTrain, byId));
+}
+
+function simulateOne(t: Trip, d: ISODate, weight: 0 | 1 | 2 = t.weight, allTrain = false, byId = new Map(t.places.map((p) => [p.id, p]))): DaySim {
+  const ep = dayEndpoints(t, d);
+  return simulateDay(d, (t.days[d] ?? []).map((id) => byId.get(id)!).filter(Boolean), ep.start, tripDayWindow(t, d), weight, allTrain, ep.end, ep.via ?? null);
 }
 
 /** The baseline the savings are measured against: the places in their current order

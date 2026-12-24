@@ -56,7 +56,7 @@ export function ReservationsPane({ trip, resets, onSet, onShowDay }: Props) {
   };
 
   return (
-    <div className="pane" key="bookings">
+    <div className="pane" role="tabpanel" id="panel-bookings" aria-label="Bookings" key="bookings">
       <div className="pad">
         <h2 className="resv-h">To book<span className="note">{todo.length ? `${todo.length} left` : ''}</span></h2>
         {todo.length ? todo.map(row) : <div className="empty">{rows.length ? 'All booked.' : 'Nothing needs booking yet. In the plan, open a stop’s menu and pick “Needs booking”.'}</div>}
@@ -94,7 +94,7 @@ function ResvForm({ r, onSave, onRemove, onCancel }: { r: Reservation; onSave: (
       {field('opens', 'Opens', 80, 'e.g. 10 Feb, 10:00 JST')}
       {field('note', 'Note', 200, 'e.g. 4 people, ask about wetsuits')}
       <div className="samples">
-        <button type="button" className="btn" style={{ fontSize: 14, padding: '8px 14px' }} onClick={() => onSave(clean(f))}>Save</button>
+        <button type="button" className="btn" style={{ fontSize: 'var(--text-3)', padding: '8px 14px' }} onClick={() => onSave(clean(f))}>Save</button>
         <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
         <button type="button" className="linkbtn" onClick={onRemove}>Doesn’t need booking</button>
       </div>

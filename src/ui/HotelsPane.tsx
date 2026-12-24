@@ -1,11 +1,12 @@
 import { fmtPrice } from './flightFormat';
+import { TimePick } from './TimeField';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDay, isISO, tripDays } from '../dates';
 import { newId, resolveHotelPos } from '../import/toBookings';
 import { searchJapanPlaces, type PlaceHit } from '../search/placesSearch';
 import type { SyncConfig } from '../sync';
 import type { Booking, Trip } from '../types';
-import { IBed, ICheck, ICopy, IPen, ITrash, Spinner } from './icons';
+import { IBed, ICheck, ICopy, IPen, ITrash, Spinner, IPlus } from './icons';
 import { Expander, useDelayedBusy } from './motion';
 import { copyTextFallback } from '../utils/clipboard';
 
@@ -102,14 +103,14 @@ export function HotelsPane({
   useEffect(() => { if (editId) { paneRef.current?.scrollTo?.({ top: 0 }); formName.current?.focus({ preventScroll: true }); } }, [editId]);
 
   return (
-    <div className="pane" key="hotels" ref={paneRef}>
+    <div className="pane" role="tabpanel" id="panel-hotels" aria-label="Hotels" key="hotels" ref={paneRef}>
       <div className="pad">
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn" data-wide="true" style={{ flex: 1 }} onClick={onOpenImport}>Import email</button>
           <button
-            className="ghost"
+            className={addingHotel && !hotelForm.id ? 'ghost' : 'btn'}
+            data-wide="true"
             aria-expanded={addingHotel}
-            style={{ whiteSpace: 'nowrap' }}
+            style={{ flex: 1 }}
             onClick={() => {
               const gap = freeNights(trip);
               setHotelForm({ name: '', lat: '', lng: '', checkIn: gap.checkIn, checkOut: gap.checkOut });
@@ -117,8 +118,9 @@ export function HotelsPane({
               setAddingHotel(!addingHotel || !!hotelForm.id);
             }}
           >
-            + Add hotel
+            {addingHotel && !hotelForm.id ? 'Cancel' : <><IPlus />Add a hotel</>}
           </button>
+          <button className="ghost" onClick={onOpenImport}>Paste confirmation</button>
         </div>
 
         <Expander open={addingHotel}>
@@ -202,12 +204,12 @@ export function HotelsPane({
             </div>
             <div className="fr"><span>Times</span>
               <div className="two dates-two">
-                <input type="time" aria-label="Check-in from" value={hotelForm.inTime ?? DEFAULT_IN} onChange={(e) => setHotelForm({ ...hotelForm, inTime: e.target.value })} />
-                <input type="time" aria-label="Check out by" value={hotelForm.outTime ?? DEFAULT_OUT} onChange={(e) => setHotelForm({ ...hotelForm, outTime: e.target.value })} />
+                <TimePick label="Check-in from" value={hotelForm.inTime ?? DEFAULT_IN} onChange={(v) => setHotelForm({ ...hotelForm, inTime: v })} />
+                <TimePick label="Check out by" value={hotelForm.outTime ?? DEFAULT_OUT} onChange={(v) => setHotelForm({ ...hotelForm, outTime: v })} />
               </div>
             </div>
             <div className="fr"><span>Booking ref</span>
-              <input aria-label="Booking reference" placeholder="Optional, e.g. HMKX2ZQHTK" value={hotelForm.ref ?? ''} onChange={(e) => setHotelForm({ ...hotelForm, ref: e.target.value })} />
+              <input aria-label="Booking reference" placeholder="Optional, e.g. ABC123XYZ" value={hotelForm.ref ?? ''} onChange={(e) => setHotelForm({ ...hotelForm, ref: e.target.value })} />
             </div>
             {!datesOk && <p className="note" role="status" style={{ color: 'var(--err)' }}>Check-out has to be after check-in.</p>}
             {datesOk && overlapsStay(trip, hotelForm.checkIn, hotelForm.checkOut, hotelForm.id) && (
@@ -217,7 +219,7 @@ export function HotelsPane({
               <button
                 type="button"
                 className="btn"
-                style={{ fontSize: 14, padding: '8px 14px' }}
+                style={{ fontSize: 'var(--text-3)', padding: '8px 14px' }}
                 disabled={!hotelForm.name.trim() || !datesOk}
                 onClick={() => {
                   setAddingHotel(false);
@@ -237,7 +239,7 @@ export function HotelsPane({
           <div className="card-b" style={{ marginTop: 10 }}>
             <div className="sh-sub">Group forwarding address</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-              <code style={{ flex: 1, fontSize: 12, overflowWrap: 'anywhere' }}>{groupInboundEmail}</code>
+              <code style={{ flex: 1, fontSize: 'var(--text-2)', overflowWrap: 'anywhere' }}>{groupInboundEmail}</code>
               <button
                 type="button"
                 className="chip"
@@ -261,7 +263,7 @@ export function HotelsPane({
           <div className="card-b" style={{ marginTop: 10 }}>
             <div className="sh-sub">Trip forwarding address</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-              <code style={{ flex: 1, fontSize: 12, overflowWrap: 'anywhere' }}>{sync.inboundEmail}</code>
+              <code style={{ flex: 1, fontSize: 'var(--text-2)', overflowWrap: 'anywhere' }}>{sync.inboundEmail}</code>
               <button
                 type="button"
                 className="chip"
@@ -283,7 +285,7 @@ export function HotelsPane({
               <button
                 type="button"
                 className="linkbtn"
-                style={{ fontSize: 12.5 }}
+                style={{ fontSize: 'var(--text-2)' }}
                 onClick={() => {
                   onFlash('Checking for forwarded bookings…');
                   onSyncNow().catch((e: unknown) => onFlash((e as Error).message));

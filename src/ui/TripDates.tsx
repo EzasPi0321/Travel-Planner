@@ -29,6 +29,13 @@ export function planDates(t: Trip, start: string, end: string): DateChange {
   if (tripLength(start, end) > MAX_TRIP_DAYS) return { ...base, problem: `That is ${tripLength(start, end).toLocaleString('en-AU')} days. A trip here can be up to ${MAX_TRIP_DAYS} days long.` };
   return { ...base, lost: onDays(t) - onDays(setDates(t, start, end)) };
 }
+/** Move the whole trip to these dates, each stop keeping its day of the trip: what the date poll does. */
+export function moveDates(t: Trip, start: ISODate, end: ISODate): DateChange {
+  return { start, end, moves: true, lost: Math.max(0, onDays(t) - onDays(shiftTripDates(t, start, end))) };
+}
+/** The question asked before a date change, the same wherever the dates are changed. */
+export const datesQuestion = (c: DateChange) => `${c.moves ? 'Move the whole trip' : 'Change the trip'} to ${fmtDay(c.start)} – ${fmtDay(c.end)}?`;
+export const lostText = (n: number) => (n > 0 ? `${n} ${n === 1 ? 'stop' : 'stops'} would lose ${n === 1 ? 'its' : 'their'} day and go to the wishlist.` : '');
 export const applyDates = (t: Trip, c: DateChange): Trip => (c.problem ? t : c.moves ? shiftTripDates(t, c.start, c.end) : setDates(t, c.start, c.end));
 
 export function TripDates({ trip, onApply }: { trip: Trip; onApply: (c: DateChange) => void }) {
@@ -52,7 +59,6 @@ export function TripDates({ trip, onApply }: { trip: Trip; onApply: (c: DateChan
   };
   // a tap on a button here must not first count as leaving the box
   const stay = (e: React.MouseEvent) => e.preventDefault();
-  const stops = (n: number) => `${n} ${n === 1 ? 'stop' : 'stops'}`;
   return (
     <div ref={box} className="trip-dates" onKeyDown={keys} onBlur={(e) => { if (!box.current?.contains(e.relatedTarget)) settle(); }}>
       <label>Start<input type="date" value={start} aria-invalid={asked && !!plan?.problem} onChange={(e) => { setAsked(false); setDraft((d) => ({ ...d, start: e.target.value })); }} /></label>
@@ -60,8 +66,7 @@ export function TripDates({ trip, onApply }: { trip: Trip; onApply: (c: DateChan
       {plan && (
         <div className="trip-dates-ask note" role="status">
           {plan.problem ? asked && <span style={{ color: 'var(--err)' }}>{plan.problem}</span>
-            : <span>{plan.moves ? `Move the whole trip to ${fmtDay(plan.start)} – ${fmtDay(plan.end)}?` : `Change the trip to ${fmtDay(plan.start)} – ${fmtDay(plan.end)}?`}
-              {plan.lost > 0 && <b> {stops(plan.lost)} would lose {plan.lost === 1 ? 'its' : 'their'} day and go to the wishlist.</b>}</span>}
+            : <span>{datesQuestion(plan)}{plan.lost > 0 && <b> {lostText(plan.lost)}</b>}</span>}
           {(!plan.problem || asked) && (
             <span className="trip-dates-acts">
               {!plan.problem && <button type="button" className="linkbtn" onMouseDown={stay} onClick={apply}>{plan.moves ? 'Move the trip' : 'Change dates'}</button>}

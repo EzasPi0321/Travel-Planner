@@ -1,4 +1,6 @@
 import { cityTitle, codeOf, codesNamed, FLIGHT_IN, fmtPrice, legRows } from './flightFormat';
+import { TimeBox } from './TimeField';
+import { memberColor } from '../collab/changes';
 import { useEffect, useRef, useState } from 'react';
 import type { Booking, BookingEvent, Trip } from '../types';
 import { fmtDay } from '../dates';
@@ -114,11 +116,11 @@ function LegFields({ f, set, autoFocus }: { f: FlightForm; set: (f: FlightForm) 
       {(known(f.from) || known(f.to)) && <p className="note" style={{ margin: '0 0 6px 104px' }}>{known(f.from) ?? f.from} → {known(f.to) ?? f.to}</p>}
       <div className="fr"><span>Leaves</span><div className="two when">
         <input type="date" aria-label="Departure date" value={f.departDate} onChange={(e) => set({ ...f, departDate: e.target.value, arriveDate: f.arriveDate < e.target.value ? e.target.value : f.arriveDate })} />
-        <input data-field="departTime" type="time" aria-label="Departure time" value={f.departTime} onChange={(e) => set({ ...f, departTime: e.target.value })} />
+        <TimeBox data-field="departTime" aria-label="Departure time" value={f.departTime} onChange={(v) => set({ ...f, departTime: v })} />
       </div></div>
       <div className="fr"><span>Lands</span><div className="two when">
         <input data-field="arriveDate" type="date" aria-label="Arrival date" value={f.arriveDate} onChange={(e) => set({ ...f, arriveDate: e.target.value })} />
-        <input data-field="arriveTime" type="time" aria-label="Arrival time" value={f.arriveTime} onChange={(e) => set({ ...f, arriveTime: e.target.value })} />
+        <TimeBox data-field="arriveTime" aria-label="Arrival time" value={f.arriveTime} onChange={(v) => set({ ...f, arriveTime: v })} />
       </div></div>
     </>
   );
@@ -186,7 +188,7 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
           <h2>Who lands and leaves when</h2>
           {arrivals(all, members.map((m) => m.id)).map((r) => { const m = members.find((x) => x.id === r.id)!; return (
             <div key={r.id} className="arrival-row">
-              <span className="dot" style={{ background: m.color }} /><b>{m.name}</b>
+              <span className="dot" style={{ background: memberColor(m.color) }} /><b>{m.name}</b>
               <span className="note">{r.lands ? `lands ${fmtDay(r.lands.date)} ${r.lands.time}` : 'no landing entered'} · {r.leaves ? `leaves ${fmtDay(r.leaves.date)} ${r.leaves.time}` : 'no departure entered'}</span>
             </div>
           ); })}
@@ -228,7 +230,7 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
               <div className="samples" style={{ margin: '6px 0 2px' }} role="group" aria-label={`Who is on ${bookingTitle(b)}`}>
                 {members.map((m) => { const on = onIt(b, m.id); return (
                   <button key={m.id} type="button" className="chip" aria-pressed={on} onClick={() => toggle(b, m.id)}
-                    style={on ? { background: m.color, color: '#fff', borderColor: m.color } : undefined}>{m.name}</button>
+                    style={on ? { background: memberColor(m.color), color: '#fff', borderColor: memberColor(m.color) } : undefined}>{m.name}</button>
                 ); })}
               </div>
             )}

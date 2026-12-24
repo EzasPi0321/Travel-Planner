@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
-import type { LatLng, Place, Trip } from '../types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { TimeBox, TimePick } from './TimeField';
+import type { ISODate, LatLng, Place, Trip } from '../types';
 import { CATALOGUE } from '../data/places';
 import { Sheet } from './Sheet';
+import { changedFields, keepDraft, KeptNote, readDraft } from './drafts';
 import { ISearch, Spinner } from './icons';
 import { useDelayedBusy } from './motion';
-import { DOW, hoursText, isISO } from '../dates';
+import { DOW, fmtDay, hoursText, isISO, tripDays } from '../dates';
 import { newId } from '../import/toBookings';
 import { NAME_MAX } from '../collab/schema';
 import { searchJapan, type PlaceHit } from '../search/placesSearch';
@@ -15,24 +17,47 @@ interface Props {
   have: Set<string>;
   editing?: Place;
   draft?: Partial<Place>;
-  onAdd: (p: Place) => void;
-  onClose: () => void;
+  onAdd: (p: Place, to: ISODate | 'wish') => void;
+  /** where new places go: a day or the wishlist */
+  to?: ISODate | 'wish';
+  onTo?: (to: ISODate | 'wish') => void;
+  /** close the sheet and go to where they went */
+  onSee?: (to: ISODate | 'wish') => void;
+  /** unsaved: a half-filled form was closed; what was typed is kept for next time */
+  onClose: (unsaved?: boolean) => void;
   picked: LatLng | null;
   onPickMode: (draft: Partial<Place>) => void;
   googleKey?: string;
   trip?: Trip;
   apiKey?: string;
   /** add a suggested idea and keep the sheet open (adding several ideas in a row) */
-  onAddIdea?: (p: Place) => void;
+  onAddIdea?: (p: Place, to: ISODate | 'wish') => /** false: the day does not work with it as planned */ boolean | void;
   /** change the trip itself: its cities and the ideas passed on */
   onTrip?: (f: (t: Trip) => Trip) => void;
 }
 
+const fieldsOf = (p: Partial<Place> | undefined, saved: boolean) => ({
+  name: p?.name ?? '',
+  city: p?.city ?? '',
+  area: p?.area ?? '',
+  dur: String(p?.dur ?? 60),
+  open: p?.open ?? (saved ? '' : '09:00'),
+  close: p?.close ?? (saved ? '' : '18:00'),
+  lat: p?.lat !== undefined ? String(p.lat) : '',
+  lng: p?.lng !== undefined ? String(p.lng) : '',
+  closed: p?.closedDays ?? ([] as number[]),
+  fixedDate: p?.fixed?.date ?? '',
+  fixedTime: p?.fixed?.time ?? '',
+  booked: p?.booked ?? false,
+});
+type Fields = ReturnType<typeof fieldsOf>;
 
-export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClose, picked, onPickMode, googleKey, trip, apiKey, onAddIdea, onTrip }: Props) {
+export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', onTo, onSee, onAdd, onClose, picked, onPickMode, googleKey, trip, apiKey, onAddIdea, onTrip }: Props) {
   const init = editing ?? draft;
+  const draftKey = editing ? `edit:${editing.id}` : 'add';
+  const [kept] = useState(() => readDraft<{ fields: Partial<Fields>; mode: 'search' | 'own' }>(draftKey));
   const [q, setQ] = useState('');
-  const [mode, setMode] = useState<'search' | 'own'>(init || picked ? 'own' : 'search');
+  const [mode, setMode] = useState<'search' | 'own'>(init || picked ? 'own' : kept?.mode ?? 'search');
   const [liveHits, setLiveHits] = useState<PlaceHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState('');
@@ -50,27 +75,30 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
     [trip, have],
   );
   // adding from a list keeps the sheet open, so a wishlist can be built in one go; Done closes it
-  const [added, setAdded] = useState<string[]>([]);
+  const [added, setAdded] = useState<{ name: string; to: ISODate | 'wish'; tight: boolean }[]>([]);
   const [addedHits, setAddedHits] = useState<Set<string>>(() => new Set());
   const quickAdd = (p: Place, hitId?: string) => {
-    (onAddIdea ?? onAdd)(p);
-    setAdded((a) => [...a, p.name]);
+    const fits = onAddIdea ? onAddIdea(p, to) : onAdd(p, to);
+    setAdded((a) => [...a, { name: p.name, to, tight: fits === false }]);
     if (hitId) setAddedHits((x) => new Set(x).add(hitId));
   };
-  const [own, setOwn] = useState(() => ({
-    name: init?.name ?? '',
-    city: init?.city ?? '',
-    area: init?.area ?? '',
-    dur: String(init?.dur ?? 60),
-    open: init?.open ?? (editing ? '' : '09:00'),
-    close: init?.close ?? (editing ? '' : '18:00'),
-    lat: picked ? String(picked.lat) : init?.lat !== undefined ? String(init.lat) : '',
-    lng: picked ? String(picked.lng) : init?.lng !== undefined ? String(init.lng) : '',
-    closed: init?.closedDays ?? ([] as number[]),
-    fixedDate: init?.fixed?.date ?? '',
-    fixedTime: init?.fixed?.time ?? '',
-    booked: init?.booked ?? false,
+  // the form as it is with nothing typed: the saved place (back from the map, `editing` already holds the changes), or a blank one
+  const [saved] = useState(() => fieldsOf(editing && (trip?.places.find((p) => p.id === editing.id) ?? editing), !!editing));
+  const [own, setOwn] = useState<Fields>(() => ({
+    ...fieldsOf(init, !!editing), ...kept?.fields, ...(picked ? { lat: String(picked.lat), lng: String(picked.lng) } : {}),
   }));
+  // a search match alone is not worth keeping; anything typed, ticked or picked on the map is
+  const touched = useRef(!!kept || !!picked);
+  const typed = (next: Fields) => { touched.current = true; setOwn(next); };
+  const changes = touched.current ? changedFields(saved, own) : undefined;
+  useEffect(() => {
+    if (touched.current) { const fields = changedFields(saved, own); keepDraft(draftKey, fields && { fields, mode }); }
+  }, [own, mode, saved, draftKey]);
+  const forget = () => { touched.current = false; keepDraft(draftKey, undefined); };
+  const [showKept, setShowKept] = useState(!!kept && !picked && !draft);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const startAgain = () => { forget(); setOwn(saved); setShowKept(false); nameRef.current?.focus(); };
+  const close = () => onClose(mode === 'own' && !!changes);
 
   // With nothing typed, the built-in list shows only the trip's own cities, and never a place already suggested
   // above it; typing searches every city.
@@ -99,7 +127,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   const ownProblems = [
     !nameLen && 'a name',
     nameLen > NAME_MAX && `a shorter name (${nameLen} characters, the most is ${NAME_MAX})`,
-    !posOk && 'a map position (tap the map, or enter latitude and longitude)',
+    !posOk && 'a position (choose it on the map)',
     !hoursOk && 'an opening time before the closing time, or both blank for open all day',
     !durOk && 'a time there between 10 minutes and 10 hours',
     !fixedOk && 'both a date and a time, or neither',
@@ -137,8 +165,8 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
   // Postel's law: allow pasting "35.6812, 139.7671" into Latitude and normalize both fields cleanly
   const onLatInput = (raw: string) => {
     const pair = raw.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/);
-    if (pair) setOwn({ ...own, lat: pair[1], lng: pair[2] });
-    else setOwn({ ...own, lat: raw.trim() });
+    if (pair) typed({ ...own, lat: pair[1], lng: pair[2] });
+    else typed({ ...own, lat: raw.trim() });
   };
 
   const buildDraft = (): Partial<Place> => ({
@@ -167,14 +195,32 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
     dur: Math.min(600, Math.max(10, Math.round(+own.dur) || 60)),
   });
 
+  const allDays = useMemo(() => (trip ? tripDays(trip.start, trip.end) : []), [trip]);
+  const toName = (d: ISODate | 'wish') => (d === 'wish' ? 'the wishlist' : `Day ${allDays.indexOf(d) + 1}`);
+  // a place with a set date and time belongs on that day, whatever the list says
+  const setDay = mode === 'own' && fixedOk && allDays.includes(own.fixedDate) ? own.fixedDate : null;
+  const goesTo = setDay ?? to;
+  const lastTo = added.at(-1)?.to;
+  const addedText = lastTo && (added.every((a) => a.to === lastTo)
+    ? `${added.length} added to ${toName(lastTo)}${added.length <= 2 ? `: ${added.map((a) => a.name).join(', ')}` : ''}`
+    : `${added.length} added. Last: ${added.at(-1)!.name}, to ${toName(lastTo)}`);
+  const addToRow = !editing && onTo && allDays.length > 0 && (
+    <label className="fr add-to"><span>Add to</span>
+      <select value={goesTo} disabled={!!setDay} onChange={(e) => onTo(e.target.value)}>
+        <option value="wish">Wishlist (no day yet)</option>
+        {allDays.map((d, i) => <option key={d} value={d}>Day {i + 1} · {fmtDay(d)}{trip?.dayLabels?.[d] ? ` · ${trip.dayLabels[d]}` : ''}</option>)}
+      </select>
+    </label>
+  );
+
   return (
-    <Sheet open={open} title={editing ? `Edit ${editing.name}` : mode === 'search' ? 'Add a place' : 'Custom place'} onClose={onClose}
+    <Sheet open={open} title={editing ? `Edit ${editing.name}` : mode === 'search' ? 'Add a place' : 'Custom place'} onClose={close}
       foot={mode === 'own' ? <>
-        <button className="btn" disabled={!ownOk} onClick={() => onAdd(buildPlace())}>{editing ? 'Save changes' : 'Add to wishlist'}</button>
+        <button className="btn" disabled={!ownOk} onClick={() => { forget(); onAdd(buildPlace(), goesTo); }}>{editing ? 'Save changes' : `Add to ${goesTo === 'wish' ? 'wishlist' : toName(goesTo)}`}</button>
         {!editing && <button className="ghost" onClick={() => setMode('search')}>Back to search</button>}
       </> : added.length ? <>
-        <button className="btn" onClick={onClose}>Done</button>
-        <span className="note" role="status" style={{ margin: 0 }}>{added.length} added to the wishlist{added.length <= 2 ? `: ${added.join(', ')}` : ''}</span>
+        <button className="btn" onClick={close}>Done</button>
+        <span className="note" style={{ margin: 0 }}><span role="status">{addedText}{added.at(-1)?.tight ? `. ${added.length === 1 ? 'It' : added.at(-1)!.name} does not fit that day as planned` : ''}</span>{onSee && lastTo && <> · <button type="button" className="linkbtn" onClick={() => onSee(lastTo)}>See {added.length === 1 ? 'it' : `${toName(lastTo)}`}</button></>}</span>
       </> : undefined}>
       {mode === 'search' ? (
         <div className="pad">
@@ -189,6 +235,8 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               {showSearchSpin ? 'Searching' : 'Search'}
             </button>
           </div>
+
+          {addToRow}
 
           {liveHits.length > 0 && (
             <div style={{ marginTop: 12 }}>
@@ -216,7 +264,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
           )}
 
           {!q.trim() && CityIdeas && trip && onTrip && onAddIdea && (
-            <div style={{ marginTop: 12 }}><CityIdeas trip={trip} apiKey={apiKey} onAdd={onAddIdea} onTrip={onTrip} /></div>
+            <div style={{ marginTop: 12 }}><CityIdeas trip={trip} apiKey={apiKey} onAdd={quickAdd} onTrip={onTrip} /></div>
           )}
 
           {!q.trim() && (curatedSugs.length > 0 || (apiKey && aiPlaceSuggestions && trip)) && (
@@ -224,7 +272,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <div className="sh-sub">Suggested for this trip</div>
                 {apiKey && aiPlaceSuggestions && trip && (
-                  <button type="button" className="linkbtn" style={{ fontSize: 12.5 }} disabled={aiSugBusy} onClick={async () => {
+                  <button type="button" className="linkbtn" style={{ fontSize: 'var(--text-2)' }} disabled={aiSugBusy} onClick={async () => {
                     if (!aiPlaceSuggestions) return;
                     setAiSugBusy(true); setAiSugErr('');
                     try {
@@ -268,6 +316,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
         </div>
       ) : (
         <div className="pad">
+          {showKept && <KeptNote text={editing ? 'Your unsaved changes are still here.' : 'What you typed last time is still here.'} clear={editing ? 'Discard them' : 'Start again'} onClear={startAgain} />}
           {!editing && (
             <div className="input-box" style={{ marginBottom: 12 }}>
               <ISearch />
@@ -293,32 +342,39 @@ export function AddPlaceSheet({ open = true, have, editing, draft, onAdd, onClos
           )}
           {searchNote && <p className="note" role="status">{searchNote}</p>}
           {searchErr && <p className="note" style={{ color: 'var(--err)' }}>{searchErr}</p>}
-          {noneFor && <p className="note" role="status">No place called “{noneFor}” found in Japan. Set its position by tapping the map, or type the latitude and longitude.</p>}
-          <label className="fr"><span>Name</span><input value={own.name} maxLength={NAME_MAX} aria-invalid={nameLen > NAME_MAX || undefined} onChange={(e) => setOwn({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
+          {noneFor && <p className="note" role="status">No place called “{noneFor}” found in Japan. Choose its position on the map instead.</p>}
+          <label className="fr"><span>Name</span><input ref={nameRef} value={own.name} maxLength={NAME_MAX} aria-invalid={nameLen > NAME_MAX || undefined} onChange={(e) => typed({ ...own, name: e.target.value })} placeholder="Ramen shop from a friend" autoFocus /></label>
           {nameLen > NAME_MAX - 20 && <p className="note" role="status" style={{ margin: '-4px 0 4px', textAlign: 'right', color: nameLen > NAME_MAX ? 'var(--err)' : undefined }}>{nameLen} / {NAME_MAX}</p>}
+          {addToRow}
           <div className="fr"><span>Position</span>
-            <div className="two">
-              <input aria-label="Latitude" inputMode="decimal" value={own.lat} onChange={(e) => onLatInput(e.target.value)} placeholder="35.68 or 35.68, 139.76" />
-              <input aria-label="Longitude" inputMode="decimal" value={own.lng} onChange={(e) => setOwn({ ...own, lng: e.target.value.trim() })} placeholder="139.76" />
+            <div className="pos-pick">
+              <button type="button" className="ghost" onClick={() => onPickMode(buildDraft())}>{posOk ? 'Change on the map' : 'Choose on the map'}</button>
+              <span className="note">{posOk ? 'On the map' : 'Not set yet'}</span>
             </div>
           </div>
-          <button type="button" className="linkbtn" style={{ margin: '2px 0 8px 104px', fontSize: 13 }} onClick={() => onPickMode(buildDraft())}>Tap the map to set the position</button>
-          <div className="fr"><span>Open</span><div className="two when"><input type="time" aria-label="Opens" value={own.open} onChange={(e) => setOwn({ ...own, open: e.target.value })} /><input type="time" aria-label="Closes" value={own.close} onChange={(e) => setOwn({ ...own, close: e.target.value })} /></div></div>
-          <label className="fr"><span>Minutes there</span><input type="number" min={10} max={600} step={5} value={own.dur} onChange={(e) => setOwn({ ...own, dur: e.target.value })} /></label>
+          <details className="coords">
+            <summary>Enter coordinates</summary>
+            <div className="two">
+              <input aria-label="Latitude" inputMode="decimal" value={own.lat} onChange={(e) => onLatInput(e.target.value)} placeholder="35.68 or 35.68, 139.76" />
+              <input aria-label="Longitude" inputMode="decimal" value={own.lng} onChange={(e) => typed({ ...own, lng: e.target.value.trim() })} placeholder="139.76" />
+            </div>
+          </details>
+          <div className="fr"><span>Open</span><div className="two when"><TimePick label="Opens" none="Opens" value={own.open} onChange={(v) => typed({ ...own, open: v })} /><TimePick label="Closes" none="Closes" value={own.close} onChange={(v) => typed({ ...own, close: v })} /></div></div>
+          <label className="fr"><span>Minutes there</span><input type="number" min={10} max={600} step={5} value={own.dur} onChange={(e) => typed({ ...own, dur: e.target.value })} /></label>
           <div className="fr"><span>Closed on</span>
             <div className="samples" style={{ margin: 0 }}>{DOW.map((d, i) => (
               <button key={d} type="button" className="chip" aria-pressed={own.closed.includes(i)} style={own.closed.includes(i) ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' } : undefined}
-                onClick={() => setOwn({ ...own, closed: own.closed.includes(i) ? own.closed.filter((x) => x !== i) : [...own.closed, i] })}>{d}</button>
+                onClick={() => typed({ ...own, closed: own.closed.includes(i) ? own.closed.filter((x) => x !== i) : [...own.closed, i] })}>{d}</button>
             ))}</div>
           </div>
           <div className="fr"><span>Set time</span>
             <div className="two when">
-              <input type="date" aria-label="Set date" value={own.fixedDate} onChange={(e) => setOwn({ ...own, fixedDate: e.target.value })} />
-              <input type="time" aria-label="Set time" value={own.fixedTime} onChange={(e) => setOwn({ ...own, fixedTime: e.target.value })} />
+              <input type="date" aria-label="Set date" value={own.fixedDate} onChange={(e) => typed({ ...own, fixedDate: e.target.value })} />
+              <TimeBox aria-label="Set time" value={own.fixedTime} onChange={(v) => typed({ ...own, fixedTime: v })} />
             </div>
           </div>
-          {(own.fixedDate || own.fixedTime) && <button type="button" className="linkbtn" style={{ margin: '0 0 6px 104px', fontSize: 13 }} onClick={() => setOwn({ ...own, fixedDate: '', fixedTime: '', booked: false })}>Clear set time</button>}
-          {own.fixedDate && own.fixedTime && <label className="fr"><span>Booked ahead</span><input type="checkbox" aria-label="Booked ahead (shows as a ticket)" checked={own.booked} onChange={(e) => setOwn({ ...own, booked: e.target.checked })} /></label>}
+          {(own.fixedDate || own.fixedTime) && <button type="button" className="linkbtn" style={{ margin: '0 0 6px 104px', fontSize: 'var(--text-2)' }} onClick={() => typed({ ...own, fixedDate: '', fixedTime: '', booked: false })}>Clear set time</button>}
+          {own.fixedDate && own.fixedTime && <label className="fr"><span>Booked ahead</span><input type="checkbox" aria-label="Booked ahead (shows as a ticket)" checked={own.booked} onChange={(e) => typed({ ...own, booked: e.target.checked })} /></label>}
           {!ownOk && own.name && <p className="note" role="status" style={{ color: 'var(--warn-ink)' }}>Still needs {ownProblems.join('; ')}.</p>}
         </div>
       )}

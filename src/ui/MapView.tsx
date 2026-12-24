@@ -6,20 +6,24 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import type { LatLng } from '../types';
-import { fetchWalkGeometry, resolveLegGeometry } from '../plan/routeGeo';
+import { fetchWalkGeometry, flightGeometry, resolveLegGeometry } from '../plan/routeGeo';
 import { TELEMETRY_STYLE } from './mapStyle';
 import { INDEX_WAIT_MS, TILES_WAIT_MS, mapTrouble, onBack, retrier, retryDelay } from './mapRecovery';
 
 export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air'; dimmed?: boolean; hot?: boolean }
 /** A pin on the map, kept between renders and updated in place. */
-interface PinEl { marker: maplibregl.Marker; wrap: HTMLDivElement; el: HTMLDivElement; callout: HTMLSpanElement | null; pin: Pin; sig: string }
-export interface Line { id: string; points: LatLng[]; color: string; dashed?: boolean; dimmed?: boolean; lane?: number }
+interface PinEl { marker: maplibregl.Marker; wrap: HTMLDivElement; el: HTMLDivElement; callout: HTMLDivElement | null; pin: Pin; sig: string }
+export interface Line { id: string; points: LatLng[]; color: string; dashed?: boolean; /** drawn as a flight: long dashes in grey */ flight?: boolean; dimmed?: boolean; lane?: number }
 
 interface Props {
   pins: Pin[];
   lines: Line[];
   onPick?: (p: LatLng) => void;
   onPin?: (id: string) => void;
+  /** Directions, from the button on a pin's label */
+  onDir?: (id: string) => void;
+  /** a tap on the map itself, away from every pin */
+  onBlank?: () => void;
   onHover?: (id: string | null) => void;
   fitKey: string;
   googleKey?: string;
@@ -28,6 +32,10 @@ interface Props {
 }
 
 const MAP_SPOT_MS = 400;
+/** Flights are grey on every map: they belong to no city. */
+const FLIGHT_COLOR = '#5B6270';
+/** What a screen reader says for the map: its pins repeat the plan list, so they are not read one by one. */
+export const MAP_LABEL = 'Map of the trip. Every stop is in the plan list.';
 const MAP_FIT_MS = 360;
 /** The map's worker has this long to answer before the map is built again with a new one. */
 const WORKER_WAIT_MS = 10_000;
@@ -46,10 +54,12 @@ function hasWebGL(): boolean {
 
 // ---- MapLibre GL custom vector cartography ----
 function VectorMapView({
-  pins, resolved, onPick, onPin, onHover, fitKey, spotlight, onFallback, onWorkerLost, workerWaitMs,
+  pins, resolved, onPick, onPin, onDir, onBlank, onHover, fitKey, spotlight, onFallback, onWorkerLost, workerWaitMs,
 }: {
+  onDir?: (id: string) => void;
+  onBlank?: () => void;
   pins: Pin[];
-  resolved: { id: string; color: string; dashed?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
+  resolved: { id: string; color: string; dashed?: boolean; flight?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
   onPick?: (p: LatLng) => void;
   onPin?: (id: string) => void;
   onHover?: (id: string | null) => void;
@@ -73,6 +83,10 @@ function VectorMapView({
   pinRef.current = onPin;
   hoverRef.current = onHover;
   fallbackRef.current = onFallback;
+  const dirRef = useRef(onDir);
+  dirRef.current = onDir;
+  const blankRef = useRef(onBlank);
+  blankRef.current = onBlank;
   const lostRef = useRef(onWorkerLost);
   lostRef.current = onWorkerLost;
   const lastFitRef = useRef('');
@@ -98,6 +112,7 @@ function VectorMapView({
       return;
     }
     mapRef.current = map;
+    map.getCanvas().setAttribute('aria-label', MAP_LABEL);
 
     // the background map: its index first, then its tiles. Whatever is lost is asked for again.
     const base = retrier(() => {
@@ -133,7 +148,7 @@ function VectorMapView({
         id: 'routes-halo',
         type: 'line',
         source: 'routes',
-        filter: ['==', ['get', 'dimmed'], false],
+        filter: ['all', ['==', ['get', 'dimmed'], false], ['==', ['get', 'flight'], false]],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': '#FFFFFF',
@@ -145,7 +160,7 @@ function VectorMapView({
         id: 'routes-solid',
         type: 'line',
         source: 'routes',
-        filter: ['==', ['get', 'dashed'], false],
+        filter: ['all', ['==', ['get', 'dashed'], false], ['==', ['get', 'flight'], false]],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': ['get', 'color'],
@@ -167,6 +182,19 @@ function VectorMapView({
         },
       });
       map.addLayer({
+        id: 'routes-flight',
+        type: 'line',
+        source: 'routes',
+        filter: ['==', ['get', 'flight'], true],
+        layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: {
+          'line-color': FLIGHT_COLOR,
+          'line-width': 2,
+          'line-dasharray': [5, 3],
+          'line-opacity': ['case', ['get', 'dimmed'], 0.12, 0.8],
+        },
+      });
+      map.addLayer({
         id: 'transfer-stations',
         type: 'circle',
         source: 'stations',
@@ -185,7 +213,7 @@ function VectorMapView({
     map.on('click', (e: maplibregl.MapMouseEvent) => {
       if (pickRef.current) {
         pickRef.current({ lat: +e.lngLat.lat.toFixed(5), lng: +e.lngLat.lng.toFixed(5) });
-      }
+      } else blankRef.current?.();
     });
 
     const ro = new ResizeObserver(() => map.resize());
@@ -213,14 +241,14 @@ function VectorMapView({
         if (r.geo.points.length >= 2) {
           routeFeatures.push({
             type: 'Feature',
-            properties: { color: r.color, dashed: !!r.dashed, dimmed: !!r.dimmed },
+            properties: { color: r.color, dashed: !!r.dashed, flight: !!r.flight, dimmed: !!r.dimmed },
             geometry: { type: 'LineString', coordinates: r.geo.points.map((p) => [p.lng, p.lat]) },
           });
         }
         for (const c of r.geo.connectors) {
           routeFeatures.push({
             type: 'Feature',
-            properties: { color: r.color, dashed: true, dimmed: !!r.dimmed },
+            properties: { color: r.color, dashed: true, flight: false, dimmed: !!r.dimmed },
             geometry: { type: 'LineString', coordinates: c.map((p) => [p.lng, p.lat]) },
           });
         }
@@ -255,6 +283,7 @@ function VectorMapView({
       if (!it) {
         const wrap = document.createElement('div');
         wrap.className = 'pin-wrap';
+        wrap.setAttribute('aria-hidden', 'true'); // 140 bare numbers to a screen reader: every stop is in the plan list
         const el = document.createElement('div');
         wrap.appendChild(el);
         const marker = new maplibregl.Marker({ element: wrap }).setLngLat([p.pos.lng, p.pos.lat]).addTo(map);
@@ -280,9 +309,21 @@ function VectorMapView({
         el.style.cursor = onPick ? 'crosshair' : 'pointer';
         el.textContent = p.text;
         el.title = p.label;
-        if (p.hot && !it.callout) { it.callout = document.createElement('span'); it.callout.className = 'pin-callout'; wrap.appendChild(it.callout); }
+        if (p.hot && !it.callout) {
+          const at = it;
+          it.callout = document.createElement('div');
+          it.callout.className = 'pin-callout';
+          const name = document.createElement('span');
+          const go = document.createElement('button');
+          go.type = 'button';
+          go.tabIndex = -1; // for a tap or a click: with the keyboard, Directions is on the stop in the list
+          go.textContent = 'Directions';
+          go.addEventListener('click', (ev) => { ev.stopPropagation(); dirRef.current?.(at.pin.id); });
+          it.callout.append(name, go);
+          wrap.appendChild(it.callout);
+        }
         if (!p.hot && it.callout) { it.callout.remove(); it.callout = null; }
-        if (it.callout) it.callout.textContent = p.label.replace(/^[^·]+·\s*/, '');
+        if (it.callout) it.callout.firstElementChild!.textContent = p.label.replace(/^[^·]+·\s*/, '');
         wrap.style.zIndex = p.hot ? '90' : '';
         it.marker.setLngLat([p.pos.lng, p.pos.lat]);
         it.sig = sig;
@@ -310,7 +351,22 @@ function VectorMapView({
     };
     declutter();
     map.on('zoomend', declutter);
-    return () => { map.off('zoomend', declutter); };
+    // a label near an edge slides back onto the map, and drops under its pin when the day filter is above it
+    const keepIn = () => {
+      const m = map.getContainer().getBoundingClientRect();
+      for (const it of pinEls.current.values()) {
+        const c = it.callout;
+        if (!c) continue;
+        c.style.setProperty('--dx', '0px'); c.classList.remove('below');
+        const r = c.getBoundingClientRect();
+        if (r.left < m.left + 8) c.style.setProperty('--dx', `${m.left + 8 - r.left}px`);
+        else if (r.right > m.right - 8) c.style.setProperty('--dx', `${m.right - 8 - r.right}px`);
+        c.classList.toggle('below', r.top < m.top + 56);
+      }
+    };
+    const frame = requestAnimationFrame(keepIn);
+    map.on('moveend', keepIn);
+    return () => { cancelAnimationFrame(frame); map.off('zoomend', declutter); map.off('moveend', keepIn); };
   }, [pins, onPick]);
 
   // Bring a friend's new place into view, or fit the map when the day shown changes
@@ -425,7 +481,7 @@ function loadGoogleMaps(key: string): Promise<GoogleMapsNS> {
 
 function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleKey, onFallback }: {
   pins: Pin[];
-  resolved: { id: string; color: string; dashed?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
+  resolved: { id: string; color: string; dashed?: boolean; flight?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
   onPick?: (p: LatLng) => void;
   onPin?: (id: string) => void;
   onHover?: (id: string | null) => void;
@@ -483,6 +539,10 @@ function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleK
     for (const l of resolved) {
       if (l.dimmed) continue;
       const path = l.geo.points;
+      if (l.flight) {
+        add(new gm.maps.Polyline({ path, strokeOpacity: 0, icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.8, strokeColor: FLIGHT_COLOR, strokeWeight: 2, scale: 4 }, offset: '0', repeat: '14px' }], clickable: false, zIndex: 1 }));
+        continue;
+      }
       // a white edge under every route keeps it readable over roads, rivers and other routes
       add(new gm.maps.Polyline({ path, strokeColor: '#FFFFFF', strokeOpacity: l.dashed ? 0.75 : 0.95, strokeWeight: l.dashed ? 6 : 8, clickable: false, zIndex: 1 }));
       add(new gm.maps.Polyline({
@@ -551,7 +611,7 @@ function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleK
   return <div ref={ref} style={{ width: '100%', height: '100%' }} />;
 }
 
-export function MapView({ pins, lines, onPick, onPin, onHover, fitKey, googleKey, spotlight }: Props) {
+export function MapView({ pins, lines, onPick, onPin, onDir, onBlank, onHover, fitKey, googleKey, spotlight }: Props) {
   const [walkRev, setWalkRev] = useState(0);
   const [vectorFailed, setVectorFailed] = useState(() => !hasWebGL());
   const [googleFallback, setGoogleFallback] = useState(false);
@@ -587,8 +647,9 @@ export function MapView({ pins, lines, onPick, onPin, onHover, fitKey, googleKey
       id: l.id,
       color: l.color,
       dashed: l.dashed,
+      flight: l.flight,
       dimmed: l.dimmed,
-      geo: l.points.length >= 2 ? resolveLegGeometry(l.points[0], l.points[l.points.length - 1], !!l.dashed, l.lane ?? 0) : { points: l.points, connectors: [], stations: [] },
+      geo: l.flight && l.points.length >= 2 ? flightGeometry(l.points[0], l.points[l.points.length - 1]) : l.points.length >= 2 ? resolveLegGeometry(l.points[0], l.points[l.points.length - 1], !!l.dashed, l.lane ?? 0) : { points: l.points, connectors: [], stations: [] },
     })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lines, walkRev],
@@ -601,7 +662,7 @@ export function MapView({ pins, lines, onPick, onPin, onHover, fitKey, googleKey
   }
 
   if (!vectorFailed) {
-    return <VectorMapView key={build} workerWaitMs={Math.min(60_000, WORKER_WAIT_MS * 2 ** build)} onWorkerLost={onWorkerLost} pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />;
+    return <VectorMapView key={build} workerWaitMs={Math.min(60_000, WORKER_WAIT_MS * 2 ** build)} onWorkerLost={onWorkerLost} pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onDir={onDir} onBlank={onBlank} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />;
   }
 
   // the plain-tiles backup for a phone without WebGL: its own file, loaded only then
