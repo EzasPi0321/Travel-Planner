@@ -722,6 +722,21 @@ h2:first-child { margin-top: 0; }
   gap: 6px;
   max-width: calc(100% - 24px);
 }
+/* where the day chips start, and where the raised list stops */
+:root { --hud-top: calc(8px + env(safe-area-inset-top, 0px)); --sheet-top: 8dvh; }
+/* Opened from an iPhone's Home Screen, iOS blurs the page under the clock and about 35px below it. It leaves out a solid
+   bar fixed to the top edge, so there is one, and the chips start below the blur's reach in case iOS draws it anyway.
+   The bar can't be sized by the safe area alone: that is 0 when the page starts below the clock. */
+.top-strip { display: none; }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) and (max-width: 820px) and (orientation: portrait) {
+    :root { --top-clear: calc(36px + env(safe-area-inset-top, 0px)); --hud-top: calc(var(--top-clear) + 4px); --sheet-top: max(8dvh, var(--top-clear) + 48px); }
+    .top-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: var(--top-clear); background-color: var(--paper); z-index: 2; pointer-events: none; }
+  }
+}
+/* Google's map, over the app's own until its tiles are in */
+.google-map { position: absolute; inset: 0; }
+.google-map[data-shown="false"] { opacity: 0; pointer-events: none; }
 .hud-pills {
   /* one row that scrolls sideways on every screen: on a long trip a wrapped block of 25 days covered the map */
   display: flex;
@@ -758,7 +773,7 @@ h2:first-child { margin-top: 0; }
 .hud-pill i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 /* phones and short screens: the day filter is one row that scrolls sideways, so a long trip never covers the map */
 @media (max-width: 820px), (max-height: 520px) {
-  .map-hud { left: 8px; right: 8px; max-width: none; align-items: stretch; top: calc(8px + env(safe-area-inset-top, 0px)); }
+  .map-hud { left: 8px; right: 8px; max-width: none; align-items: stretch; top: var(--hud-top); }
   /* the strip under the phone's clock: solid paper, so the system's blur at the top edge has no map to smear */
   .mapwrap::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--paper); z-index: 501; pointer-events: none; }
   .hud-pills { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -812,13 +827,13 @@ h2:first-child { margin-top: 0; }
   /* clip, not just hidden: a hidden page can still be scrolled by scrollIntoView or focus, which pushes the map off screen */
   html, body { overflow: hidden; overflow: clip; overscroll-behavior: none; }
   .app { display: block; position: relative; height: 100dvh; }
-  .mapwrap { position: absolute; inset: 0 0 auto 0; height: 33dvh; }
+  .mapwrap { position: absolute; inset: 0 0 auto 0; height: calc(var(--sheet-top) + 25dvh); }
   .side {
     position: absolute;
     left: 0;
     right: 0;
-    top: 8dvh;
-    height: 92dvh;
+    top: var(--sheet-top);
+    height: calc(100dvh - var(--sheet-top));
     border-radius: var(--r-sheet) var(--r-sheet) 0 0;
     border-right: 0;
     border-top: 1px solid var(--border-ctrl);
@@ -832,7 +847,8 @@ h2:first-child { margin-top: 0; }
     transition-duration: var(--dur-sheet-in);
   }
   /* lowered: only the handle and trip name show, and the map fills the screen above them */
-  .side.low { transform: translateY(max(24dvh, 92dvh - 92px)); }
+  .side.low { transform: translateY(max(24dvh, 100dvh - var(--sheet-top) - 92px)); }
+  .google-map { bottom: 16px; }
   .app.map-only .mapwrap { height: calc(100dvh - 92px + 16px); }
   .side.dragging { transition: none; }
   .side:not(.tall) .pane { padding-bottom: calc(24dvh + 24px + env(safe-area-inset-bottom, 0px)); }
@@ -877,7 +893,7 @@ h2:first-child { margin-top: 0; }
 @media (max-width: 380px) {
   .hotel-bar { padding: 8px 16px; font-size: var(--text-2); }
   .hotel-drawer, .pad, .day { padding-left: 16px; padding-right: 16px; }
-  .map-hud { top: calc(8px + env(safe-area-inset-top, 0px)); right: 8px; }
+  .map-hud { top: var(--hud-top); right: 8px; }
   .hud-pill { padding: 3px 8px; font-size: var(--text-1); min-height: 24px; }
   .scrim { transition-duration: var(--dur-sheet-out); }
   .scrim[data-open="true"] { transition-duration: var(--dur-sheet-in); }
@@ -892,7 +908,7 @@ h2:first-child { margin-top: 0; }
   h1 { font-size: 20px; }
   .dates input { min-height: 32px; padding: 4px 8px; }
   .pace button { padding-inline: 4px; font-size: var(--text-1); }
-  .map-hud { top: calc(8px + env(safe-area-inset-top, 0px)); right: 8px; }
+  .map-hud { top: var(--hud-top); right: 8px; }
   .hud-pill { padding: 3px 8px; font-size: var(--text-1); min-height: 24px; }
   .sheet, .sheet.narrow { max-height: 96dvh; }
   .email, .fields { max-height: 60dvh; }
@@ -1357,6 +1373,9 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .map-key button::before { content: ''; position: absolute; inset: -8px; }
 /* on a phone the bottom right holds the map's credits */
 @media (max-width: 820px) { .map-key { left: 8px; right: auto; bottom: 24px; align-items: flex-start; } }
+/* Google's name and its buttons sit in the bottom corners of its map: the key goes above them */
+.google-map[data-shown="true"] ~ .map-key { bottom: 96px; }
+@media (max-width: 820px) { .google-map[data-shown="true"] ~ .map-key { bottom: 48px; } }
 
 /* a way past the heading for the keyboard: shows only when it has the focus */
 .skip { position: fixed; left: 12px; top: -60px; z-index: 2000; padding: 10px 16px; border-radius: var(--r); background: var(--ink); color: #FFFFFF; font-weight: 500; }

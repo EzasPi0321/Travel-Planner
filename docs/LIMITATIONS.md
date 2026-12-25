@@ -333,3 +333,11 @@ All 18 findings fixed, checked on a simulated iPhone with its clock set to trip 
   numbers on the stop, terminals on flights, dated day chips, a "You are here" dot, notes that open to read, and a
   half-typed cost kept for 6 hours on that phone.
 - Last-train warnings use one general midnight rule, not real timetables.
+
+## Google map loading and the iPhone top blur, 25 Dec 2026
+
+- **Grey Google map (fixed):** Google's map never asks again for tiles it lost, and says "tiles loaded" even when all of them failed. The app now checks that tiles really cover the view (`src/ui/googleTiles.ts`). It refreshes once, then its own map takes over until the app is next opened. The app's own map also stays on screen until Google's first tiles are in. The check looks for Google's tile images on the page: if Google changes how it draws them, the app keeps its own map.
+- **"Map still loading… Trying again" that never ended (fixed):** Safari is reported to remember a script that failed to download and fail it again without asking the network, so retrying inside the page can't work. The offline worker now asks again for a lost file before Safari sees it fail, and a second failure opens the page again once the server answers (never while a sheet is open or someone is typing, at most every 20 s).
+- **Updates on a weak signal (fixed):** a new version took over even when some of its files had not arrived, and deleted the old ones. Now it takes over only when all of it is on the phone, and the version before it is kept one more round.
+- **Blur at the top of the Home Screen app (changed, not checked on a real iPhone):** the strip under the clock from 14 Dec was sized by the safe area, which can be 0 there. There is now a solid bar fixed to the top edge, 36px tall, which iOS should leave sharp, and the day chips start below the blur's reach. iOS gives web pages no switch for this blur. Reports disagree on whether the bar is enough on a page that does not scroll, so the chips were moved as well.
+- **How it was tested:** Chromium with an iPhone's screen size, Google's no-key demo map, and tiles dropped, hung or cut briefly. No Safari engine was available, so Safari's rule was imitated.

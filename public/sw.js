@@ -14,25 +14,46 @@ const NAV_WAIT_MS = 3500;
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    await c.addAll(['./', './index.html', './icon.svg', './apple-touch-icon.png', './manifest.webmanifest']).catch(() => {});
-    // one file that fails must not stop the rest: the app also caches what it loads
-    await Promise.allSettled(PRECACHE.map((u) => c.add(u)));
+    // files that came the last time this version tried are kept, so a weak signal gets there in a few opens
+    const get = async (u) => { if (!(await c.match(u))) await c.add(u).catch(() => c.add(u)); };
+    await Promise.allSettled(['./icon.svg', './apple-touch-icon.png', './manifest.webmanifest'].map(get));
+    // all of this version or none of it: taking over with a file missing is what left the map without its code. If one
+    // fails, this throws, the version already on the phone stays, and the browser tries again on the next open.
+    const got = await Promise.allSettled(['./', './index.html', ...PRECACHE].map(get));
+    if (PRECACHE.length && got.some((r) => r.status === 'rejected')) throw new Error('not all of this version came');
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== TILES).map((k) => caches.delete(k))))
+    // the version before this one stays too: a page opened with it still asks for its own files
+    .then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== TILES).slice(0, -1).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
 /** A built file, never the page sent in its place (an old server answered unknown paths with the page). */
 const isFile = (res) => res.ok && !(res.headers.get('content-type') || '').includes('text/html');
 
+/** Keeps the page for offline use, but only this version's own: a newer page needs files this version does not have. */
 function savePage(res) {
-  if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./index.html', copy)); }
+  if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
+    const copy = res.clone();
+    void copy.clone().text().then((html) => {
+      const scripts = html.match(/assets\/[\w.-]+\.js/g) || [];
+      if (!PRECACHE.length || scripts.every((s) => PRECACHE.includes(`./${s}`))) return caches.open(CACHE).then((c) => c.put('./index.html', copy));
+    }).catch(() => {});
+  }
   return res;
+}
+
+/** A built file, asked for again if the connection drops: Safari never retries a script that failed once, and a phone
+ *  just opened often has no working connection for its first seconds. */
+async function builtFile(req) {
+  for (const wait of [500, 1500, 3000]) {
+    try { return await fetch(req.clone()); } catch { if (self.navigator?.onLine === false) break; await new Promise((r) => setTimeout(r, wait)); }
+  }
+  return fetch(req);
 }
 
 let tilePuts = 0;
@@ -67,7 +88,7 @@ async function tile(req, url) {
 }
 
 async function page(req) {
-  const saved = await caches.match('./index.html');
+  const saved = await (await caches.open(CACHE)).match('./index.html') || await caches.match('./index.html');
   // a server that answers with an error (stopped, restarting) still gets the saved app, which then says it is offline
   const net = fetch(req).then((res) => (res.ok || !saved ? savePage(res) : saved));
   if (!saved) return net;
@@ -85,7 +106,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') { e.respondWith(page(req)); return; }
   // built files have hashed names, so cache first is safe
-  e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+  e.respondWith(caches.match(req).then((hit) => hit || builtFile(req).then((res) => {
     if (isFile(res)) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;
   })));

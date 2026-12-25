@@ -4,6 +4,7 @@ import { MapContainer, TileLayer, Marker, Polyline, CircleMarker, Tooltip, useMa
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { LatLng } from '../types';
+import { chipsBottom } from './mapRoom';
 import type { Pin } from './MapView';
 import type { resolveLegGeometry } from '../plan/routeGeo';
 
@@ -21,7 +22,7 @@ function Fit({ pins, fitKey }: { pins: Pin[]; fitKey: string }) {
     const portraitMobile = typeof window !== 'undefined' && window.innerWidth <= 820 && window.innerHeight > window.innerWidth;
     if (pts.length > 1) {
       map.fitBounds(L.latLngBounds(pts), portraitMobile
-        ? { paddingTopLeft: [32, 92], paddingBottomRight: [32, 56], maxZoom: 14 }
+        ? { paddingTopLeft: [32, chipsBottom(map.getContainer()) + 44], paddingBottomRight: [32, 56], maxZoom: 14 }
         : { padding: [52, 52], maxZoom: 14 });
     } else if (pts.length === 1) map.setView(pts[0], 13);
     // eslint-disable-next-line react-hooks/exhaustive-deps
