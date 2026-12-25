@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { openFreshPage } from './freshPage';
 import { isLoadFail } from './lazySheet';
 import { onBack, retrier } from './mapRecovery';
 
@@ -13,7 +14,13 @@ export class MapErrorBoundary extends Component<{ children: ReactNode; /** befor
   auto = retrier(this.tryAgain, () => navigator.onLine !== false);
   offBack: (() => void) | null = null;
   componentDidMount() { this.auto = retrier(this.tryAgain, () => navigator.onLine !== false); this.offBack = onBack(() => { if (this.state.err) this.auto.nudge(); }); }
-  componentDidCatch(e: Error) { if (isLoadFail(e)) this.auto.failed(); }
+  fails = 0;
+  componentDidCatch(e: Error) {
+    if (!isLoadFail(e)) return;
+    this.auto.failed();
+    // Safari never downloads a failed script again inside the same page, so a second failure opens the page again
+    if (++this.fails >= 2) void openFreshPage();
+  }
   componentWillUnmount() { this.offBack?.(); this.auto.stop(); }
   render() {
     const { err } = this.state;
@@ -23,7 +30,7 @@ export class MapErrorBoundary extends Component<{ children: ReactNode; /** befor
       <div className="pad" role="status">
         <h2>{load ? 'Map still loading' : 'Map paused'}</h2>
         <p className="note">{load ? 'The connection dropped while the map was loading. Trying again…' : err.message || 'Map could not render'}</p>
-        <button type="button" className="ghost" onClick={this.again}>Try map again</button>
+        <button type="button" className="ghost" onClick={() => { this.again(); if (load) void openFreshPage(); }}>Try map again</button>
       </div>
     );
   }

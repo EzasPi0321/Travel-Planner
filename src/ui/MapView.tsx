@@ -9,6 +9,8 @@ import type { LatLng } from '../types';
 import { fetchWalkGeometry, flightGeometry, resolveLegGeometry } from '../plan/routeGeo';
 import { TELEMETRY_STYLE } from './mapStyle';
 import { INDEX_WAIT_MS, TILES_WAIT_MS, mapTrouble, onBack, retrier, retryDelay } from './mapRecovery';
+import { covers, watchTiles } from './googleTiles';
+import { chipsBottom } from './mapRoom';
 
 export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air' | 'me'; dimmed?: boolean; hot?: boolean }
 /** A pin on the map, kept between renders and updated in place. */
@@ -354,6 +356,7 @@ function VectorMapView({
     // a label near an edge slides back onto the map, and drops under its pin when the day filter is above it
     const keepIn = () => {
       const m = map.getContainer().getBoundingClientRect();
+      const chips = chipsBottom(map.getContainer());
       for (const it of pinEls.current.values()) {
         const c = it.callout;
         if (!c) continue;
@@ -361,7 +364,7 @@ function VectorMapView({
         const r = c.getBoundingClientRect();
         if (r.left < m.left + 8) c.style.setProperty('--dx', `${m.left + 8 - r.left}px`);
         else if (r.right > m.right - 8) c.style.setProperty('--dx', `${m.right - 8 - r.right}px`);
-        c.classList.toggle('below', r.top < m.top + 56);
+        c.classList.toggle('below', r.top < m.top + chips + 8);
       }
     };
     const frame = requestAnimationFrame(keepIn);
@@ -395,7 +398,7 @@ function VectorMapView({
         }
         map.fitBounds(bounds, {
           padding: portraitMobile
-            ? { top: 64, bottom: 44, left: 28, right: 28 }
+            ? { top: chipsBottom(map.getContainer()) + 16, bottom: 44, left: 28, right: 28 }
             : { top: 72, bottom: 64, left: 72, right: 72 }, // clear of the day chips, and the pins off the edges
           maxZoom: 14,
           duration: dur,
@@ -419,6 +422,7 @@ type GMap = {
   fitBounds: (b: unknown, pad?: number | Record<string, number>) => void;
   setCenter: (pos: LatLng) => void;
   setZoom: (z: number) => void;
+  setMapTypeId: (t: string) => void;
   addListener: (ev: string, fn: (e: { latLng?: { lat: () => number; lng: () => number } }) => void) => { remove: () => void };
 };
 type GOverlay = { setMap: (m: unknown) => void };
@@ -455,6 +459,8 @@ const GOOGLE_QUIET_STYLE = [
 
 let googlePromise: Promise<GoogleMapsNS> | null = null;
 let loadedKey = '';
+/** Google's script has this long to come; a lost request can otherwise hang for minutes. */
+const GOOGLE_SCRIPT_MS = 15_000;
 
 function loadGoogleMaps(key: string): Promise<GoogleMapsNS> {
   const g = (window as unknown as { google?: GoogleMapsNS }).google;
@@ -475,11 +481,15 @@ function loadGoogleMaps(key: string): Promise<GoogleMapsNS> {
     };
     s.onerror = () => reject(new Error('Could not load Google Maps'));
     document.head.appendChild(s);
+    setTimeout(() => reject(new Error('Google Maps took too long')), GOOGLE_SCRIPT_MS);
   });
+  // a failed load is not kept, so the next map asks again
+  const mine = googlePromise;
+  mine.catch(() => { if (googlePromise === mine) googlePromise = null; });
   return googlePromise;
 }
 
-function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleKey, onFallback }: {
+function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleKey, onShown, onFallback }: {
   pins: Pin[];
   resolved: { id: string; color: string; dashed?: boolean; flight?: boolean; dimmed?: boolean; geo: ReturnType<typeof resolveLegGeometry> }[];
   onPick?: (p: LatLng) => void;
@@ -487,6 +497,8 @@ function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleK
   onHover?: (id: string | null) => void;
   fitKey: string;
   googleKey: string;
+  /** Google's tiles fill the view. */
+  onShown: () => void;
   onFallback: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -498,14 +510,31 @@ function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleK
   const pinRef = useRef(onPin);
   const hoverRef = useRef(onHover);
   const fallbackRef = useRef(onFallback);
+  const shownRef = useRef(onShown);
   pickRef.current = onPick;
   pinRef.current = onPin;
   hoverRef.current = onHover;
   fallbackRef.current = onFallback;
+  shownRef.current = onShown;
   const lastFitRef = useRef('');
 
   useEffect(() => {
     let alive = true;
+    const tiles = watchTiles({
+      // the same view with fresh requests: another kind of map and straight back
+      refresh: () => { mapRef.current?.setMapTypeId('terrain'); setTimeout(() => { if (alive) mapRef.current?.setMapTypeId('roadmap'); }, 50); },
+      shown: () => shownRef.current(),
+      lost: () => fallbackRef.current(),
+      isOnline,
+      isHidden: () => document.visibilityState === 'hidden',
+    });
+    const full = () => {
+      const boxes = [...(ref.current?.querySelectorAll<HTMLImageElement>('img[src*="/maps/vt"]') ?? [])].filter((i) => i.complete && i.naturalWidth > 1).map((i) => i.getBoundingClientRect());
+      // no tiles to see counts as lost, whatever Google says: the app's own map is the safe answer
+      return covers(boxes, ref.current!.getBoundingClientRect());
+    };
+    // a refused key: Google covers the map with its own error box
+    (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => { if (alive) fallbackRef.current(); };
     loadGoogleMaps(googleKey)
       .then((ns) => {
         if (!alive || !ref.current) return;
@@ -523,10 +552,13 @@ function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleK
             if (pickRef.current && e.latLng) pickRef.current({ lat: +e.latLng.lat().toFixed(5), lng: +e.latLng.lng().toFixed(5) });
           });
         }
+        mapRef.current.addListener('idle', tiles.settled);
+        mapRef.current.addListener('tilesloaded', () => { if (alive && ref.current) tiles.loaded(full()); });
+        tiles.settled();
         setGm(ns);
       })
       .catch(() => { if (alive) fallbackRef.current(); });
-    return () => { alive = false; };
+    return () => { alive = false; tiles.stop(); };
   }, [googleKey]);
 
   // Routes. Only the days in view are drawn: another day's faded lines are noise on Google's map.
@@ -601,7 +633,7 @@ function GoogleMapView({ pins, resolved, onPick, onPin, onHover, fitKey, googleK
     if (pts.length > 1) {
       const b = new gm.maps.LatLngBounds();
       pts.forEach((p) => b.extend(p.pos));
-      map.fitBounds(b, { top: 64, bottom: 40, left: 40, right: 40 }); // clear of the day chips
+      map.fitBounds(b, { top: chipsBottom(ref.current) + 16, bottom: 40, left: 40, right: 40 }); // clear of the day chips
     } else if (pts.length === 1) {
       map.setCenter(pts[0].pos);
       map.setZoom(13);
@@ -615,6 +647,7 @@ export function MapView({ pins, lines, onPick, onPin, onDir, onBlank, onHover, f
   const [walkRev, setWalkRev] = useState(0);
   const [vectorFailed, setVectorFailed] = useState(() => !hasWebGL());
   const [googleFallback, setGoogleFallback] = useState(false);
+  const [googleShown, setGoogleShown] = useState(false);
   // each number is a fresh map with a fresh worker
   const [build, setBuild] = useState(0);
   const rebuildTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -655,16 +688,23 @@ export function MapView({ pins, lines, onPick, onPin, onDir, onBlank, onHover, f
     [lines, walkRev],
   );
 
-  useEffect(() => { setGoogleFallback(false); }, [googleKey]);
+  useEffect(() => { setGoogleFallback(false); setGoogleShown(false); }, [googleKey]);
 
-  if (googleKey && !googleFallback) {
-    return <GoogleMapView pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} googleKey={googleKey} onFallback={() => setGoogleFallback(true)} />;
-  }
+  const google = !!googleKey && !googleFallback;
+  const own = !vectorFailed
+    ? <VectorMapView key={build} workerWaitMs={Math.min(60_000, WORKER_WAIT_MS * 2 ** build)} onWorkerLost={onWorkerLost} pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onDir={onDir} onBlank={onBlank} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />
+    // the plain-tiles backup for a phone without WebGL: its own file, loaded only then
+    : <Suspense fallback={null}><LeafletMap pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} /></Suspense>;
 
-  if (!vectorFailed) {
-    return <VectorMapView key={build} workerWaitMs={Math.min(60_000, WORKER_WAIT_MS * 2 ** build)} onWorkerLost={onWorkerLost} pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onDir={onDir} onBlank={onBlank} onHover={onHover} fitKey={fitKey} spotlight={spotlight} onFallback={() => setVectorFailed(true)} />;
-  }
-
-  // the plain-tiles backup for a phone without WebGL: its own file, loaded only then
-  return <Suspense fallback={null}><LeafletMap pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} /></Suspense>;
+  // the app's own map stays until Google's tiles are really there, and comes back if Google loses them: never plain grey
+  return (
+    <>
+      {google && googleShown ? null : own}
+      {google && (
+        <div className="google-map" data-shown={googleShown} aria-hidden={!googleShown}>
+          <GoogleMapView pins={pins} resolved={resolved} onPick={onPick} onPin={onPin} onHover={onHover} fitKey={fitKey} googleKey={googleKey} onShown={() => setGoogleShown(true)} onFallback={() => setGoogleFallback(true)} />
+        </div>
+      )}
+    </>
+  );
 }

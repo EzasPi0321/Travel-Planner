@@ -112,12 +112,40 @@ describe('offline worker', () => {
     for (mode of ['fail', '503', 'hang'] as const) expect(await (await w.get(url)!).text(), mode).toBe('index');
   }, 10_000);
 
-  it('W7 a new version drops the last version\'s files but keeps the map tiles', async () => {
+  it('W7 a new version keeps the one before it for pages still open, drops older ones, and keeps the map tiles', async () => {
     const w = worker(async () => js('x'));
-    w.store.set('travel-planner-v3', new Map([['https://app.test/assets/a.js', js('a')]]));
+    for (const v of ['v2', 'v3']) w.store.set(`travel-planner-${v}`, new Map([[`https://app.test/assets/${v}.js`, js(v)]]));
     w.store.set('travel-planner-tiles-v1', new Map([['https://tiles.openfreemap.org/x.pbf', js('t')]]));
     await w.run('install');
     await w.run('activate');
-    expect([...w.store.keys()].sort()).toEqual(['travel-planner-dev', 'travel-planner-tiles-v1']);
+    expect([...w.store.keys()].sort()).toEqual(['travel-planner-dev', 'travel-planner-tiles-v1', 'travel-planner-v3']);
+    expect(await (await w.get('https://app.test/assets/v3.js'))!.text()).toBe('v3');
+  });
+
+  it('W9 a new version that did not all arrive does not take over, and carries on where it stopped', async () => {
+    let bad = true; const asked: string[] = [];
+    const w = worker(async (r) => { asked.push(r.url); if (bad && r.url.includes('MapView')) throw new TypeError('Load failed'); return r.url.endsWith('.js') ? js('x') : page('app'); }, { precache: ['./assets/index-1.js', './assets/MapView-2.js'] });
+    await expect(w.run('install')).rejects.toThrow('not all');
+    bad = false; asked.length = 0;
+    await w.run('install');
+    expect(asked).toEqual(['https://app.test/assets/MapView-2.js']);
+  });
+
+  it('W10 a built file whose request is lost is asked for again, so Safari never sees it fail', async () => {
+    let n = 0;
+    const w = worker(async () => { if (++n < 3) throw new TypeError('Load failed'); return js('map'); });
+    expect(await (await w.get('https://app.test/assets/MapView-9.js'))!.text()).toBe('map');
+    expect(n).toBe(3);
+  }, 10_000);
+
+  it('W11 a newer page is shown but not kept for offline use: this version does not have its files', async () => {
+    let v = 1; let up = true;
+    const w = worker((r) => (!up ? offline() : Promise.resolve(r.url.endsWith('.js') ? js('x') : page(`<script src="/assets/index-${v}.js"></script>`))), { precache: ['./assets/index-1.js'] });
+    await w.run('install');
+    v = 2;
+    expect(await (await w.get('https://app.test/', 'navigate'))!.text()).toContain('index-2');
+    await new Promise((r) => setTimeout(r, 10));
+    up = false;
+    expect(await (await w.get('https://app.test/', 'navigate'))!.text()).toContain('index-1');
   });
 });
