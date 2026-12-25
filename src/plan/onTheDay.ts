@@ -4,6 +4,7 @@
 import type { Booking, ISODate, LatLng, Trip } from '../types';
 import { clockHM as toHM, dur, toMin } from '../dates';
 import { AIRPORT_ABROAD, AIRPORT_DOMESTIC, BEFORE_FLIGHT, DOMESTIC_CHECKIN, LEAVE_BUFFER, leaveTime, type DaySim, type Row } from './schedule';
+import { holdsTicket } from './reservations';
 import { movePlace, simulateTrip } from './trip';
 import { crowKm, leg, modeLabel, streetKm, walkMin } from './geo';
 
@@ -29,6 +30,8 @@ export interface Deadline {
   ride: number;
   /** the time is on a ticket or booking (not just a time the group set) */
   booked?: boolean;
+  /** it still has to be booked: never call it a ticket */
+  unbooked?: boolean;
   /** a flight: when to be at the airport, which airport (with its terminal), and when bag drop closes */
   beBy?: number;
   airport?: string;
@@ -50,7 +53,7 @@ export function deadlines(sim: DaySim, flights: FlightOut[] = [], from?: LatLng 
     const at = toMin(f.time);
     const ride = r.leg.none || r.leg.soft ? 0 : r.leg.min;
     const leaveBy = leaveTime(sim.rows, i, sim.date, sim.window.start);
-    out.push({ kind: 'ticket', id: r.place.id, name: r.place.name, at, leaveBy, ride, how: ride ? `${modeLabel(r.leg.mode)} ${ride} min` : 'from where you are', ...(r.place.booked ? { booked: true } : {}) });
+    out.push({ kind: 'ticket', id: r.place.id, name: r.place.name, at, leaveBy, ride, how: ride ? `${modeLabel(r.leg.mode)} ${ride} min` : 'from where you are', ...(holdsTicket(r.place) ? { booked: true } : {}), ...(r.place.reservation?.status === 'todo' ? { unbooked: true } : {}) });
   });
   for (const fl of flights) {
     const at = toMin(fl.time);
@@ -93,7 +96,7 @@ export function countdownRest(d: Deadline & { left: number; now: number }): stri
 /** The countdown's words: "leave by 11:33, in 18 min", and once that has passed, when you would get there leaving
  *  now: still in time, or how far after the ticket time. */
 export function countdownText(d: Deadline & { left: number; now: number }): string {
-  const at = `${d.kind === 'flight' ? 'Flight' : d.booked ? 'Ticket' : 'Set time'} ${toHM(d.at)}`;
+  const at = `${d.kind === 'flight' ? 'Flight' : d.unbooked ? 'Not booked yet ·' : d.booked ? 'Ticket' : 'Set time'} ${toHM(d.at)}`;
   if (d.beBy !== undefined) {
     const be = `be at ${d.airport} by ${toHM(d.beBy)}`;
     if (d.now >= d.beBy) return `${at} · you should be at ${d.airport} by now${d.now < d.closes! ? `, bag drop closes about ${toHM(d.closes!)}` : ''}`;

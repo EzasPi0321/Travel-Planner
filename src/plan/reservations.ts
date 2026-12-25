@@ -9,6 +9,16 @@ export const cleanName = (name: string) => name.replace(TO_BOOK, '');
 /** still to book: marked to book, or named "TO BOOK ·" the old way */
 export const needsBooking = (p: Place) => (p.reservation ? p.reservation.status === 'todo' : TO_BOOK.test(p.name));
 
+/** the set time is on a ticket someone holds: marked as one, and not still on the list to book */
+export const holdsTicket = (p: Place) => !!p.booked && p.reservation?.status !== 'todo';
+/** a pasted booking page as a link, or undefined when it is not one ("ghibli-museum.jp" gets its https) */
+export function bookingUrl(s: string | undefined): string | undefined {
+  const v = (s ?? '').trim();
+  if (!v || /\s/.test(v)) return undefined;
+  const full = /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`;
+  try { const u = new URL(full); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && full.length <= 400 ? full : undefined; } catch { return undefined; }
+}
+
 const RIDE = /\b(flight|ferry|boat|shinkansen|train|bus|liner|limited express|rental car|car pick-?up|car hire|taxi|hikari|nozomi|azusa|kaiji)\b/i;
 /** what a new booking on this stop is: a meal, a ride, or a ticket */
 export function guessKind(p: Place): Reservation['kind'] {

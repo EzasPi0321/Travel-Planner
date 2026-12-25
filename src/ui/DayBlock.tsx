@@ -10,7 +10,8 @@ import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from '../typ
 import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
 import { modeLabel } from '../plan/geo';
-import { airportText } from '../plan/onTheDay';
+import { airportText, deadlines, flightsLeaving } from '../plan/onTheDay';
+import { holdsTicket } from '../plan/reservations';
 import { copyTextFallback } from '../utils/clipboard';
 import { DAY_NOTE_MAX } from '../plan/trip';
 import { DAY_LABEL_MAX } from '../collab/schema';
@@ -86,6 +87,8 @@ export interface DayProps {
   onDir: (to: LatLng & { name: string }, from?: LatLng & { name: string }) => void;
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => void;
   /** name a day ("Kyoto"); blank clears it */
+  /** add a stop to this day */
+  onAdd?: (d: ISODate) => void;
   onLabel?: (d: ISODate, label: string) => void;
   /** a note for the whole day; blank clears it */
   onNote?: (d: ISODate, note: string) => void;
@@ -123,6 +126,7 @@ export const DayBlock = memo(function DayBlock({
   onMove,
   onDir,
   onFood,
+  onAdd,
   onLabel,
   onNote,
   onNoteSheet,
@@ -232,6 +236,9 @@ export const DayBlock = memo(function DayBlock({
   const w = sim.window;
   const nameOf = (id: string) => names[id] ?? 'Someone';
   const ep = dayEndpoints(trip, sim.date);
+  // a flight day ends when you have to set off for the airport, the same time the card at the top gives
+  const flightOut = w.why?.includes('wrapping up by') ? deadlines(sim, flightsLeaving(trip, sim.date), ep.start ?? dayStays(trip, sim.date).find((x) => x.what !== 'in')?.b.events.find((e) => e.pos)?.pos).find((d) => d.kind === 'flight') : undefined;
+  const shownEnd = flightOut ? Math.min(w.end, flightOut.leaveBy) : w.end;
   const movedHotel = !!ep.start && !!ep.end && ep.start.name !== ep.end.name;
   const routes = googleMapsDayRoutes ? googleMapsDayRoutes(sim.rows.map((r) => r.place), ep.start ?? undefined, ep.end ?? undefined, PHONE ? WAYPOINTS_PHONE : WAYPOINTS_DESKTOP) : [];
   const stopName = (n: number) => (n === 0 ? 'start' : n > sim.rows.length ? 'end' : String(n));
@@ -273,6 +280,7 @@ export const DayBlock = memo(function DayBlock({
         ) : null)}
         {/* naming, a note, "start every day at", and swapping: once-a-trip things, so one menu instead of four buttons */}
         {!naming && <DayMenu date={sim.date} n={index + 1} trip={trip} label={label}
+          onAdd={onAdd ? () => onAdd(sim.date) : undefined}
           onName={onLabel ? () => setNaming(true) : undefined}
           onNote={onNote && !dayNote && !noting ? editNote : undefined}
           onAllStart={onStart && trip.dayStarts?.[sim.date] ? () => onStart('all', toHM(dayStartOf(trip, sim.date))) : undefined}
@@ -355,7 +363,7 @@ export const DayBlock = memo(function DayBlock({
       ) : null}
       {w.away?.length ? <div className="zone away">{awayNotes(w.away, nameOf).join(' · ')}</div> : null}
       {ep.far && sim.rows.length > 0 && <div className="zone">No hotel booked here yet, so this day starts at its first stop and ends at its last. Add one in Hotels to plan the rides to and from it.</div>}
-      {(w.why || movedHotel) && !w.notHere && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `${sim.rows.length ? 'Day runs' : 'Free'} ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
+      {(w.why || movedHotel) && !w.notHere && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `${sim.rows.length ? 'Day runs' : 'Free'} ${toHM(w.start)}–${toHM(shownEnd)} (${w.why.replace(`up by ${toHM(w.end)}`, `up by ${toHM(shownEnd)}`)})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? 'var(--day-shown)' : 'var(--line)' }}>
           {done > 0 && <button type="button" className="linkbtn day-done" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{done} {done === 1 ? 'stop' : 'stops'} done · {showDone ? 'Hide' : 'Show'}</button>}
@@ -374,7 +382,8 @@ export const DayBlock = memo(function DayBlock({
           </div>}
           {afterBack}
         </div>
-      ) : <div className="empty">{w.notHere === 'before' ? `Travel day: nothing to plan ${w.why}.` : w.notHere === 'after' ? 'After your flight home: nothing to plan.' : w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}</div>}
+      ) : <div className="empty">{w.notHere === 'before' ? `Travel day: nothing to plan ${w.why}.` : w.notHere === 'after' ? 'After your flight home: nothing to plan.' : w.end - w.start < 60 ? 'No free time this day' : 'Nothing planned yet'}
+        {onAdd && !w.notHere && w.end - w.start >= 60 && <button type="button" className="chip day-add" onClick={() => onAdd(sim.date)}>Add a stop</button>}</div>}
     </section>
   );
 }, sameDay);
@@ -511,7 +520,7 @@ const StopRow = memo(function StopRow({
   const tags: ReactNode[] = [];
   // only a time that is on a ticket or booking says Ticket; a time the group just set (a sunset, an early start) says so plainly
   // the day is already in the header: name its date only when the set time is on another day
-  if (p.fixed) tags.push(<span key="f" className="meta-inline lock">{p.booked ? 'Ticket for' : 'Set for'} {p.fixed.date !== date ? `${fmtDay(p.fixed.date)} ` : ''}<span className="num">{p.fixed.time}</span></span>);
+  if (p.fixed) tags.push(<span key="f" className="meta-inline lock">{holdsTicket(p) ? 'Ticket for' : 'Set for'} {p.fixed.date !== date ? `${fmtDay(p.fixed.date)} ` : ''}<span className="num">{p.fixed.time}</span></span>);
   // a stop that has to be reserved says whether it is, so what is left to book shows while looking at a day
   if (p.reservation) tags.push(p.reservation.status === 'booked'
     ? p.reservation.ref || p.reservation.pin
@@ -682,7 +691,7 @@ export const Bucket = memo(function Bucket({
             <div className="n">{p.name}<small>{p.area ?? 'Your place'}{p.closedNote ? ` · ${p.closedNote}` : ''}{p.open ? ` · ${hoursText(p.open, p.close)}` : ''}</small></div>
             <PlaceSocial placeId={p.id} />
             {why?.[p.id] && <div className="tags"><span className="tag warn">{why[p.id]}</span></div>}
-            {p.fixed && <div className="tags"><span className="tag lock">{p.booked ? 'ticket' : 'set time'} {fmtDay(p.fixed.date)} {p.fixed.time}</span></div>}
+            {p.fixed && <div className="tags"><span className="tag lock">{holdsTicket(p) ? 'ticket' : 'set time'} {fmtDay(p.fixed.date)} {p.fixed.time}</span></div>}
           </div>
           <div className="acts">
             <button className="dir" onClick={() => onDir(p)} aria-label={`Directions to ${p.name}`}><INav /><span>Directions</span></button>
@@ -696,11 +705,12 @@ export const Bucket = memo(function Bucket({
 
 /** The day's menu: name it, add a note, start every day at this day's time, and a list of the other days to swap
  *  with, each with its name or city so you can tell them apart. */
-function DayMenu({ date, n, trip, label, onName, onNote, onAllStart, onLock, locked, onSwap }: {
+function DayMenu({ date, n, trip, label, onAdd, onName, onNote, onAllStart, onLock, locked, onSwap }: {
   date: ISODate; n: number; trip: Trip; label: string;
-  onName?: () => void; onNote?: () => void; onAllStart?: () => void; onLock?: () => void; locked: boolean; onSwap?: DayProps['onSwap'];
+  onAdd?: () => void; onName?: () => void; onNote?: () => void; onAllStart?: () => void; onLock?: () => void; locked: boolean; onSwap?: DayProps['onSwap'];
 }) {
   const head: DropdownMenuOption[] = [
+    ...(onAdd ? [{ id: 'add', label: 'Add a stop', onClick: onAdd }] : []),
     ...(onLock ? [{ id: 'lock', label: locked ? 'Unlock for Auto-Plan' : 'Lock: Auto-Plan leaves this day as it is', onClick: onLock }] : []),
     ...(onName ? [{ id: 'name', label: label ? 'Rename this day' : 'Name this day', onClick: onName }] : []),
     ...(onNote ? [{ id: 'note', label: 'Add a note', onClick: onNote }] : []),

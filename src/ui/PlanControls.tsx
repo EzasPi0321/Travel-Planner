@@ -1,5 +1,4 @@
 import { memo, useContext, useState } from 'react';
-import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { DropdownMenu, type DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { dur } from '../dates';
@@ -81,11 +80,9 @@ export const PlanControls = memo(function PlanControls({
           ) : <span />}
           {hasStops && exportItems.length > 0 && (
             <span className="export-menu">
-              <MoreMenu
-                label="Export itinerary"
-                icon={<IDownload />}
-                size="sm"
+              <DropdownMenu
                 items={exportItems}
+                button={{ label: 'PDF & share', variant: 'ghost', size: 'sm', icon: <IDownload /> }}
                 placement="below"
                 alignment="end"
                 presentation="adaptive"

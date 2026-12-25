@@ -43,6 +43,8 @@ export interface Reservation {
   opens?: string;
   /** anything to remember when booking: "4 people", "ask about wetsuits" */
   note?: string;
+  /** the page to book it on */
+  url?: string;
 }
 
 export type EventType = 'arrive' | 'depart' | 'checkin' | 'checkout';

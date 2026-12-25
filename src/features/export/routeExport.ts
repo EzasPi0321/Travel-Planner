@@ -2,6 +2,7 @@ import { bookingTitle } from '../../import/toBookings';
 import { fmtDay, hm, toHM, toMin, tripDays } from '../../dates';
 import { changeText, tripConnections } from '../../plan/connections';
 import { crowKm } from '../../plan/geo';
+import { holdsTicket } from '../../plan/reservations';
 import { simulateTrip } from '../../plan/trip';
 import { dayEndpoints, LUNCH_MIN } from '../../plan/schedule';
 import type { LatLng, Place, Trip } from '../../types';
@@ -101,7 +102,7 @@ export function formatTripItinerary(trip: Trip): string {
     for (const r of sim.rows) {
       while (ei < evs.length && toMin(evs[ei].e.time) < r.start) lines.push(evLine(evs[ei++]));
       if (r.lunch === 'before') lines.push(lunch(r.start - LUNCH_MIN));
-      const ticket = r.place.fixed ? ` · ${r.place.booked ? 'Ticket' : 'Set time'} ${r.place.fixed.time}` : '';
+      const ticket = r.place.fixed ? ` · ${holdsTicket(r.place) ? 'Ticket' : 'Set time'} ${r.place.fixed.time}${r.place.reservation?.status === 'todo' ? ' (not booked yet)' : ''}` : '';
       lines.push(`- ${clock(r.start)}–${clock(r.end)} **${r.place.name}** (${r.place.area ?? r.place.city ?? 'Stop'}, ${r.place.dur} min${ticket})`);
       if (r.lunch === 'after') lines.push(lunch(r.end));
     }

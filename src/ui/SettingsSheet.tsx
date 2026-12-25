@@ -4,6 +4,7 @@ import { Sheet } from './Sheet';
 import { onHostedSite } from '../hosted';
 import { Spinner } from './icons';
 import { useDelayedBusy } from './motion';
+import { netText } from '../netError';
 import { backupName, backupOf, readBackup } from '../collab/hostTrips';
 import { createSyncedTrip, joinSyncedTrip, saveBase, saveSync, type SyncConfig } from '../sync';
 
@@ -31,9 +32,19 @@ interface Props {
   onClose: () => void;
   /** in a group trip: the trip server it syncs through. The older single-trip sync is then hidden, so there is one way to share */
   groupServer?: string;
+  /** in a group trip: how many people are in it. The trip can have more travellers than that, never fewer */
+  people?: number;
 }
 
-export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, sync, onSync, onSyncNow, onReset, onClose, groupServer }: Props) {
+export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, sync, onSync, onSyncNow, onReset, onClose, groupServer, people = 0 }: Props) {
+  /** the number as typed, applied when you leave the box: "12" is "1" on the way there */
+  const [count, setCount] = useState<string | null>(null);
+  const least = Math.max(1, people), travellers = Math.max(least, trip.travellers);
+  const saveCount = () => {
+    const n = Math.round(Number(count));
+    if (count !== null && count.trim() && Number.isFinite(n)) { const v = Math.min(30, Math.max(least, n)); if (v !== trip.travellers) onTrip((t) => ({ ...t, travellers: v })); }
+    setCount(null);
+  };
   const [key, setKey] = useState(loadKey());
   const [gKey, setGKey] = useState(loadGoogleKey());
   const [gSaved, setGSaved] = useState(false);
@@ -85,7 +96,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
       const r = await createSyncedTrip(serverUrl, trip);
       onSync({ serverUrl: serverUrl.trim().replace(/\/+$/, ''), tripId: r.id, inboundEmail: r.inboundEmail });
       setSyncMsg(`Saved online. Trip code: ${r.id}${r.inboundEmail ? ` · Email: ${r.inboundEmail}` : ''}`);
-    } catch (e) { setSyncMsg((e as Error).message); }
+    } catch (e) { setSyncMsg(netText(e)); }
     finally { setSyncBusy(false); }
   };
 
@@ -96,7 +107,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
       onSync({ serverUrl: serverUrl.trim().replace(/\/+$/, ''), tripId: r.id, inboundEmail: r.inboundEmail });
       onTrip(() => r.trip);
       setSyncMsg(`Joined trip ${r.id}.`);
-    } catch (e) { setSyncMsg((e as Error).message); }
+    } catch (e) { setSyncMsg(netText(e)); }
     finally { setSyncBusy(false); }
   };
 
@@ -106,7 +117,7 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
     try {
       await onSyncNow();
       setSyncMsg('Up to date: this device has the latest trip.');
-    } catch (e) { setSyncMsg((e as Error).message); }
+    } catch (e) { setSyncMsg(netText(e)); }
     finally { setSyncBusy(false); }
   };
 
@@ -115,7 +126,9 @@ export function SettingsSheet({ open = true, trip, onTrip, onKey, onGoogleKey, s
       <div className="pad">
         <h2>Trip</h2>
         <label className="fr"><span>Name</span><input value={name} maxLength={40} placeholder="Name your trip" onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} /></label>
-        <label className="fr"><span>Travellers</span><input type="number" min={1} max={30} value={trip.travellers} onChange={(e) => onTrip((t) => ({ ...t, travellers: Math.min(30, Math.max(1, Math.round(+e.target.value) || 1)) }))} /></label>
+        <label className="fr"><span>Travellers</span><input type="number" inputMode="numeric" min={least} max={30} value={count ?? travellers} aria-describedby={people > 1 ? 'travellers-note' : undefined}
+          onChange={(e) => setCount(e.target.value)} onBlur={saveCount} onKeyDown={(e) => { if (e.key === 'Enter') saveCount(); }} /></label>
+        {people > 1 && <p className="note" id="travellers-note">{people} people are in this trip, so it can't be fewer. If someone is in it twice or isn't coming, remove them in Plan with friends.</p>}
 
         {groupServer ? (<>
         <h2>Sync</h2>

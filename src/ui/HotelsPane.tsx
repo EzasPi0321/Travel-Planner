@@ -1,3 +1,4 @@
+import { netText } from '../netError';
 import { fmtPrice } from './flightFormat';
 import { TimePick } from './TimeField';
 import { useEffect, useRef, useState } from 'react';
@@ -292,7 +293,7 @@ export function HotelsPane({
                 style={{ fontSize: 'var(--text-2)' }}
                 onClick={() => {
                   onFlash('Checking for forwarded bookings…');
-                  onSyncNow().catch((e: unknown) => onFlash((e as Error).message));
+                  onSyncNow().catch((e: unknown) => onFlash(netText(e)));
                 }}
               >
                 Check forwarded emails
