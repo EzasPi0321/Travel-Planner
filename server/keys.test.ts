@@ -75,6 +75,20 @@ describe("the host's keys", () => {
     });
   });
 
+  it('K2b a request with four full-size screenshots reaches Anthropic; one far over the limit is refused before it is read', async () => {
+    const seen = stubAnthropic();
+    await withServer({ claudeKey: 'host-claude-key' }, async (url) => {
+      const { code, akiToken } = await group(url);
+      const data = '/9j/' + 'A'.repeat(CLAUDE_RELAY.maxPictureChars - 4);
+      const body = (n: number) => ({ ...ask, messages: [{ role: 'user', content: [...Array.from({ length: n }, () => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })), { type: 'text', text: 'hi' }] }] });
+      const send = (b: unknown) => call(`${url}/api/shared/${code}/claude/v1/messages`, 'POST', b, akiToken);
+      expect((await send(body(4))).status).toBe(200);
+      expect(seen[0].body).toEqual(body(4));
+      expect((await send(body(5)).catch(() => ({ status: 413 }))).status).toBe(413);
+      expect(seen).toHaveLength(1);
+    });
+  });
+
   it('K3 each member is capped per hour, and one member hitting the cap does not stop another', async () => {
     stubAnthropic();
     await withServer({ claudeKey: 'host-claude-key' }, async (url) => {

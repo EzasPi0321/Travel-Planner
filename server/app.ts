@@ -121,13 +121,13 @@ function hasRoom(store: TripStore): boolean {
   return active.length < MAX_TRIPS;
 }
 
-async function readBody(req: IncomingMessage): Promise<string> {
+async function readBody(req: IncomingMessage, max = 1_000_000): Promise<string> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
     const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += b.length;
-    if (total > 1_000_000) throw new Error('Payload too large');
+    if (total > max) throw new Error('Payload too large');
     chunks.push(b);
   }
   return Buffer.concat(chunks).toString('utf8');
@@ -223,12 +223,25 @@ export const CLAUDE_RELAY = {
   perServerPerDay: 1000,
   /** the whole request as JSON: the app's largest (a long confirmation email, a big trip's ideas prompt) stays well under */
   maxRequestChars: 200_000,
+  /** screenshots of a post (src/features/suggest/fromPost.ts), shrunk on the phone first; counted apart from the text */
+  maxPictures: 4, maxPictureChars: 700_000,
   timeoutMs: 300_000,
 };
 
 /** The fields the app's own Claude features send (email reader, ideas, place and hotel suggestions). Anything else,
  *  such as tools, tool_choice, mcp_servers, thinking or metadata, would turn the host's key into a general Claude proxy. */
 const RELAY_FIELDS = new Set(['model', 'max_tokens', 'messages', 'system', 'output_config', 'fallbacks']);
+
+/** The base64 of a JPEG picture block exactly as the app sends it, or null for anything else. */
+function pictureData(b: unknown): string | null {
+  if (!b || typeof b !== 'object' || (b as { type?: unknown }).type !== 'image' || !Object.keys(b).every((k) => k === 'type' || k === 'source')) return null;
+  const s = (b as { source?: unknown }).source as Record<string, unknown> | null | undefined;
+  if (!s || typeof s !== 'object' || Object.keys(s).some((k) => !['type', 'media_type', 'data'].includes(k))) return null;
+  // a JPEG file always starts with these bytes
+  return s.type === 'base64' && s.media_type === 'image/jpeg' && typeof s.data === 'string' && s.data.startsWith('/9j/') ? s.data : null;
+}
+const picturesIn = (body: Record<string, unknown>): string[] => (Array.isArray(body.messages) ? body.messages : [])
+  .flatMap((m) => { const c = (m as { content?: unknown } | null)?.content; return Array.isArray(c) ? c.map(pictureData).filter((d): d is string => d !== null) : []; });
 
 /** Why a member's request may not use the host's key, or null when it is one the app itself would send. */
 export function relayRequestProblem(body: Record<string, unknown>, rawLength: number): string | null {
@@ -237,7 +250,9 @@ export function relayRequestProblem(body: Record<string, unknown>, rawLength: nu
   if (body.model !== CLAUDE_RELAY.model || typeof body.max_tokens !== 'number' || !Number.isInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > CLAUDE_RELAY.maxTokens) {
     return `The trip's Claude key only answers ${CLAUDE_RELAY.model} requests of up to ${CLAUDE_RELAY.maxTokens} tokens.`;
   }
-  if (rawLength > CLAUDE_RELAY.maxRequestChars) return 'That request is too long for the trip\'s Claude key.';
+  const pictures = picturesIn(body);
+  if (pictures.length > CLAUDE_RELAY.maxPictures || pictures.some((d) => d.length > CLAUDE_RELAY.maxPictureChars)) return 'Those pictures are too many or too large for the trip\'s Claude key.';
+  if (rawLength - pictures.reduce((n, d) => n + d.length, 0) > CLAUDE_RELAY.maxRequestChars) return 'That request is too long for the trip\'s Claude key.';
   if (body.system !== undefined && typeof body.system !== 'string') return 'The system prompt must be plain text.';
   if (body.fallbacks !== undefined && body.fallbacks !== 'default') return 'Only the default fallback is allowed.';
   if (body.output_config !== undefined) {
@@ -247,15 +262,15 @@ export function relayRequestProblem(body: Record<string, unknown>, rawLength: nu
     const f = oc.format as Record<string, unknown> | undefined;
     if (f !== undefined && (!f || typeof f !== 'object' || f.type !== 'json_schema')) return 'Only a JSON schema answer format is allowed.';
   }
-  // text in, text out: no images, documents (which may be fetched from a URL), tool results or other blocks
-  const textOnly = (c: unknown) => typeof c === 'string'
-    || (Array.isArray(c) && c.length > 0 && c.every((b) => !!b && typeof b === 'object' && (b as { type?: unknown }).type === 'text' && typeof (b as { text?: unknown }).text === 'string'
-      && Object.keys(b).every((k) => k === 'type' || k === 'text')));
+  // text and JPEG pictures sent inside the request: no web addresses (nothing may be fetched), documents, tool results or other blocks
+  const allowed = (c: unknown) => typeof c === 'string' || (Array.isArray(c) && c.length > 0 && c.every((b) => pictureData(b) !== null
+    || (!!b && typeof b === 'object' && (b as { type?: unknown }).type === 'text' && typeof (b as { text?: unknown }).text === 'string'
+      && Object.keys(b).every((k) => k === 'type' || k === 'text'))));
   const msgs = body.messages;
   if (!Array.isArray(msgs) || !msgs.length || msgs.length > 20
     || !msgs.every((m) => !!m && typeof m === 'object' && ((m as { role?: unknown }).role === 'user' || (m as { role?: unknown }).role === 'assistant')
-      && Object.keys(m).every((k) => k === 'role' || k === 'content') && textOnly((m as { content?: unknown }).content))) {
-    return 'Messages must be plain text from the user or the assistant.';
+      && Object.keys(m).every((k) => k === 'role' || k === 'content') && allowed((m as { content?: unknown }).content))) {
+    return 'Messages must be text or JPEG pictures from the user or the assistant.';
   }
   return null;
 }
@@ -396,7 +411,7 @@ export function createHandler({ store, emailDomain, aiRead, inboundSecret, requi
           }
           if (req.method !== 'POST') return json(res, 405, { type: 'error', error: { type: 'invalid_request_error', message: 'POST only' } });
           if (!claudeKey) return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'This trip server has no Claude key.' } });
-          const raw = await readBody(req);
+          const raw = await readBody(req, CLAUDE_RELAY.maxRequestChars + CLAUDE_RELAY.maxPictures * CLAUDE_RELAY.maxPictureChars + 10_000);
           let body: Record<string, unknown>;
           try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
           const problem = !body || typeof body !== 'object' || Array.isArray(body) ? 'Send a JSON request.' : relayRequestProblem(body, raw.length);

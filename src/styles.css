@@ -652,8 +652,8 @@ h2:first-child { margin-top: 0; }
 .card-b h4 { margin: 0 0 8px; font-size: var(--text-3); font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .fr { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 0; }
 .fr > span { color: var(--mute); font-size: var(--text-2); }
-.fr input, .fr select, .coords input { width: 100%; min-width: 0; border: 1px solid var(--border-input); border-radius: var(--r-sm); padding: 6px 10px; font-size: var(--text-3); background: #FFFFFF; min-height: 36px; }
-.fr input:focus, .fr select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px rgba(31, 75, 142, 0.14); }
+.fr input, .fr select, .post-found select, .coords input { width: 100%; min-width: 0; border: 1px solid var(--border-input); border-radius: var(--r-sm); padding: 6px 10px; font-size: var(--text-3); background: #FFFFFF; min-height: 36px; }
+.fr input:focus, .fr select:focus, .post-found select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px rgba(31, 75, 142, 0.14); }
 .fr input.unsure { border-color: var(--warn-line); background: var(--warn-bg); }
 .fr .amount-note { grid-column: 2; }
 .fr .amount-note:empty { display: none; }
@@ -1283,7 +1283,7 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
   .mobile-meta-toggle { position: relative; }
   .mobile-meta-toggle::after { content: ''; position: absolute; inset: -12px -6px; }
   .in-btn { min-height: 44px; min-width: 44px; }
-  .btn, .ghost, .controls .btn, .controls .ghost, .fr input, .fr select, .day-toggle { min-height: 44px; }
+  .btn, .ghost, .controls .btn, .controls .ghost, .fr input, .fr select, .post-found select, .day-toggle { min-height: 44px; }
 }
 /* a day whose plan no longer works says so under its own header, with the fix */
 .day-warn { margin: 2px 0 10px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-ink); font-size: var(--text-2); line-height: 1.45; }
@@ -1397,3 +1397,38 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .rate-in { display: flex; align-items: center; gap: 8px; }
 .rate-in input { max-width: 120px; }
 .stop > .cost-rate { grid-column: 1 / -1; margin: -6px 0 0; }
+
+/* "From a post or screenshot" in the Add place sheet (src/ui/usePost.tsx) */
+.post-in { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 10px 12px; text-align: left; color: var(--ink); background: var(--accent-soft); border: 1px solid rgba(31, 75, 142, 0.22); border-radius: var(--r-lg); transition: transform var(--dur-press) var(--ease-out); }
+.post-in:active { transform: scale(0.98); }
+.post-in > svg { width: 22px; height: 22px; flex: none; color: var(--accent); }
+.post-in b { display: block; font-size: var(--text-3); font-weight: 600; }
+.post-in small { display: block; font-size: var(--text-2); color: var(--mute); }
+.post-pics { display: flex; flex-wrap: wrap; gap: 10px; }
+.post-pic { position: relative; width: 92px; height: 150px; }
+.post-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: var(--r); border: 1px solid var(--border-ctrl); }
+.post-pic button { position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+.post-pic button span { width: 24px; height: 24px; border-radius: var(--r-full); background: var(--ink); color: var(--paper); display: grid; place-items: center; }
+.post-pic button svg { width: 14px; height: 14px; }
+.post-more { width: 92px; height: 150px; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--accent); font-size: var(--text-2); font-weight: 500; background: none; border: 1px dashed var(--border-input); border-radius: var(--r); }
+.post-more[data-wide] { width: 100%; height: 104px; font-size: var(--text-3); }
+.post-more svg { width: 24px; height: 24px; }
+.post-text { display: block; margin: 16px 0 10px; }
+.post-text > span { display: block; margin-bottom: 6px; font-size: var(--text-3); font-weight: 500; }
+.post-wait { min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-variant-numeric: tabular-nums; }
+.post-wait p { margin: 0; }
+.post-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.post-top img { width: 44px; height: 64px; object-fit: cover; object-position: top; border-radius: var(--r-sm); flex: none; }
+.post-top p { margin: 0; outline: none; }
+.post-top small { display: block; font-size: var(--text-2); color: var(--mute); }
+.post-found { list-style: none; margin: 8px 0 0; padding: 0; }
+.post-found li { display: grid; grid-template-columns: 36px minmax(0, 1fr); padding: 10px 0; border-top: 1px solid var(--line); }
+.post-found li:first-child { border-top: 0; }
+.post-found input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.post-found label { display: block; cursor: pointer; }
+.post-found b { display: block; font-size: var(--text-3); font-weight: 600; }
+.post-found small { display: block; font-size: var(--text-2); color: var(--mute); }
+.post-found .post-said { color: var(--subtle); }
+.post-found .tag { display: inline-block; margin-top: 6px; }
+.post-found select { margin-top: 6px; }
+.post-found .note { margin: 4px 0 0; }

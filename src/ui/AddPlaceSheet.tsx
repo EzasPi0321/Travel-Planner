@@ -4,7 +4,8 @@ import type { ISODate, LatLng, Place, Trip } from '../types';
 import { CATALOGUE } from '../data/places';
 import { Sheet } from './Sheet';
 import { changedFields, keepDraft, KeptNote, readDraft } from './drafts';
-import { ISearch, Spinner } from './icons';
+import { IPicture, ISearch, Spinner } from './icons';
+import { postInHand, usePost } from './usePost';
 import { useDelayedBusy } from './motion';
 import { DOW, fmtDay, hoursText, isISO, tripDays } from '../dates';
 import { newId } from '../import/toBookings';
@@ -32,6 +33,8 @@ interface Props {
   apiKey?: string;
   /** add a suggested idea and keep the sheet open (adding several ideas in a row) */
   onAddIdea?: (p: Place, to: ISODate | 'wish') => /** false: the day does not work with it as planned */ boolean | void;
+  /** add several places at once, from a post, and close the sheet */
+  onAddMany?: (places: Place[], to: ISODate | 'wish') => void;
   /** change the trip itself: its cities and the ideas passed on */
   onTrip?: (f: (t: Trip) => Trip) => void;
 }
@@ -53,12 +56,12 @@ const fieldsOf = (p: Partial<Place> | undefined, saved: boolean) => ({
 });
 type Fields = ReturnType<typeof fieldsOf>;
 
-export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', onTo, onSee, onAdd, onClose, picked, onPickMode, googleKey, trip, apiKey, onAddIdea, onTrip }: Props) {
+export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', onTo, onSee, onAdd, onClose, picked, onPickMode, googleKey, trip, apiKey, onAddIdea, onAddMany, onTrip }: Props) {
   const init = editing ?? draft;
   const draftKey = editing ? `edit:${editing.id}` : 'add';
   const [kept] = useState(() => readDraft<{ fields: Partial<Fields>; mode: 'search' | 'own' }>(draftKey));
   const [q, setQ] = useState('');
-  const [mode, setMode] = useState<'search' | 'own'>(init || picked ? 'own' : kept?.mode ?? 'search');
+  const [mode, setMode] = useState<'search' | 'own' | 'post'>(init || picked ? 'own' : kept?.mode ?? (onAddMany && postInHand() ? 'post' : 'search'));
   const [liveHits, setLiveHits] = useState<PlaceHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState('');
@@ -93,13 +96,13 @@ export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', 
   const typed = (next: Fields) => { touched.current = true; setOwn(next); };
   const changes = touched.current ? changedFields(saved, own) : undefined;
   useEffect(() => {
-    if (touched.current) { const fields = changedFields(saved, own); keepDraft(draftKey, fields && { fields, mode }); }
+    if (touched.current) { const fields = changedFields(saved, own); keepDraft(draftKey, fields && { fields, mode: mode === 'own' ? mode : 'search' }); }
   }, [own, mode, saved, draftKey]);
   const forget = () => { touched.current = false; keepDraft(draftKey, undefined); };
   const [showKept, setShowKept] = useState(!!kept && !picked && !draft);
   const nameRef = useRef<HTMLInputElement>(null);
   const startAgain = () => { forget(); setOwn(saved); setShowKept(false); nameRef.current?.focus(); };
-  const close = () => onClose(mode === 'own' && !!changes);
+  const close = () => onClose((mode === 'own' && !!changes) || (mode === 'post' && !!post?.inHand));
 
   // With nothing typed, the built-in list shows only the trip's own cities, and never a place already suggested
   // above it; typing searches every city.
@@ -215,16 +218,24 @@ export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', 
     </label>
   );
 
+  const post = usePost({
+    trip, apiKey, googleKey, addTo: addToRow,
+    onBack: () => setMode('search'),
+    onLookUp: (name) => { setQ(name); setMode('search'); void runLiveSearch(name); },
+    onAdd: (places) => onAddMany?.(places, to),
+  });
+  const postOn = !!post && !!onAddMany && !editing;
+
   return (
-    <Sheet open={open} title={editing ? `Edit ${editing.name}` : mode === 'search' ? 'Add a place' : 'Custom place'} onClose={close}
-      foot={mode === 'own' ? <>
+    <Sheet open={open} title={editing ? `Edit ${editing.name}` : mode === 'post' && postOn ? post.title : mode === 'search' ? 'Add a place' : 'Custom place'} onClose={close}
+      foot={mode === 'post' && postOn ? post.foot : mode === 'own' ? <>
         <button className="btn" disabled={!ownOk} onClick={() => { forget(); onAdd(buildPlace(), goesTo); }}>{editing ? 'Save changes' : `Add to ${goesTo === 'wish' ? 'wishlist' : toName(goesTo)}`}</button>
         {!editing && <button className="ghost" onClick={() => setMode('search')}>Back to search</button>}
       </> : added.length ? <>
         <button className="btn" onClick={close}>Done</button>
         <span className="note" style={{ margin: 0 }}><span role="status">{addedText}{added.at(-1)?.tight ? `. ${added.length === 1 ? 'It' : added.at(-1)!.name} does not fit that day as planned` : ''}</span>{onSee && lastTo && <> · <button type="button" className="linkbtn" onClick={() => onSee(lastTo)}>See {added.length === 1 ? 'it' : `${toName(lastTo)}`}</button></>}</span>
       </> : undefined}>
-      {mode === 'search' ? (
+      {mode === 'post' && postOn ? post.body : mode !== 'own' ? (
         <div className="pad">
           <div className="input-box">
             <ISearch />
@@ -239,6 +250,13 @@ export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', 
           </div>
 
           {addToRow}
+
+          {postOn && (!q.trim() || post.inHand) && (
+            <button type="button" className="post-in" onClick={() => setMode('post')}>
+              <IPicture />
+              <span><b>{post.inHand ? 'Back to your post' : 'From a post or screenshot'}</b><small>{post.inHand ? 'What you added is still there' : 'Finds the places in it for you'}</small></span>
+            </button>
+          )}
 
           {liveHits.length > 0 && (
             <div style={{ marginTop: 12 }}>

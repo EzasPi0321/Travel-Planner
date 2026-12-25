@@ -98,6 +98,7 @@ Worked examples:
 - **Move things yourself.** Drag stops between days on a computer, or use the move menu on any screen. A hand-made order that breaks a rule is flagged ("Closed this day", "Closes before you finish").
 - **Directions & route export.** Every place, hotel and airport has a Directions button, each planned day has a **Route** link to open the full multi-stop route in Google Maps, and you can copy or download the itinerary as `.md`.
 - **Place suggestions.** Add Place recommends unvisited stops matching your trip's cities and meals offline, or asks Claude when a key is saved.
+- **Places from a post (needs a Claude key).** Add a screenshot of an Instagram or TikTok post, or paste its caption. Claude lists the places it names, each is looked up on the map, and you tick the ones to add.
 - **Date availability poll** (switched off: `datePoll` in `src/features/index.ts`). In a group trip, friends tap dates they are free in **Plan with friends** and apply the best overlapping window.
 - **Food nearby.** Lunch and dinner stops open restaurant cards with Google ratings next to Tabelog-style scores. These are **sample data** for now.
 

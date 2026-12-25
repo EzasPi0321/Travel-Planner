@@ -7,6 +7,7 @@ import {
   Download,
   EllipsisVertical,
   Footprints,
+  Image as Picture,
   Link2,
   MessageSquare,
   Navigation,
@@ -30,6 +31,7 @@ export const INav = () => <Navigation {...P} />;
 export const IMove = () => <EllipsisVertical {...P} />;
 export const IPen = () => <Pencil {...P} />;
 export const ITrash = () => <Trash2 {...P} />;
+export const IPicture = () => <Picture {...P} />;
 export const IPlus = () => <Plus {...P} />;
 export const ISearch = () => <Search {...P} />;
 export const IWalk = () => <Footprints {...P} />;
