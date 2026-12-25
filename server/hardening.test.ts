@@ -35,6 +35,28 @@ describe('H1 the Claude relay takes only what the app itself sends', () => {
     expect(relayRequestProblem(blocks, len(blocks))).toBeNull();
   });
 
+  const pic = (data = '/9j/4AAQSkZJRg==', more = {}) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data }, ...more });
+  const withPics = (...pics: unknown[]) => ({ ...ask, messages: [{ role: 'user', content: [...pics, { type: 'text', text: 'hi' }] }] });
+
+  it('H1b accepts up to four JPEG pictures sent inside the request, counted apart from the text limit', () => {
+    const big = '/9j/' + 'A'.repeat(CLAUDE_RELAY.maxPictureChars - 4);
+    const four = withPics(pic(big), pic(big), pic(big), pic(big));
+    expect(relayRequestProblem(four, len(four))).toBeNull();
+    // too many, too large, and a long text next to a picture
+    const bad = [withPics(pic(), pic(), pic(), pic(), pic()), withPics(pic(big + 'A')), withPics(pic(), { type: 'text', text: 'x'.repeat(CLAUDE_RELAY.maxRequestChars) })];
+    for (const b of bad) expect(relayRequestProblem(b, len(b))).not.toBeNull();
+  });
+
+  it('H1c refuses pictures by web address or file id, other file types, and extra fields', () => {
+    const bad = [
+      pic('iVBORw0KGgo='), pic(undefined, { cache_control: { type: 'ephemeral' } }),
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: '/9j/4AAQ' } },
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: '/9j/4AAQ', url: 'http://169.254.169.254/' } },
+      { type: 'image', source: { type: 'file', file_id: 'file_1' } }, { type: 'image', source: null }, { type: 'image' },
+    ];
+    for (const b of bad) expect(relayRequestProblem(withPics(b), 500), JSON.stringify(b)).not.toBeNull();
+  });
+
   it('refuses tools, other fields, non-text content, huge requests and bad sizes', () => {
     const bad: Record<string, unknown>[] = [
       { ...ask, tools: [{ type: 'web_search_20250305', name: 'web_search' }] },

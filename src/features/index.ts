@@ -9,6 +9,7 @@ import { googleMapsDayRoutes as gmapsDayRoutes, WAYPOINTS_DESKTOP, WAYPOINTS_PHO
 import { printItinerary as printIt } from './export/printItinerary';
 import { suggestFromCatalogue as suggestCat, aiPlaceSuggestions as aiSuggest } from './suggest/placeSuggest';
 import { CityIdeas as Ideas } from './suggest/IdeasPanel';
+import * as Post from './suggest/fromPost';
 
 export const FEATURES = {
   food: true, // food near a stop, Google ratings from the trip server
@@ -22,6 +23,7 @@ export const FEATURES = {
   exportPdf: true, // Printable itinerary to save as PDF and share (src/features/export/printItinerary.ts)
   placeSuggest: true, // Curated + optional AI place suggestions in AddPlaceSheet (src/features/suggest)
   cityIdeas: true, // List cities, Claude suggests places for the trip dates; Not interested steers later ideas (src/features/suggest/cityIdeas.ts)
+  fromPost: true, // Add place: Claude lists the places in a screenshot or caption (src/features/suggest/fromPost.ts, src/ui/usePost.tsx)
 } as const;
 
 export const FoodSheet = FEATURES.food ? Food : null;
@@ -40,6 +42,7 @@ export const printItinerary = FEATURES.exportPdf ? printIt : null;
 export const suggestFromCatalogue = FEATURES.placeSuggest ? suggestCat : null;
 export const aiPlaceSuggestions = FEATURES.placeSuggest ? aiSuggest : null;
 export const CityIdeas = FEATURES.cityIdeas ? Ideas : null;
+export const fromPost = FEATURES.fromPost ? Post : null;
 
 /** Clear what features store when the user starts a fresh trip. */
 export function resetFeatures() { clearWallet(); clearTodos(); }

@@ -118,9 +118,8 @@ export function acceptIdeas(trip: Trip, answer: IdeasAnswer, max = 10): Idea[] {
 
 /** Ask Claude for ideas, with the traveller's own key, from their browser. */
 export async function aiCityIdeas(apiKey: string, trip: Trip): Promise<Idea[]> {
-  const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const { betaZodOutputFormat } = await import('@anthropic-ai/sdk/helpers/beta/zod');
-  const { answerUnusable, claudeClient } = await import('../../import/claudeClient');
+  const { answerUnusable, claudeClient, readableClaudeError } = await import('../../import/claudeClient');
   const client = await claudeClient(apiKey);
   let res;
   try {
@@ -135,14 +134,7 @@ export async function aiCityIdeas(apiKey: string, trip: Trip): Promise<Idea[]> {
       messages: [{ role: 'user', content: ideasPrompt(trip) }],
     });
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new Error('Your Claude key was refused. Check it in Settings.');
-    if (e instanceof Anthropic.PermissionDeniedError) throw new Error('Only members of this trip can use its Claude key.');
-    if (e instanceof Anthropic.RateLimitError) throw new Error(e.message.includes('trip') ? "You've used the trip's Claude key a lot this hour. Try later, or add your own key in Settings." : 'Claude is busy. Try again in a minute.');
-    if (e instanceof Anthropic.APIConnectionError) throw new Error('Could not reach Claude. Check your connection.');
-    if (e instanceof Anthropic.APIError) throw new Error(`Claude returned an error (${e.status}). Try again.`);
-    // the library could not parse the answer (cut off, or it never matched the schema)
-    if (e instanceof Anthropic.AnthropicError) throw new Error("Claude's answer could not be read. Try again.");
-    throw e;
+    throw await readableClaudeError(e);
   }
   if (res.stop_reason === 'refusal') throw new Error('Claude declined this request. Try different cities.');
   if (answerUnusable(res) || !res.parsed_output) throw new Error("Claude's answer could not be read. Try again.");

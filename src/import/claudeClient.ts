@@ -26,3 +26,18 @@ export async function claudeClient(access: string): Promise<Anthropic> {
   }
   return new Client({ apiKey: access, dangerouslyAllowBrowser: true });
 }
+
+/** What went wrong with a Claude request, in words the traveller can act on. */
+export async function readableClaudeError(e: unknown): Promise<unknown> {
+  const { default: A } = await import('@anthropic-ai/sdk');
+  if (e instanceof A.APIUserAbortError) return e;
+  if (e instanceof A.AuthenticationError) return new Error('Your Claude key was refused. Check it in Settings.');
+  if (e instanceof A.PermissionDeniedError) return new Error('Only members of this trip can use its Claude key.');
+  if (e instanceof A.RateLimitError) return new Error(e.message.includes('trip') ? "You've used the trip's Claude key a lot this hour. Try later, or add your own key in Settings." : 'Claude is busy. Try again in a minute.');
+  if (e instanceof A.APIConnectionError) return new Error('Could not reach Claude. Check your connection.');
+  if (e instanceof A.APIError && e.status === 529) return new Error('Claude is busy. Try again in a minute.');
+  if (e instanceof A.APIError) return new Error(`Claude returned an error (${e.status}). Try again.`);
+  // the library could not parse the answer (cut off, or it never matched the schema)
+  if (e instanceof A.AnthropicError) return new Error("Claude's answer could not be read. Try again.");
+  return e;
+}

@@ -1188,7 +1188,7 @@ export function App() {
               googleKey={mapsKey || undefined}
               trip={trip}
               apiKey={claude || undefined}
-              onClose={(unsaved) => { setModal(null); if (unsaved) flash('Not added yet. What you typed is kept in Add place.'); }}
+              onClose={(unsaved) => { setModal(null); if (unsaved) flash('Not added yet. It is kept in Add place.'); }}
               onPickMode={(draft) => { setModal(null); setPicking({ draft }); setTall(false); }}
               to={addTo}
               onTo={setAddTo}
@@ -1200,6 +1200,13 @@ export function App() {
                 setBanner({ text: `Added ${p.name} to ${to === 'wish' ? 'the wishlist' : `Day ${tripDays(trip.start, trip.end).indexOf(to) + 1}`}${to === 'wish' || stillFits(before, after, to) ? '' : ', but it does not fit that day as planned'}.`, see: to, undo: { before, after } });
               }}
               onAddIdea={(p, to) => { update((t) => placed(t, p, to)); return to === 'wish' || stillFits(trip, placed(trip, p, to), to); }}
+              onAddMany={(places, to) => {
+                const all = (t: Trip) => places.reduce((x, p) => placed(x, p, to), t);
+                const before = trip, after = all(before);
+                update(all);
+                setModal(null);
+                setBanner({ text: `Added ${places.length === 1 ? places[0].name : `${places.length} places`} to ${to === 'wish' ? 'the wishlist' : `Day ${tripDays(trip.start, trip.end).indexOf(to) + 1}`}${to === 'wish' || stillFits(before, after, to) ? '' : ', but not everything fits that day as planned'}.`, see: to, undo: { before, after } });
+              }}
               onTrip={update}
             />
           )}

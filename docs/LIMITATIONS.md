@@ -341,3 +341,16 @@ All 18 findings fixed, checked on a simulated iPhone with its clock set to trip 
 - **Updates on a weak signal (fixed):** a new version took over even when some of its files had not arrived, and deleted the old ones. Now it takes over only when all of it is on the phone, and the version before it is kept one more round.
 - **Blur at the top of the Home Screen app (changed, not checked on a real iPhone):** the strip under the clock from 14 Dec was sized by the safe area, which can be 0 there. There is now a solid bar fixed to the top edge, 36px tall, which iOS should leave sharp, and the day chips start below the blur's reach. iOS gives web pages no switch for this blur. Reports disagree on whether the bar is enough on a page that does not scroll, so the chips were moved as well.
 - **How it was tested:** Chromium with an iPhone's screen size, Google's no-key demo map, and tiles dropped, hung or cut briefly. No Safari engine was available, so Safari's rule was imitated.
+
+## Places from a post or screenshot, 25 Dec 2026
+
+Add place → "From a post or screenshot". Code: `src/features/suggest/fromPost.ts`, `src/ui/usePost.tsx`. Turn it off with `fromPost` in `src/features/index.ts`.
+
+- Claude reads up to 4 pictures and a pasted caption and lists the places named, at most 15. Each is looked up on the map, and nothing is added until it is ticked. Position and hours come from the map, never from Claude.
+- **A link alone does not work.** Instagram and TikTok pages can't be read from here, and iPhones don't offer web apps in the Share menu. Use a screenshot or the caption.
+- **A name can still be wrong.** The post may be vague, or the map may return a namesake. The list says "On the map as …" when the map's name differs, asks "Which one?" for a chain, and leaves out what the map does not know.
+- "In your trip" compares names within 1.5 km, so it can miss a stop under another name or flag a near namesake. It only leaves the box unticked.
+- Without a Google key that allows Places, the free OpenStreetMap search is used: one place a second, no opening hours.
+- Pictures are shrunk on the phone to 1568 pixels on the long side. Small text in a very long scrolling screenshot may not be readable.
+- The trip server now lets members send JPEG pictures with the host's Claude key: 4 at most, about 500 KB each, inside the request only (never a web address).
+- **How it was tested:** simulated phone and desktop, with stand-ins for Claude and the map search. How well Claude reads real posts was not measured.
