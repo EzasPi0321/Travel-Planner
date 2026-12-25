@@ -48,6 +48,6 @@ describe('round 11: the day warning, lunch names, lived days, flying days', () =
     const trip = { ...s, start: '2027-03-10', end: '2027-03-11', places: [], days: {}, bookings: [
       { id: 'f', kind: 'flight' as const, title: 'SYD ⇄ HND', events: [{ type: 'depart' as const, date: '2027-03-10', time: '22:05', where: 'Sydney (SYD)' }] },
     ] };
-    expect(flightsLeaving(trip as never, '2027-03-10')).toEqual([{ name: 'your flight from Sydney (SYD)', time: '22:05' }]);
+    expect(flightsLeaving(trip as never, '2027-03-10')).toMatchObject([{ name: 'your flight from Sydney (SYD)', time: '22:05' }]);
   });
 });

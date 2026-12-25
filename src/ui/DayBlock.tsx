@@ -5,11 +5,13 @@ import { dur, fmtDay, hm, hoursText, toHM, toMin, tripDays } from '../dates';
 import { FEATURES, googleMapsDayRoutes, WAYPOINTS_DESKTOP, WAYPOINTS_PHONE } from '../features';
 import { GroupContext, PlaceSocial } from '../features/talk/PlaceTalk';
 import { localEvents } from '../import/toBookings';
-import { closeMin, dayEndpoints, dayStartOf, LUNCH_MIN, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
+import { closeMin, dayEndpoints, dayStartOf, leaveTime, LUNCH_MIN, travelSplit, type Away, type DaySim, type Row } from '../plan/schedule';
 import type { Booking, BookingEvent, ISODate, LatLng, Place, Trip } from '../types';
 import { dayColor } from '../hooks/useTripMapData';
 import { whoOnFlight } from '../plan/who';
 import { modeLabel } from '../plan/geo';
+import { airportText } from '../plan/onTheDay';
+import { copyTextFallback } from '../utils/clipboard';
 import { DAY_NOTE_MAX } from '../plan/trip';
 import { DAY_LABEL_MAX } from '../collab/schema';
 import { ICheck, IChevronDown, IMove, INav } from './icons';
@@ -75,7 +77,11 @@ export interface DayProps {
   onDragPreview: (to: ISODate | 'wish', i?: number) => void;
   onDragFinish: () => void;
   /** 'length': on a touch screen the stop's length is picked from its menu (an inline picker in the middle of the row got hit by thumbs) */
-  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length' | 'book') => void;
+  onMove: (id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length' | 'book' | 'next' | 'skip') => void;
+  /** today: how many stops are over. They fold into one line, so the day opens at what is still ahead */
+  done?: number;
+  /** a tap on a day's hotel: its address to show a driver, and its booking details */
+  onStay?: (bookingId: string) => void;
   /** directions to a place; `from` when the start is known (the last stop, for the ride back to the hotel) */
   onDir: (to: LatLng & { name: string }, from?: LatLng & { name: string }) => void;
   onFood: (p: Place, meal: 'lunch' | 'dinner', at: number, date?: ISODate) => void;
@@ -125,7 +131,10 @@ export const DayBlock = memo(function DayBlock({
   onDur,
   onSwap,
   onReplan,
+  done = 0,
+  onStay,
 }: DayProps) {
+  const [showDone, setShowDone] = useState(false);
   const [over, setOver] = useState(false);
   const [naming, setNaming] = useState(false);
   const label = trip.dayLabels?.[sim.date] ?? '';
@@ -187,7 +196,7 @@ export const DayBlock = memo(function DayBlock({
   //   on a landing day with no stops, once you are in from the airport.
   const afterBack: ReactNode[] = [];
   const first = sim.rows[0];
-  const leaveAt = first ? first.arrive - first.leg.min : null;
+  const leaveAt = first ? (sim.pre ? sim.window.start : leaveTime(sim.rows, 0, sim.date, sim.window.start)) : null;
   events.forEach(({ b, e }, k) => {
     const hotel = b.kind === 'hotel';
     const isOut = hotel && e.type === 'checkout' && leaveAt !== null;
@@ -202,7 +211,7 @@ export const DayBlock = memo(function DayBlock({
       <div key={`e${k}`} className="stop bkg">
         <div className="t num">{clock(at)}</div>
         <div>
-          <div className="n"><b>{changeAt.has(e) ? 'Change planes' : EVENT_LABEL[e.type]}</b><small>{changeAt.has(e) ? changeText(changeAt.get(e)!) : e.where}{note}{b.kind === 'flight' && whoOnFlight(b, names) ? ` · ${whoOnFlight(b, names)}` : ''}</small></div>
+          <div className="n"><b>{changeAt.has(e) ? 'Change planes' : EVENT_LABEL[e.type]}</b><small>{changeAt.has(e) ? changeText(changeAt.get(e)!) : e.terminal ? `${e.where}, ${airportText({ airport: '', terminal: e.terminal }).replace(/^, /, '')}` : e.where}{note}{b.kind === 'flight' && whoOnFlight(b, names) ? ` · ${whoOnFlight(b, names)}` : ''}</small></div>
           <div className="tags"><span className={`tag ${b.kind === 'flight' ? 'fl' : 'ht'}`}>{b.kind}{b.ref ? <> · <span className="num">{b.ref}</span></> : ''}</span></div>
         </div>
         {/* no directions to an airport abroad (Sydney): only to places in Japan */}
@@ -217,6 +226,9 @@ export const DayBlock = memo(function DayBlock({
     else items.push({ at: isOut ? -1 : at, node });
   });
   items.sort((a, b) => a.at - b.at);
+  // everything up to the end of the last stop that is over; a flight still to come is after it and stays
+  const doneBy = done > 0 && sim.rows.length >= done ? sim.rows[done - 1].end : -Infinity;
+  const shown = showDone ? items : items.filter((it) => it.at >= doneBy);
   const w = sim.window;
   const nameOf = (id: string) => names[id] ?? 'Someone';
   const ep = dayEndpoints(trip, sim.date);
@@ -266,6 +278,8 @@ export const DayBlock = memo(function DayBlock({
           onAllStart={onStart && trip.dayStarts?.[sim.date] ? () => onStart('all', toHM(dayStartOf(trip, sim.date))) : undefined}
           onLock={onLock ? () => onLock(sim.date, !locked) : undefined} locked={locked}
           onSwap={onSwap} />}
+      </h3>
+      <div className="day-meta">
         {/* every day has the same two lines: title and menu, then start time and travel (it used to wrap differently by name length) */}
         <span className="meta">
           {locked && <><span className="day-lock" title="Auto-Plan leaves this day as it is. Unlock it from the day's menu.">Locked</span>{' · '}</>}
@@ -285,7 +299,7 @@ export const DayBlock = memo(function DayBlock({
             </>
           )}
         </span>
-      </h3>
+      </div>
       {onReplan && (
         <p className="day-warn" role="status">
           {(() => {
@@ -310,8 +324,9 @@ export const DayBlock = memo(function DayBlock({
                   <div className="day-stay-main">
                     <span className={`day-stay-what ${what}`}>{what === 'out' ? <>Check out · by <span className="num">{time}</span></> : what === 'in' ? <>Check in · from <span className="num">{time}</span></> : 'Staying at'}</span>
                     <b>{b.title}</b>
-                    {what !== 'stay' && b.address && <span className="day-stay-addr">{b.address}</span>}
+                    {b.address && <span className="day-stay-addr">{b.address}</span>}
                     {what !== 'stay' && (b.ref || b.pin) && <span className="day-stay-ref">{b.ref && <>Booking <span className="num">{b.ref}</span></>}{b.ref && b.pin ? ' · ' : ''}{b.pin && <>PIN <span className="num">{b.pin}</span></>}</span>}
+                    {onStay && <button type="button" className="linkbtn day-stay-taxi" onClick={() => onStay(b.id)} aria-label={`${b.title}: address for a taxi, and booking`}>Address for a taxi</button>}
                   </div>
                   {pos && <button className="dir" onClick={() => onDir({ ...pos, name: b.title })} aria-label={`Directions to ${b.title}`}><INav /><span>Directions</span></button>}
                 </div>
@@ -343,13 +358,14 @@ export const DayBlock = memo(function DayBlock({
       {(w.why || movedHotel) && !w.notHere && <div className="zone">{movedHotel ? `From ${ep.start!.name} to ${ep.end!.name}${w.why ? ', ' : ''}` : ''}{w.why ? `${sim.rows.length ? 'Day runs' : 'Free'} ${toHM(w.start)}–${toHM(w.end)} (${w.why})` : ''}</div>}
       {items.length ? (
         <div className="timeline" style={{ ['--day-color' as string]: sim.rows.length ? 'var(--day-shown)' : 'var(--line)' }}>
-          {items.filter((it) => it.at < 0).map((it) => it.node)}
+          {done > 0 && <button type="button" className="linkbtn day-done" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{done} {done === 1 ? 'stop' : 'stops'} done · {showDone ? 'Hide' : 'Show'}</button>}
+          {shown.filter((it) => it.at < 0).map((it) => it.node)}
           {/* a move day: the ride to the new hotel comes first, then the bags are dropped and the day starts there */}
-          {sim.pre && <>
+          {sim.pre && (showDone || !done) && <>
             <div className={`leg ${sim.pre.leg.walk ? 'walk' : ''}`}>leave <b>{toHM(sim.window.start)}</b> → <b>{toHM(sim.pre.at)}</b> · {modeLabel(sim.pre.leg.mode)} {dur(sim.pre.leg.min)}{sim.pre.leg.yen ? ` · ¥${sim.pre.leg.yen.toLocaleString()}` : ''} to {sim.pre.to.name}</div>
             <div className="stop bkg"><div className="t">{toHM(sim.pre.at)}</div><div><div className="n"><b>Drop your bags</b><small>{sim.pre.to.name} · check-in later</small></div></div><div /></div>
           </>}
-          {items.filter((it) => it.at >= 0).map((it) => it.node)}
+          {shown.filter((it) => it.at >= 0).map((it) => it.node)}
           {sim.rows.length > 0 && sim.back && <div className={`leg back ${sim.back.walk ? 'walk' : ''}`}>
             <span>{modeLabel(sim.back.mode)} {sim.back.min} min back to {ep.end?.name}, ~{clock(sim.backAt)}</span>
             {ep.end && (() => { const last = sim.rows[sim.rows.length - 1].place; const end = ep.end; return (
@@ -363,7 +379,7 @@ export const DayBlock = memo(function DayBlock({
   );
 }, sameDay);
 
-/** The day's note: two lines, then "More". A tap on the words edits it. */
+/** The day's note: two lines, then "More". A tap on the words opens the whole note to read; Edit is its own button. */
 function DayNote({ text, n, open, onOpen, onEdit }: { text: string; n: number; open: boolean; onOpen: (o: boolean) => void; onEdit?: () => void }) {
   const ref = useRef<HTMLElement | null>(null);
   // whether two lines are enough depends on the panel's width, so it is measured
@@ -381,9 +397,10 @@ function DayNote({ text, n, open, onOpen, onEdit }: { text: string; n: number; o
   const body = <span ref={ref} className={`day-note-text ${open ? '' : 'two'}`}>{text}</span>;
   return (
     <div className="day-note-wrap">
-      {onEdit
-        ? <button type="button" className="day-note" onClick={onEdit} title={`Edit the note for Day ${n} (clear it to remove)`} aria-label={`Note for Day ${n}: ${text}. Edit`}>{body}</button>
+      {long || open
+        ? <button type="button" className="day-note" onClick={() => onOpen(!open)} aria-expanded={open} aria-label={`Note for Day ${n}: ${text}`}>{body}</button>
         : <p className="day-note">{body}</p>}
+      {onEdit && (open || !long) && <button type="button" className="linkbtn day-note-edit" onClick={onEdit} aria-label={`Edit the note for Day ${n}`}>Edit</button>}
       {(long || open) && <button type="button" className="linkbtn day-note-more" aria-expanded={open} aria-label={open ? `Less of the Day ${n} note` : `More of the Day ${n} note`} onClick={() => onOpen(!open)}>{open ? 'Less' : 'More'}</button>}
     </div>
   );
@@ -463,6 +480,7 @@ const StopRow = memo(function StopRow({
   trip,
   planKey,
   hot,
+  windowStart,
   onHot,
   onSpot,
   onDrop,
@@ -496,7 +514,9 @@ const StopRow = memo(function StopRow({
   if (p.fixed) tags.push(<span key="f" className="meta-inline lock">{p.booked ? 'Ticket for' : 'Set for'} {p.fixed.date !== date ? `${fmtDay(p.fixed.date)} ` : ''}<span className="num">{p.fixed.time}</span></span>);
   // a stop that has to be reserved says whether it is, so what is left to book shows while looking at a day
   if (p.reservation) tags.push(p.reservation.status === 'booked'
-    ? <span key="r" className="tag resv-booked"><ICheck />Booked</span>
+    ? p.reservation.ref || p.reservation.pin
+      ? <RefTag key="r" refNo={p.reservation.ref} pin={p.reservation.pin} name={p.name} />
+      : <span key="r" className="tag resv-booked"><ICheck />Booked</span>
     : <span key="r" className="tag resv-todo">To book</span>);
   r.problems.forEach((pr) => {
     // reached after closing is worse than running over it: say the doors are shut, and when
@@ -512,11 +532,11 @@ const StopRow = memo(function StopRow({
       </button>,
     );
   }
-  const leaveAt = r.arrive - r.leg.min;
+  const leaveAt = j === 0 ? leaveTime([r], 0, date, windowStart) : r.arrive - r.leg.min;
   return (
     <>
       {!r.leg.none && <div className={`leg ${r.leg.walk ? 'walk' : ''}`}>
-        {j === 0 ? <>leave <b className="num">{toHM(leaveAt)}</b> → <b className="num">{toHM(r.arrive)}</b> · </> : ''}
+        {j === 0 ? <>leave <b className="num">{toHM(leaveAt)}</b> → <b className="num">{toHM(leaveAt + r.leg.min)}</b> · </> : ''}
         {modeLabel(r.leg.mode)} · <span className="num">{dur(r.leg.min)}{r.leg.yen ? ` · ¥${r.leg.yen.toLocaleString()}` : ''}</span>
       </div>}
       <div
@@ -562,11 +582,23 @@ const StopRow = memo(function StopRow({
   );
 });
 
+/** A booked stop's number, right on the stop: at the gate it is the one thing you need. A tap copies it. */
+function RefTag({ refNo, pin, name }: { refNo?: string; pin?: string; name: string }) {
+  const [copied, setCopied] = useState(false);
+  const all = [refNo, pin && `PIN ${pin}`].filter(Boolean).join(' · ');
+  return (
+    <button type="button" className="tag resv-booked resv-ref" aria-label={`Copy the booking number for ${name}: ${all}`}
+      onClick={() => { void copyTextFallback(refNo ?? pin!).then((ok) => { if (ok) { setCopied(true); window.setTimeout(() => setCopied(false), 1800); } }); }}>
+      <ICheck />{copied ? 'Copied' : <>Booked · <span className="num">{all}</span></>}
+    </button>
+  );
+}
+
 function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: string; onMove: DayProps['onMove'] }) {
   const social = useContext(GroupContext);
   const place = trip.places.find((p) => p.id === id);
   const name = place?.name ?? '';
-  const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'length' | 'book') => () => onMove(id, v);
+  const go = (v: ISODate | 'wish' | 'remove' | 'edit' | 'length' | 'book' | 'next' | 'skip') => () => onMove(id, v);
   // each day says which city it is in, and moving a stop to a day in another city asks first
   const mine = place ? place.city ?? 'Tokyo' : '';
   const talk: DropdownMenuOption[] = social?.talk ? (() => {
@@ -592,6 +624,8 @@ function MoveMenu({ id, trip, here, onMove }: { id: string; trip: Trip; here: st
     };
   };
   const items: DropdownMenuOption[] = [
+    // on the day itself: plans change on the spot
+    ...(here === todayISO() ? [{ id: 'next', label: 'Do this next', onClick: go('next') }, { id: 'skip', label: 'Skip this today', onClick: go('skip') }, { type: 'divider' as const }] : []),
     ...talk,
     ...(PHONE && place ? [{ id: 'length', label: `Time here · ${dur(place.dur)}…`, onClick: go('length') }, { type: 'divider' as const }] : []),
     ...near.map(dayItem),

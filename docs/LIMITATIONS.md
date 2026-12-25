@@ -309,3 +309,27 @@ Measured on the 25-day, 134-pin trip at phone size (desktop CPU; a phone is seve
   did not download tries again by itself, and a saved copy of the index is used when the network is slow. The corner of
   the map says "Loading map…" meanwhile. The plain backup map is now only for phones that cannot run the main one.
   Not covered: a single tile whose request never answers waits for the browser to give up on it.
+
+## On-trip phone audit, 25 Dec 2026
+
+All 18 findings fixed, checked on a simulated iPhone with its clock set to trip days. Not yet tried on a real iPhone.
+
+- **Directions started from where the plan said you should be.** fixed: during the trip they start from the phone. The
+  stop before and the hotel are one tap away in the sheet.
+- **Flight days raised a false alarm three hours before a domestic flight.** fixed: be at the airport 90 minutes before
+  a flight inside Japan and 2 hours before one abroad, leaving in time for the ride. The app cannot know whether you
+  have left, so this never says you are late. An airport it cannot place still gets 3 hours.
+- **Boats, buses and trains you change between counted a journey twice.** fixed for rides named "A → B" and for a stop
+  ticked "Lets you off at the next stop". A boat with neither still gets a guessed ride after it.
+- **No address for a taxi.** fixed: "Taxi address" shows it large, in Japanese once someone adds it to the stay. The app
+  does not translate addresses.
+- **Leave times, long names, tomorrow's start and the end of the trip.** fixed: the time comes first, a free day shows
+  the next flight, and "last stop of the trip" is only said when there is nothing left at all.
+- **Little room for the plan on a phone.** fixed: on trip days the list opens tall, the card scrolls with it, one line
+  stays on top, and stops that are over fold into "2 stops done".
+- **Running late** says which set time a push would miss and what to skip, before anything changes. It does not weigh
+  opening hours. A day's first stop has no "Running late?": move the day's start instead.
+- **Also:** Undo on a day's start time, "Do this next" and "Skip this today" in a stop's menu, "Go to the hotel", booking
+  numbers on the stop, terminals on flights, dated day chips, a "You are here" dot, notes that open to read, and a
+  half-typed cost kept for 6 hours on that phone.
+- Last-train warnings use one general midnight rule, not real timetables.

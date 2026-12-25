@@ -9,9 +9,10 @@ import { AIRPORTS } from '../import/parse';
 import { IPen, IPlane, IPlus, ITrash } from './icons';
 import { useShake } from './motion';
 import { windowEvents } from '../plan/schedule';
+import { airportText } from '../plan/onTheDay';
 
 /** A flight entered by hand, checked before it is added. Pure, so the rules are tested without a screen. */
-export interface FlightForm { flightNo: string; from: string; to: string; departDate: string; departTime: string; arriveDate: string; arriveTime: string; ref: string }
+export interface FlightForm { flightNo: string; from: string; to: string; departDate: string; departTime: string; arriveDate: string; arriveTime: string; ref: string; /** where it leaves from, as on the ticket: "1", "T3" */ terminal?: string }
 export const emptyFlight = (date: string): FlightForm => ({ flightNo: '', from: '', to: '', departDate: date, departTime: '', arriveDate: date, arriveTime: '', ref: '' });
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/, CODE = /^[A-Z]{3}$/;
@@ -30,12 +31,16 @@ export function flightProblem(f: FlightForm): string {
 /** The booking for a hand-entered flight: the same shape as one read from a confirmation email. */
 export function flightFromForm(f: FlightForm): Booking {
   const sure = <T,>(value: T) => ({ value, sure: true });
-  return toBooking({
+  return withTerminal(f, toBooking({
     kind: 'flight', ref: f.ref.trim() ? sure(f.ref.trim().toUpperCase()) : null, price: null,
     legs: [{ flightNo: sure(f.flightNo.trim().toUpperCase().replace(/\s+/g, '')), from: sure(f.from), to: sure(f.to),
       depart: sure({ date: f.departDate, time: f.departTime }), arrive: sure({ date: f.arriveDate, time: f.arriveTime }) }],
-  });
+  }));
 }
+const withTerminal = (f: FlightForm, b: Booking): Booking => {
+  const terminal = f.terminal?.trim().slice(0, 20);
+  return terminal ? { ...b, events: b.events.map((e) => (e.type === 'depart' ? { ...e, terminal } : e)) } : b;
+};
 
 /** The flights of a booking as forms, one per take-off and landing, to change them. */
 export function formsOf(b: Booking): FlightForm[] {
@@ -45,7 +50,7 @@ export function formsOf(b: Booking): FlightForm[] {
     if (e.type !== 'depart') continue;
     const land = next?.type === 'arrive' ? next : undefined;
     out.push({ flightNo: FLIGHT_IN.exec(e.where)?.[1] ?? '', from: codeOf(e.where) ?? '', to: (land && codeOf(land.where)) ?? '',
-      departDate: e.date, departTime: e.time, arriveDate: land?.date ?? e.date, arriveTime: land?.time ?? '', ref: b.ref ?? '' });
+      departDate: e.date, departTime: e.time, arriveDate: land?.date ?? e.date, arriveTime: land?.time ?? '', ref: b.ref ?? '', ...(e.terminal ? { terminal: e.terminal } : {}) });
   }
   return out;
 }
@@ -91,6 +96,8 @@ export function arrivals(bookings: Booking[], ids: string[]): { id: string; land
 
 interface Props {
   trip: Trip;
+  /** during the trip: today's flight comes first, flown ones last */
+  today?: string;
   /** group members, when in a group: each flight then says who is on it */
   members?: { id: string; name: string; color: string }[];
   meId?: string;
@@ -118,6 +125,7 @@ function LegFields({ f, set, autoFocus }: { f: FlightForm; set: (f: FlightForm) 
         <input type="date" aria-label="Departure date" value={f.departDate} onChange={(e) => set({ ...f, departDate: e.target.value, arriveDate: f.arriveDate < e.target.value ? e.target.value : f.arriveDate })} />
         <TimeBox data-field="departTime" aria-label="Departure time" value={f.departTime} onChange={(v) => set({ ...f, departTime: v })} />
       </div></div>
+      <label className="fr"><span>Terminal</span><input value={f.terminal ?? ''} maxLength={20} placeholder="Optional, e.g. 1" onChange={(e) => set({ ...f, terminal: e.target.value })} /></label>
       <div className="fr"><span>Lands</span><div className="two when">
         <input data-field="arriveDate" type="date" aria-label="Arrival date" value={f.arriveDate} onChange={(e) => set({ ...f, arriveDate: e.target.value })} />
         <TimeBox data-field="arriveTime" aria-label="Arrival time" value={f.arriveTime} onChange={(v) => set({ ...f, arriveTime: v })} />
@@ -130,10 +138,13 @@ const wrongField = (f: FlightForm) => (!f.flightNo.trim() ? 'flightNo' : !CODE.t
   : !TIME.test(f.departTime) ? 'departTime' : f.arriveDate < f.departDate ? 'arriveDate' : 'arriveTime');
 
 /** The Flights tab: every flight in the trip in order, and a short form to add one by hand. */
-export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings, onRemoveBooking, onEditBooking, onOpenImport }: Props) {
+export function FlightsPane({ trip, today, members = [], meId, onSetWho, onAddBookings, onRemoveBooking, onEditBooking, onOpenImport }: Props) {
   const grouped = members.length > 1 && !!onSetWho;
   const [justMe, setJustMe] = useState(false);
-  const all = trip.bookings.filter((b) => b.kind === 'flight').sort((a, b) => leaves(a).localeCompare(leaves(b)));
+  // one booking can hold the way there and the way back: it is over only when its last flight is
+  const flies = (b: Booking) => !!today && b.events.some((e) => e.date === today);
+  const rank = (b: Booking) => (!today ? 0 : flies(b) ? 0 : b.events.every((e) => e.date < today) ? 2 : 1);
+  const all = trip.bookings.filter((b) => b.kind === 'flight').sort((a, b) => rank(a) - rank(b) || leaves(a).localeCompare(leaves(b)));
   const flights = grouped && justMe && meId ? all.filter((b) => !b.who || b.who.includes(meId)) : all;
   const onIt = (b: Booking, id: string) => !b.who || b.who.includes(id);
   const toggle = (b: Booking, id: string) => {
@@ -224,7 +235,7 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
           <span className="ic" style={{ background: 'var(--accent)' }}><IPlane /></span>
           <div>
             {/* cities first, then how many flights and what it cost: the reference and flight numbers are details, below */}
-            <b>{cityTitle(bookingTitle(b))}</b>
+            {flies(b) && <span className="tag resv-booked">Today</span>} <b>{cityTitle(bookingTitle(b))}</b>
             <div className="note" style={{ margin: 0 }}>{(() => { const n = legRows(b.events).length; return `${n} ${n === 1 ? 'flight' : 'flights'}`; })()}{b.price ? <> · total <span className="num">{fmtPrice(b.price)}</span></> : ''}</div>
             {grouped && (
               <div className="samples" style={{ margin: '6px 0 2px' }} role="group" aria-label={`Who is on ${bookingTitle(b)}`}>
@@ -252,7 +263,7 @@ export function FlightsPane({ trip, members = [], meId, onSetWho, onAddBookings,
                   <div className="note leg-foot">
                     {/* a narrow card has no room for the flight-number column: the numbers move down here */}
                     {rows.some((r) => r.no) && <span className="leg-nos">Flights {rows.map((r) => r.no).filter(Boolean).join(', ')}. </span>}
-                    {named}{named && b.ref ? ' · ' : ''}{b.ref && <>Booking ref <span className="num">{b.ref}</span></>}
+                    {b.events.filter((e) => e.terminal).map((e) => `${airportText({ airport: codeOf(e.where), terminal: e.terminal })}. `)}{named}{named && b.ref ? ' · ' : ''}{b.ref && <>Booking ref <span className="num">{b.ref}</span></>}
                   </div>
                 </div>
               );

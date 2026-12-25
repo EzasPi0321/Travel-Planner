@@ -40,7 +40,8 @@ export const LONG_KM = 120;
 
 /** Walk when it is at least as fast as the train, or when it is short enough for the chosen weight. Never walk over 40 min. */
 export const WALK_UP_TO = [0, 15, 28] as const; // fastest, balanced, cheapest
-export interface Leg { walk: boolean; mode: 'walk' | 'train' | 'express' | 'shinkansen' | 'road'; min: number; yen: number; km: number; none?: true }
+export interface Leg { walk: boolean; mode: 'walk' | 'train' | 'express' | 'shinkansen' | 'road'; min: number; yen: number; km: number; none?: true;
+  /** the short hop after a booked ride: a guess at the way from where it lands, so it never says you are late */ soft?: true }
 
 /** Places with no train line: Okinawa and its islands (bar the Naha monorail), the lakes west of Kawaguchiko station,
  *  and Kusatsu Onsen. A ride there is by bus, car or ferry, and has no rail fare. */

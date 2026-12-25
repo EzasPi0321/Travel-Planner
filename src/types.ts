@@ -29,6 +29,8 @@ export interface Place extends LatLng {
   booked?: boolean;
   /** this stop has to be reserved (a ticket, a table, a seat): shown in the Bookings tab */
   reservation?: Reservation;
+  /** a ride, ferry or boat trip that lets you off at the next stop: no journey is worked out after it */
+  carries?: boolean;
 }
 
 export interface Reservation {
@@ -50,6 +52,8 @@ export interface BookingEvent {
   time: HM;
   where: string;
   pos?: LatLng;
+  /** a flight's terminal at this end, as on the ticket: "1", "T3", "Domestic" */
+  terminal?: string;
 }
 export interface Booking {
   id: string;
@@ -60,6 +64,8 @@ export interface Booking {
   detail?: string;
   /** a hotel's street address, shown at the top of each day you stay there */
   address?: string;
+  /** the same address in Japanese, to show a taxi driver */
+  addressJa?: string;
   /** the booking site's PIN for this booking (asked for with the booking number at check-in) */
   pin?: string;
   events: BookingEvent[];
