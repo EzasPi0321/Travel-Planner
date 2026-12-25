@@ -9,14 +9,14 @@ import type { resolveLegGeometry } from '../plan/routeGeo';
 
 const icon = (p: Pin) => L.divIcon({
   className: '',
-  html: `<div class="pin ${p.kind === 'base' ? 'base' : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}" style="background:${p.color}">${p.text}</div>`,
+  html: `<div class="pin ${p.kind === 'base' || p.kind === 'me' ? p.kind : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}" style="background:${p.color}">${p.text}</div>`,
   iconSize: [26, 26], iconAnchor: [13, 13],
 });
 
 function Fit({ pins, fitKey }: { pins: Pin[]; fitKey: string }) {
   const map = useMap();
   useEffect(() => {
-    const active = pins.filter((p) => p.kind !== 'air' && !p.dimmed);
+    const active = pins.filter((p) => p.kind !== 'air' && p.kind !== 'me' && !p.dimmed);
     const pts = (active.length ? active : pins.filter((p) => p.kind !== 'air')).map((p) => [p.pos.lat, p.pos.lng] as [number, number]);
     const portraitMobile = typeof window !== 'undefined' && window.innerWidth <= 820 && window.innerHeight > window.innerWidth;
     if (pts.length > 1) {

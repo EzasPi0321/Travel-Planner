@@ -10,7 +10,7 @@ import { fetchWalkGeometry, flightGeometry, resolveLegGeometry } from '../plan/r
 import { TELEMETRY_STYLE } from './mapStyle';
 import { INDEX_WAIT_MS, TILES_WAIT_MS, mapTrouble, onBack, retrier, retryDelay } from './mapRecovery';
 
-export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air'; dimmed?: boolean; hot?: boolean }
+export interface Pin { id: string; pos: LatLng; color: string; text: string; label: string; kind?: 'base' | 'wish' | 'stop' | 'air' | 'me'; dimmed?: boolean; hot?: boolean }
 /** A pin on the map, kept between renders and updated in place. */
 interface PinEl { marker: maplibregl.Marker; wrap: HTMLDivElement; el: HTMLDivElement; callout: HTMLDivElement | null; pin: Pin; sig: string }
 export interface Line { id: string; points: LatLng[]; color: string; dashed?: boolean; /** drawn as a flight: long dashes in grey */ flight?: boolean; dimmed?: boolean; lane?: number }
@@ -303,7 +303,7 @@ function VectorMapView({
       const sig = `${p.pos.lat},${p.pos.lng}|${p.color}|${p.text}|${p.label}|${p.kind}|${p.hot}|${p.dimmed}|${!!onPick}`;
       if (sig !== it.sig) {
         const { el, wrap } = it;
-        el.className = `pin ${p.kind === 'base' ? 'base' : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}`;
+        el.className = `pin ${p.kind === 'base' || p.kind === 'me' ? p.kind : ''} ${p.hot ? 'hot' : ''} ${p.dimmed ? 'dim' : ''}`;
         el.style.background = p.color;
         el.style.opacity = p.dimmed ? '0.24' : '1';
         el.style.cursor = onPick ? 'crosshair' : 'pointer';
@@ -381,7 +381,7 @@ function VectorMapView({
       map.easeTo({ center: [spot.pos.lng, spot.pos.lat], zoom: Math.max(map.getZoom(), 12.5), offset: [0, 40], duration: prefersReducedMotion() ? 0 : MAP_SPOT_MS }); // a little low, clear of the toast
     } else if (lastFitRef.current !== fitKey) {
       lastFitRef.current = fitKey;
-      const active = pins.filter((p) => p.kind !== 'air' && !p.dimmed);
+      const active = pins.filter((p) => p.kind !== 'air' && p.kind !== 'me' && !p.dimmed);
       const pts = active.length ? active : pins.filter((p) => p.kind !== 'air');
       const portraitMobile = window.innerWidth <= 820 && window.innerHeight > window.innerWidth;
       const dur = prefersReducedMotion() ? 0 : MAP_FIT_MS;

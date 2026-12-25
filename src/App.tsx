@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { applyTripChanges, diffTrips, type SharedState } from './collab/changes';
@@ -9,9 +9,10 @@ import { PasteLink } from './collab/PasteLink';
 import { activeMembers } from './collab/changes';
 import { emptyTrip, seedTrip } from './data/seed';
 import { offlineText, onHostComputer, onHostedSite, servedByTripServer } from './hosted';
-import { dayNow, NextUp, nextUp, useNow, type LateCheck } from './ui/NextUp';
-import { LATE_ASK, deadlines, dueToLeave, flightsLeaving, hereStatus, hereText, nearestStop, nextDeadline, pushBack } from './plan/onTheDay';
-import { fmtDay, toMin, tripDays } from './dates';
+import { dayNow, NextBar, NextUp, nextUp, useNow, type LateCheck, type PushAsk } from './ui/NextUp';
+import { cardText, flightNext } from './ui/cardText';
+import { LATE_ASK, airportText, deadlines, dueToLeave, flightAhead, flightsLeaving, hereStatus, hereText, missedBy, missedText, nearestStop, nextDeadline, pushBack, shortName, skipToSave, toNextText } from './plan/onTheDay';
+import { addDays, clockHM, fmtDay, toMin, tripDays } from './dates';
 import { ExpensesPane, FEATURES, plainTripItinerary, resetFeatures } from './features';
 import { GroupContext } from './features/talk/PlaceTalk';
 import { useSheetDrag } from './hooks/useSheetDrag';
@@ -20,7 +21,7 @@ import { localEvents } from './import/toBookings';
 import { applyPlan, autoPlan, replanDay } from './plan/autoplan';
 import { clearDrafts } from './ui/drafts';
 import { planChangedNothing, planRunText, undoPlanRun, type PlanRun } from './plan/undoPlan';
-import { dayEndpoints } from './plan/schedule';
+import { dayEndpoints, dayStartOf } from './plan/schedule';
 import { addBookings, addPlaceTo, stillFits, troubled, movePlace, removeBooking, removePlace, setDayLabel, setDayLock, setDayNote, setDayStart, swapDays, simulateTrip, summarize, updateBooking, updatePlace } from './plan/trip';
 import { cityTitle } from './ui/flightFormat';
 import { bookingTitle } from './import/toBookings';
@@ -36,7 +37,8 @@ import { FlightsPane } from './ui/FlightsPane';
 import { HotelsPane, type HotelForm } from './ui/HotelsPane';
 import { ReservationsPane } from './ui/ReservationsPane';
 import { cleanName, guessKind, setReservation } from './plan/reservations';
-import { Bucket, DayBlock, dayRenderKeys, EVENT_LABEL } from './ui/DayBlock';
+import { Bucket, DayBlock, dayRenderKeys, dayStays, EVENT_LABEL } from './ui/DayBlock';
+import { TaxiSheet } from './ui/TaxiSheet';
 import { HotelFinderDrawer } from './ui/HotelFinderDrawer';
 import { IGear, INav, IUsers, IX } from './ui/icons';
 import { MapErrorBoundary } from './ui/MapErrorBoundary';
@@ -69,8 +71,21 @@ if (import.meta.env.PROD && typeof window !== 'undefined') {
 
 type Modal =
   | { kind: 'import' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
-  | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string }; prev?: LatLng & { name: string }; day?: true; back?: true } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number; date?: ISODate }
-  | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | { kind: 'length'; placeId: string } | { kind: 'note'; date: ISODate } | null;
+  | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string }; prev?: LatLng & { name: string }; day?: true; back?: true; live?: true } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number; date?: ISODate }
+  | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | { kind: 'length'; placeId: string } | { kind: 'note'; date: ISODate } | { kind: 'taxi'; id: string } | null;
+
+/** "Fri 26": a day on the map's chips during the trip */
+const chipDay = (d: ISODate) => fmtDay(d).replace(/,/g, '').split(' ').slice(0, 2).join(' ');
+/** where a day starts in the list: today starts with its "what's next" card */
+const dayTop = (d: string) => {
+  const day = document.getElementById(`day-${d}`), before = day?.previousElementSibling;
+  return before instanceof HTMLElement && before.matches('.next-up') ? before : day;
+};
+/** the hotel you woke up in. A day that flies between hotels has no start of its own to plan from, but the ride to the
+ *  airport still begins there */
+const wokeUpAt = (t: Trip, d: ISODate): LatLng | null => dayEndpoints(t, d).start ?? dayStays(t, d).find((x) => x.what !== 'in')?.b.events.find((e) => e.pos)?.pos ?? null;
+/** a phone held upright: the plan and the map share one screen */
+const upright = () => !!window.matchMedia?.('(max-width: 820px) and (orientation: portrait)').matches;
 
 /** where the trip's title block folds away as the list scrolls. styles.css (.side[data-scrolled] .head-fold) uses the same query. */
 const HEAD_FOLDS = '(pointer: coarse), (max-width: 820px)';
@@ -393,8 +408,22 @@ export function App() {
   // the day handlers read the trip from here, so they stay the same functions and an edit redraws only the days it changes
   const live = useRef({ trip, byId, group });
   live.current = { trip, byId, group };
-  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length' | 'book') => {
+  const handleMove = useCallback((id: string, to: ISODate | 'wish' | 'remove' | 'edit' | 'length' | 'book' | 'next' | 'skip') => {
     const { trip, byId } = live.current;
+    // on the day: do this one now, or leave it out. Both say what happened, with Undo
+    if (to === 'next' || to === 'skip') {
+      const day = Object.keys(trip.days).find((d) => trip.days[d].includes(id));
+      if (!day) return;
+      const name = shortName(byId.get(id)?.name ?? 'This stop');
+      const rest = trip.days[day].filter((x) => x !== id);
+      // after the stops that have started: you are at the last of those
+      const started = new Set(simsRef.current.find((x) => x.date === day)?.rows.filter((r) => r.start <= nowMinRef.current).map((r) => r.place.id));
+      const at = rest.reduce((n, x, i) => (started.has(x) ? i + 1 : n), 0);
+      const go = (t: Trip) => (to === 'skip' ? movePlace(t, id, 'wish') : movePlace(t, id, day, at));
+      update(go);
+      setBanner({ text: to === 'skip' ? `Skipped ${name}. It is in the wishlist.` : `${name} is next.`, undo: { before: trip, after: go(trip) } });
+      return;
+    }
     if (to === 'length') { setModal({ kind: 'length', placeId: id }); return; }
     // "Needs booking" on a stop: it joins the Bookings tab as to book; again takes it off
     if (to === 'book') {
@@ -456,7 +485,12 @@ export function App() {
   /** one day's start, or every day's: applies immediately with Undo in the banner (no blocking confirm) */
   const onStart = useCallback((d: ISODate | 'all', at: string | null) => {
     const { trip } = live.current;
-    if (d !== 'all') { update((t) => setDayStart(t, d, at)); return; }
+    if (d !== 'all') {
+      const after = setDayStart(trip, d, at);
+      update((t) => setDayStart(t, d, at));
+      setBanner({ text: `Day ${tripDays(trip.start, trip.end).indexOf(d) + 1} now starts at ${clockHM(dayStartOf(after, d))}.`, undo: { before: trip, after } });
+      return;
+    }
     const before = trip, after = setDayStart(trip, 'all', at);
     update((t) => setDayStart(t, 'all', at));
     setBanner({ text: `Every day now starts at ${at}.`, undo: { before, after } });
@@ -474,6 +508,7 @@ export function App() {
   }, [update]);
   const onLabel = useCallback((d: ISODate, label: string) => update((t) => setDayLabel(t, d, label)), [update]);
   const onNote = useCallback((d: ISODate, note: string) => update((t) => setDayNote(t, d, note)), [update]);
+  const onStay = useCallback((id: string) => setModal({ kind: 'taxi', id }), []);
   const onNoteSheet = useCallback((d: ISODate) => setModal({ kind: 'note', date: d }), []);
   const onLock = useCallback((d: ISODate, on: boolean) => update((t) => setDayLock(t, d, on)), [update]);
 
@@ -503,11 +538,11 @@ export function App() {
     setTab('plan');
     // scroll only the list: scrollIntoView would also scroll the page on a phone and push the map and day chips off screen
     const go = (behavior: ScrollBehavior) => {
-      const el = document.getElementById(`day-${d}`);
+      const el = dayTop(d);
       const pane = el?.closest<HTMLElement>('.pane');
       if (!el || !pane) return;
-      // land just under the sticky "what's next" row, not behind it
-      const under = pane.querySelector<HTMLElement>('.next-up')?.offsetHeight ?? 0;
+      // land just under the bar that stays at the top, not behind it; today lands on its card, which needs no bar
+      const under = el.matches('.next-up') ? 0 : pane.querySelector<HTMLElement>('.next-bar-main')?.offsetHeight ?? 0;
       const far = el.getBoundingClientRect().top - pane.getBoundingClientRect().top - under;
       // a long glide is still running when the settling jump below comes, and then ends past the day: jump there instead
       pane.scrollTo?.({ top: pane.scrollTop + far, behavior: Math.abs(far) > 3 * pane.clientHeight ? 'auto' : behavior });
@@ -523,7 +558,7 @@ export function App() {
     window.setTimeout(() => {
       window.removeEventListener('touchstart', mine);
       window.removeEventListener('wheel', mine);
-      const el = document.getElementById(`day-${d}`);
+      const el = dayTop(d);
       const pane = el?.closest('.pane');
       // only if the day has really slid away from the top of the list
       if (!touched && el && pane && Math.abs(el.getBoundingClientRect().top - pane.getBoundingClientRect().top) > 24) go('auto');
@@ -547,6 +582,7 @@ export function App() {
   // The day's own "no longer works" note re-orders that day only: never the whole trip, never a stop dropped.
   // Today, the stops already over stay where they were. One stable callback, so the days do not redraw for it.
   const todayRef = useRef(today); todayRef.current = today;
+  const onTripRef = useRef(false); onTripRef.current = today >= viewTrip.start && today <= viewTrip.end;
   const onReplanDay = useCallback((date: ISODate) => {
     const before = live.current.trip;
     const n = tripDays(before.start, before.end).indexOf(date) + 1;
@@ -573,6 +609,8 @@ export function App() {
   // "I'm here": one location check, matched to today's stops. Where you are then beats what the clock guesses.
   const [here, setHere] = useState<{ id: string | null; msg: string; at?: number } | null>(() => { try { return JSON.parse(sessionStorage.getItem(`here:${today}`) ?? 'null'); } catch { return null; } });
   const [hereBusy, setHereBusy] = useState(false);
+  /** where the phone last said it was: a dot on the map */
+  const [mePos, setMePos] = useState<LatLng | null>(null);
   const keepHere = useCallback((h: { id: string | null; msg: string; at?: number } | null) => {
     setHere(h);
     try { if (h && h.id !== undefined) sessionStorage.setItem(`here:${today}`, JSON.stringify(h)); } catch { /* private mode */ }
@@ -585,9 +623,13 @@ export function App() {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         setHereBusy(false);
-        const found = nearestStop(rows, { lat: p.coords.latitude, lng: p.coords.longitude }, p.coords.accuracy);
+        const me = { lat: p.coords.latitude, lng: p.coords.longitude };
+        setMePos(me);
+        const found = nearestStop(rows, me, p.coords.accuracy, nowMinRef.current);
         if (!found) { setHere(null); return; }
-        const msg = hereText(rows, found, nowMinRef.current);
+        // not at a stop: what helps is how far the next one is, not the name of one you may have finished
+        const to = found.there ? undefined : (rows.find((r) => r.start > nowMinRef.current) ?? rows.find((r) => r.end > nowMinRef.current))?.place;
+        const msg = to ? `You are ${toNextText(me, to)} Tap Directions for the way.` : hereText(rows, found, nowMinRef.current);
         if (!found.there) { keepHere({ id: null, msg, at: nowMinRef.current }); return; }
         // you are at this stop, so the ones before it are behind you
         rows.slice(0, found.index).forEach((r) => onLeft(r.place.id));
@@ -605,10 +647,10 @@ export function App() {
   // a flying day can have no stops left (or none at all): its flight still counts, so read today's own day, not the row's
   const todayOwnSim = up ? sims.find((s) => s.date === today) : undefined;
   const flightsToday = useMemo(() => (todayOwnSim ? flightsLeaving(viewTrip, todayOwnSim.date, group?.me.id) : []), [todayOwnSim, viewTrip, group?.me.id]);
-  const deadline = useMemo(() => (todayOwnSim ? nextDeadline(deadlines(todayOwnSim, flightsToday), nowMin) : null),
-    [todayOwnSim, flightsToday, nowMin]);
+  const allDue = useMemo(() => (todayOwnSim ? deadlines(todayOwnSim, flightsToday, wokeUpAt(viewTrip, todayOwnSim.date)) : []), [todayOwnSim, flightsToday, viewTrip]);
+  const deadline = useMemo(() => nextDeadline(allDue, nowMin), [allDue, nowMin]);
   /** a flight still to come today, however far off: "Today is done" must not hide it */
-  const flightLater = useMemo(() => flightsToday.map((f) => ({ ...f, at: toMin(f.time) })).find((f) => f.at > nowMin) ?? null, [flightsToday, nowMin]);
+  const flightLater = useMemo(() => flightsToday.map((f) => { const at = toMin(f.time), d = allDue.find((x) => x.kind === 'flight' && x.at === at); return { ...f, at, ...(d?.beBy !== undefined ? { beBy: d.beBy, leaveBy: d.leaveBy } : {}) }; }).find((f) => f.at > nowMin) ?? null, [flightsToday, allDue, nowMin]);
   // "I'm here" holds only while it can still be true: for up to 90 minutes, and never past the end of the stop after
   // the one you checked in at. After that the clock decides again (a morning check-in must not pin the whole day).
   const hereId = useMemo(() => {
@@ -625,16 +667,16 @@ export function App() {
     const hi = hereId ? todaySim.rows.findIndex((r) => r.place.id === hereId) : -1;
     if (hi >= 0) {
       const at = todaySim.rows[hi], next = todaySim.rows[hi + 1];
-      if (next?.place.fixed?.date === todaySim.date) return null;
+      if (next?.place.fixed?.date === todaySim.date) return { id: at.place.id, name: at.place.name };
       const st = hereStatus(todaySim.rows, hi, nowMin);
       return { id: at.place.id, name: at.place.name, ...(st.kind === 'late' && st.by >= LATE_ASK ? { leaveAt: st.leaveAt, lateBy: st.by } : {}) };
     }
-    // a ticketed next stop cannot move: pushing back would only start the morning earlier, so its countdown says it all
+    // a ticketed next stop cannot move: its countdown says when to leave, so you are not asked, but you can still push
+    // back, and the card then says what that would miss before anything changes
     const ticketed = (r?: { place: { fixed?: { date: string } } }) => r?.place.fixed?.date === todaySim.date;
-    if (up.kind === 'now') return ticketed(up.next) ? null : { id: up.row.place.id, name: up.row.place.name };
-    if (ticketed(up.row)) return null;
+    if (up.kind === 'now') return { id: up.row.place.id, name: up.row.place.name };
     const i = todaySim.rows.indexOf(up.row);
-    const due = dueToLeave(todaySim.rows, i, nowMin, leftStops);
+    const due = ticketed(up.row) ? null : dueToLeave(todaySim.rows, i, nowMin, leftStops);
     if (due) return { id: due.from.place.id, name: due.from.place.name, leaveAt: due.leaveAt, lateBy: due.lateBy };
     const prev = todaySim.rows[i - 1];
     return prev && !leftStops.has(prev.place.id) ? { id: prev.place.id, name: prev.place.name } : null;
@@ -647,13 +689,43 @@ export function App() {
     const next = todaySim.rows[i + 1];
     return { kind: 'now' as const, row: todaySim.rows[i], dayIndex: up.dayIndex, date: up.date, ...(next ? { next } : {}) };
   }, [up, todaySim, hereId]);
-  const onPushBack = useCallback((id: string, minutes: number) => {
+  /** a push that would miss a set time waits here for an answer; nothing has changed yet */
+  const [pushAsk, setPushAsk] = useState<PushAsk | null>(null);
+  const doPush = useCallback((id: string, minutes: number, skip?: string) => {
     const before = live.current.trip;
-    const after = pushBack(before, id, minutes);
-    update(() => after);
+    const go = (t: Trip) => { const p = pushBack(t, id, minutes); return skip ? movePlace(p, skip, 'wish') : p; };
+    const name = (x: string) => shortName(live.current.byId.get(x)?.name ?? 'this stop');
+    update(go);
+    setPushAsk(null);
     setHere((h) => (h ? { ...h, msg: '' } : h));
-    setBanner({ text: `Pushed the rest of today back ${minutes} min: ${live.current.byId.get(id)?.name ?? 'this stop'} runs longer.`, undo: { before, after } });
+    setBanner({ text: `Pushed the rest of today back ${minutes} min: ${name(id)} runs longer.${skip ? ` Skipped ${name(skip)}: it is in the wishlist.` : ''}`, undo: { before, after: go(before) } });
   }, [update]);
+  const onPushBack = useCallback((id: string, minutes: number) => {
+    const missed = missedBy(live.current.trip, todayRef.current, id, minutes);
+    if (missed.length) setPushAsk({ id, minutes, missed: missedText(missed), skip: skipToSave(live.current.trip, todayRef.current, id, minutes) });
+    else doPush(id, minutes);
+  }, [doPush]);
+  // the question is about the stop you were at: once the day has moved on, it no longer stands
+  useEffect(() => { setPushAsk(null); }, [late?.id, today]);
+  const tonight = useMemo(() => (up ? dayStays(viewTrip, today).find((x) => x.what !== 'out')?.b : undefined), [up, viewTrip, today]);
+  const card = useMemo(() => {
+    if (!upShown) return null;
+    const next = upShown.kind === 'now' ? upShown.next : upShown.kind === 'next' ? upShown.row : undefined;
+    const fly = flightNext(upShown, flightLater);
+    const same = !!deadline && (fly ? deadline.kind === 'flight' : !!next && deadline.id === next.place.id);
+    // hours away, one large "Leave 12:56" says it all; close to it, the countdown takes over
+    const calm = same && deadline!.tone === 'calm' && deadline!.ride > 0;
+    const counted = same && !calm;
+    const text = cardText(upShown, { sim: todayOwnSim, nowMin, flight: flightLater, counted, ahead: flightAhead(viewTrip, today, group?.me.id), stay: tonight?.title });
+    const to = fly ? (fly.pos ? { ...fly.pos, name: airportText(fly) } : null) : next ? { ...next.place, name: next.place.name } : null;
+    // from the day's last stop on, the way that matters is the one back to the hotel
+    const end = !fly && !next && todayOwnSim?.rows.length ? dayEndpoints(viewTrip, today).end : null;
+    return { text, to, home: end ?? null, counted, calm };
+  }, [upShown, flightLater, deadline, todayOwnSim, nowMin, viewTrip, today, group?.me.id, tonight]);
+  /** directions on the day itself start from where the phone is; the plan's own start is one tap away in the sheet */
+  const goNow = useCallback((to: LatLng & { name: string }) => setModal({ kind: 'dir', to, live: true }), []);
+  const doneToday = todayOwnSim ? todayOwnSim.rows.filter((r) => r.end <= nowMin).length : 0;
+  const pins = useMemo(() => (mePos ? [...displayPins, { id: '_me', pos: mePos, color: 'var(--accent)', text: '', label: 'You are here', kind: 'me' as const }] : displayPins), [displayPins, mePos]);
   // during the trip, open on today's day
   const openedOnToday = useRef(false);
   useEffect(() => {
@@ -662,7 +734,9 @@ export function App() {
     showDay(up.date);
     // on the trip the map shows today's route, not the whole of Japan
     setFocusDay(up.date);
-  }, [up, showDay]);
+    // and on a phone the plan gets the screen: the map is one tap on the handle away
+    if (upright()) setTall(true);
+  }, [up, showDay, setTall]);
 
   /** new trip dates, from the date boxes or the date poll: every stop that keeps its day keeps its place, nothing is re-planned */
   const changeDates = (c: DateChange) => {
@@ -673,9 +747,10 @@ export function App() {
   /** a tap on a map pin: its stop lights up and comes into view in the list. Directions is on the pin's label, and a
    *  second tap on the same pin (the backup maps have no button on their labels) */
   const tappedPin = useRef<string | null>(null);
-  const pinDirections = useCallback((id: string) => { const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p }); }, [allBases, byId]);
+  const pinDirections = useCallback((id: string) => { if (id === '_me') return; const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p, ...(onTripRef.current && (id.startsWith('_base_') || live.current.trip.days[todayRef.current]?.includes(id)) ? { live: true as const } : {}) }); }, [allBases, byId]);
   const onPin = useCallback((id: string) => {
     if (tappedPin.current === id && hotRef.current === id) { pinDirections(id); return; }
+    if (id === '_me') return;
     tappedPin.current = id;
     setHotPlace(id);
     if (id.startsWith('_base_')) return;
@@ -718,12 +793,13 @@ export function App() {
   const dayDir = useMemo(() => Object.fromEntries(dayDates.split(',').map((date) => [date, (to: LatLng & { name: string; id?: string }, from?: LatLng & { name: string }) => {
     // the first stop starts from the hotel you woke up in that day; the ride back comes with its start (the last stop)
     const base = dayEndpoints(viewTripRef.current, date).start ?? undefined;
-    if (from) { setModal({ kind: 'dir', to, base, prev: from, day: true, back: true }); return; }
+    const now = date === todayRef.current ? { live: true as const } : {};
+    if (from) { setModal({ kind: 'dir', to, base, prev: from, day: true, back: true, ...now }); return; }
     // directions to a stop start from the stop before it that day, which is where you will be
     const rows = simsRef.current.find((x) => x.date === date)?.rows ?? [];
     const j = to.id ? rows.findIndex((r) => r.place.id === to.id) : -1;
     const prev = j > 0 ? rows[j - 1].place : undefined;
-    setModal({ kind: 'dir', to, base, prev: prev ? { lat: prev.lat, lng: prev.lng, name: prev.name } : undefined, day: true });
+    setModal({ kind: 'dir', to, base, prev: prev ? { lat: prev.lat, lng: prev.lng, name: prev.name } : undefined, day: true, ...now });
   }])), [dayDates]);
   /** what each day shows, as text: a day redraws only when its own text changes, not on every edit to the trip */
   // names by member id, the same object until someone joins, leaves or renames, so days don't redraw on every sync
@@ -907,18 +983,20 @@ export function App() {
           </TabList>
 
           {tab === 'flights' ? (
-            <div className="pane" role="tabpanel" id="panel-flights" aria-label="Flights"><FlightsPane trip={displayTrip}
+            <div className="pane" role="tabpanel" id="panel-flights" aria-label="Flights"><FlightsPane trip={displayTrip} today={up ? today : undefined}
               members={group ? groupMembers : undefined} meId={group?.me.id}
               onSetWho={group ? (id, who) => update((t) => ({ ...t, bookings: t.bookings.map((b) => { if (b.id !== id) return b; const { who: _w, ...rest } = b; void _w; return who ? { ...rest, who } : rest; }) })) : undefined}
               onAddBookings={(bs) => { onAddBookings(bs); setTab('flights'); }} onRemoveBooking={removeBookingWithUndo} onEditBooking={editBooking} onOpenImport={() => setModal({ kind: 'import' })} /></div>
           ) : tab === 'money' && ExpensesPane ? (
             <div className="pane" role="tabpanel" id="panel-money" aria-label="Money" key={`money-${resets}`}><ExpensesPane travellers={viewTrip.travellers} today={today} /></div>
           ) : tab === 'bookings' ? (
-            <ReservationsPane trip={displayTrip} resets={resets} onShowDay={showDay}
+            <ReservationsPane trip={displayTrip} resets={resets} today={up ? today : undefined} onShowDay={showDay}
               onSet={(id, r) => { if (r) update((t) => setReservation(t, id, r)); else dropReservation(id); }} />
           ) : tab === 'hotels' || (tab === 'money' && !ExpensesPane) ? (
             <HotelsPane
               trip={displayTrip}
+              tonight={tonight?.id}
+              onTaxi={(id) => setModal({ kind: 'taxi', id })}
               googleKey={mapsKey}
               sync={sync}
               groupActive={!!group}
@@ -980,18 +1058,23 @@ export function App() {
                   </div>
                 ) : tools;
               })()}
-              {upShown && <NextUp up={upShown} onDir={(to) => setModal({ kind: 'dir', to, base: undefined })} onShowDay={showDay}
-                deadline={deadline} flightLater={flightLater} late={previewingJoin ? null : late} onPushBack={onPushBack} onLeft={onLeft}
-                onHere={previewingJoin ? undefined : onHere}
-                hereBusy={hereBusy}
-                hereMsg={here && !(here.id && leftStops.has(here.id)) && (here.at === undefined || nowMin - here.at <= 10) ? here.msg : undefined} />}
+              {card && <NextBar key={today} text={card.text.bar} onShow={() => showDay(today)} onDir={card.to ? () => goNow(card.to!) : card.home ? () => goNow(card.home!) : undefined} />}
               {/* a plan that no longer works (a new flight, a hotel, a moved stop): say which days, and offer the fix until
                   someone takes it, instead of a banner that can be missed */}
               {/* the other days fade while one is in focus: done in CSS so picking a day does not redraw all of them */}
               {focusDay && <style>{`.day[data-day]:not([data-day="${focusDay}"]) { opacity: 0.48; }`}</style>}
-              {sims.map((s, i) => (
+              {sims.map((s, i) => (<Fragment key={s.date}>
+                {/* the card sits at the top of today, so opening the app shows it and the stops still ahead on one screen */}
+                {upShown && card && s.date === today && <NextUp up={upShown} text={card.text} to={card.to} onDir={goNow} onShowDay={showDay}
+                  deadline={card.calm ? null : deadline} counted={card.counted} late={previewingJoin ? null : late} onPushBack={onPushBack} onLeft={onLeft}
+                  pushAsk={pushAsk} onPushAnyway={() => pushAsk && doPush(pushAsk.id, pushAsk.minutes)} onPushSkip={(id) => pushAsk && doPush(pushAsk.id, pushAsk.minutes, id)} onPushCancel={() => setPushAsk(null)}
+                  onHere={previewingJoin || !todaySim?.rows.length ? undefined : onHere}
+                  hereBusy={hereBusy}
+                  hereMsg={here && !(here.id && leftStops.has(here.id)) && (here.at === undefined || nowMin - here.at <= 10) ? here.msg : undefined}
+                  onHome={card.home ? () => goNow(card.home!) : undefined}
+                  onTaxi={tonight ? () => setModal({ kind: 'taxi', id: tonight.id }) : undefined}
+                  onTomorrow={i + 1 < sims.length ? () => showDay(addDays(today, 1)) : undefined} />}
                 <DayBlock
-                  key={s.date}
                   sim={s}
                   dayKey={dayKeys[s.date]}
                   index={i}
@@ -1010,6 +1093,8 @@ export function App() {
                   onDragFinish={onDragFinish}
                   onMove={handleMove}
                   onDir={dayDir[s.date]}
+                  done={s.date === today ? doneToday : 0}
+                  onStay={onStay}
                   onFood={onFood}
                   onLabel={previewingJoin ? undefined : onLabel}
                   onNote={previewingJoin ? undefined : onNote}
@@ -1020,7 +1105,7 @@ export function App() {
                   onLock={previewingJoin ? undefined : onLock}
                   onReplan={!previewingJoin && banner?.replan === undefined && brokenDays.includes(i + 1) ? onReplanDay : undefined}
                 />
-              ))}
+              </Fragment>))}
               {outsideBookings.length > 0 && (
                 <section className="day" aria-label="Outside your dates">
                   <h3><span className="dot" style={{ background: 'var(--err)' }} /><span>Outside your dates</span><span className="cnt">{outsideBookings.length}</span></h3>
@@ -1046,7 +1131,7 @@ export function App() {
           <MapErrorBoundary onRetry={MapView.retry}>
             <Suspense fallback={null}>
             <MapView
-              pins={displayPins}
+              pins={pins}
               lines={lines}
               googleKey={mapsKey || undefined}
               fitKey={`${viewTrip.places.length}-${planKey}-${focusDay ?? 'all'}-${allBases.map((b) => b.name).join(',')}`}
@@ -1076,11 +1161,12 @@ export function App() {
                 {/* during the trip, one tap to today: on a 25-day trip, Day 18 is far along the row */}
                 {(() => { const ti = sims.findIndex((s) => s.date === today && s.rows.length); return ti < 0 ? null : (
                   <button type="button" className="hud-pill today" aria-pressed={focusDay === today} onClick={() => { if (focusDay !== today) showDay(today); onToggleDay(today); }}>
-                    <i style={{ background: focusDay ? dayColor(ti) : stayColors[today] }} />Today · Day {ti + 1}</button>
+                    <i style={{ background: focusDay ? dayColor(ti) : stayColors[today] }} />Today</button>
                 ); })()}
-                {sims.map((s, i) => (s.rows.length && s.date !== today ? (
+                {/* during the trip: tomorrow next, then the days ahead by date, and the days behind you last */}
+                {sims.map((s, i) => ({ s, i })).sort((a, b) => (up ? +(a.s.date < today) - +(b.s.date < today) : 0)).map(({ s, i }) => (s.rows.length && s.date !== today ? (
                   <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date} onClick={() => { if (focusDay !== s.date) showDay(s.date); onToggleDay(s.date); }}>
-                    <i style={{ background: focusDay ? dayColor(i) : stayColors[s.date] }} />Day {i + 1}
+                    <i style={{ background: focusDay ? dayColor(i) : stayColors[s.date] }} />{!up ? `Day ${i + 1}` : s.date === addDays(today, 1) ? 'Tomorrow' : chipDay(s.date)}
                   </button>
                 ) : null))}
               </div>
@@ -1132,7 +1218,7 @@ export function App() {
               onAdd={(p) => { update((t) => updatePlace(t, p)); setModal(null); flash(`${p.name} updated`); }}
             />
           )}
-          {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.day ? shownModal.base : shownModal.base ?? (today >= viewTrip.start && today <= viewTrip.end ? dayEndpoints(viewTrip, today).start ?? undefined : undefined)} prev={shownModal.prev} isBack={shownModal.back} onClose={() => setModal(null)} />}
+          {shownModal?.kind === 'dir' && <DirectionsSheet open={modal?.kind === 'dir'} to={shownModal.to} base={shownModal.day ? shownModal.base : shownModal.base ?? (today >= viewTrip.start && today <= viewTrip.end ? dayEndpoints(viewTrip, today).start ?? undefined : undefined)} prev={shownModal.prev} isBack={shownModal.back} live={shownModal.live || (!shownModal.day && today >= viewTrip.start && today <= viewTrip.end)} onClose={() => setModal(null)} />}
           {shownModal?.kind === 'food' && FoodSheet && <FoodSheet open={modal?.kind === 'food'} place={shownModal.place} meal={shownModal.meal} at={shownModal.at} date={shownModal.date} onClose={() => setModal(null)} />}
           {shownModal?.kind === 'group' && (
             <GroupSheet
@@ -1166,6 +1252,11 @@ export function App() {
               onClose={() => { setModal(null); window.history.replaceState(null, '', window.location.pathname); }}
             />
           )}
+          {shownModal?.kind === 'taxi' && (() => {
+            const b = viewTrip.bookings.find((x) => x.id === shownModal.id);
+            return b ? <TaxiSheet key={b.id} open={modal?.kind === 'taxi'} b={b} onDir={(to) => goNow(to)} onClose={() => setModal(null)}
+              onSave={(ja) => { const { addressJa: _a, ...rest } = b; void _a; editBooking(ja ? { ...rest, addressJa: ja } : rest); }} /> : null;
+          })()}
           {shownModal?.kind === 'note' && (() => {
             const i = sims.findIndex((x) => x.date === shownModal.date);
             const label = viewTrip.dayLabels?.[shownModal.date];

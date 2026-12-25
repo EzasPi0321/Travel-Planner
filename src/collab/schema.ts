@@ -46,12 +46,13 @@ const placeFields = {
     opens: text(80).optional(),
     note: text(200).optional(),
   }).strict().optional(),
+  carries: z.boolean().optional(),
   lat,
   lng,
 };
 export const placeSchema = z.object({ id, ...placeFields });
 /** the optional fields a patch may clear */
-export const CLEARABLE = ['city', 'area', 'open', 'close', 'closedDays', 'closedNote', 'meal', 'morning', 'fee', 'custom', 'fixed', 'booked', 'reservation'] as const;
+export const CLEARABLE = ['city', 'area', 'open', 'close', 'closedDays', 'closedNote', 'meal', 'morning', 'fee', 'custom', 'fixed', 'booked', 'reservation', 'carries'] as const;
 
 const bookingSchema = z.object({
   id,
@@ -61,8 +62,9 @@ const bookingSchema = z.object({
   price: text(80).optional(),
   detail: text(500).optional(),
   address: text(160).optional(),
+  addressJa: text(160).optional(),
   pin: text(20).optional(),
-  events: z.array(z.object({ type: z.enum(['arrive', 'depart', 'checkin', 'checkout']), date: isoDate, time: hm, where: text(120), pos: z.object({ lat, lng }).optional() })).max(20),
+  events: z.array(z.object({ type: z.enum(['arrive', 'depart', 'checkin', 'checkout']), date: isoDate, time: hm, where: text(120), pos: z.object({ lat, lng }).optional(), terminal: text(20).optional() })).max(20),
   who: z.array(id).min(1).max(30).optional(),
 });
 

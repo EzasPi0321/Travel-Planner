@@ -12,16 +12,21 @@ const KIND: Record<Reservation['kind'], string> = { ticket: 'Ticket', meal: 'Mea
 interface Props {
   trip: Trip;
   resets: number;
+  /** during the trip: what is booked for today comes first */
+  today?: ISODate;
   /** set or clear a stop's booking */
   onSet: (id: string, r: Reservation | null) => void;
   /** open the plan at this day */
   onShowDay: (d: ISODate) => void;
 }
 
-export function ReservationsPane({ trip, resets, onSet, onShowDay }: Props) {
+export function ReservationsPane({ trip, resets, today, onSet, onShowDay }: Props) {
   const rows = bookingRows(trip);
-  const todo = rows.filter((r) => r.place.reservation!.status === 'todo');
-  const done = rows.filter((r) => r.place.reservation!.status === 'booked');
+  const now = today ? rows.filter((r) => r.date === today) : [];
+  const rest = rows.filter((r) => !now.includes(r));
+  const todo = rest.filter((r) => r.place.reservation!.status === 'todo');
+  // on the trip, what is behind you goes last
+  const done = rest.filter((r) => r.place.reservation!.status === 'booked').sort((a, b) => (today ? +((a.date ?? '9') < today) - +((b.date ?? '9') < today) : 0));
   const [editing, setEditing] = useState<string | null>(null);
 
   const row = ({ place: p, date, time }: BookingRow) => {
@@ -58,8 +63,9 @@ export function ReservationsPane({ trip, resets, onSet, onShowDay }: Props) {
   return (
     <div className="pane" role="tabpanel" id="panel-bookings" aria-label="Bookings" key="bookings">
       <div className="pad">
+        {now.length > 0 && <><h2 className="resv-h">Today</h2>{now.map(row)}</>}
         <h2 className="resv-h">To book<span className="note">{todo.length ? `${todo.length} left` : ''}</span></h2>
-        {todo.length ? todo.map(row) : <div className="empty">{rows.length ? 'All booked.' : 'Nothing needs booking yet. In the plan, open a stop’s menu and pick “Needs booking”.'}</div>}
+        {todo.length ? todo.map(row) : <div className="empty">{rows.length ? (now.some((r) => r.place.reservation!.status === 'todo') ? 'Nothing else to book.' : 'All booked.') : 'Nothing needs booking yet. In the plan, open a stop’s menu and pick “Needs booking”.'}</div>}
         {done.length > 0 && <>
           <h2 className="resv-h">Booked<span className="note">{done.length}</span></h2>
           {done.map(row)}

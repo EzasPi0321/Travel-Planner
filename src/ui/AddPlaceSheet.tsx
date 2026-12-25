@@ -49,6 +49,7 @@ const fieldsOf = (p: Partial<Place> | undefined, saved: boolean) => ({
   fixedDate: p?.fixed?.date ?? '',
   fixedTime: p?.fixed?.time ?? '',
   booked: p?.booked ?? false,
+  carries: p?.carries ?? false,
 });
 type Fields = ReturnType<typeof fieldsOf>;
 
@@ -184,6 +185,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', 
     closedNote: own.closed.length ? 'Closed ' + [...own.closed].sort((a, b) => a - b).map((d) => DOW[d]).join(', ') : undefined,
     fixed: own.fixedDate && own.fixedTime ? { date: own.fixedDate, time: own.fixedTime } : undefined,
     booked: own.fixedDate && own.fixedTime && own.booked ? true : undefined,
+    carries: own.carries ? true : undefined,
   });
 
   const buildPlace = (): Place => ({
@@ -375,6 +377,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', 
           </div>
           {(own.fixedDate || own.fixedTime) && <button type="button" className="linkbtn" style={{ margin: '0 0 6px 104px', fontSize: 'var(--text-2)' }} onClick={() => typed({ ...own, fixedDate: '', fixedTime: '', booked: false })}>Clear set time</button>}
           {own.fixedDate && own.fixedTime && <label className="fr"><span>Booked ahead</span><input type="checkbox" aria-label="Booked ahead (shows as a ticket)" checked={own.booked} onChange={(e) => typed({ ...own, booked: e.target.checked })} /></label>}
+          <label className="fr"><span>Lets you off at the next stop</span><input type="checkbox" aria-label="This ride or boat lets you off at the next stop, so no journey is added after it" checked={own.carries} onChange={(e) => typed({ ...own, carries: e.target.checked })} /></label>
           {!ownOk && own.name && <p className="note" role="status" style={{ color: 'var(--warn-ink)' }}>Still needs {ownProblems.join('; ')}.</p>}
         </div>
       )}

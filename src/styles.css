@@ -470,10 +470,11 @@ h2:first-child { margin-top: 0; }
 
 /* itinerary timetable — JR platform spine */
 /* during the trip: what's on now or next, one tap to directions */
-.next-up { position: sticky; top: -1px; z-index: 3; display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px var(--gutter); background: var(--panel); border-bottom: 1px solid var(--line); }
+.next-up { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px var(--gutter); background: var(--panel); border-block: 1px solid var(--line); }
 .next-up-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: none; padding: 2px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .next-up-label { font-size: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
-.next-up-main b { font-size: 16px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-up-main b { font-size: 16px; font-weight: 600; line-height: 1.3; max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.next-up-when { font-size: 18px; font-weight: 700; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; }
 .next-up-main small { font-size: var(--text-2); color: var(--mute); }
 /* clear of the sticky "what's next" row when a day is scrolled to */
 .day { scroll-margin-top: 92px; padding: 18px var(--gutter) 14px; background: var(--paper); transition: background var(--dur-hover) ease, opacity var(--dur-hover) ease; }
@@ -496,7 +497,7 @@ h2:first-child { margin-top: 0; }
 .day > h3 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 /* the day title stays on one line; the travel summary takes its own line under it */
 .day-toggle { white-space: nowrap; }
-.day > h3 .meta { flex-basis: 100%; padding-left: 18px; font-size: var(--text-2); color: var(--mute); font-weight: 400; }
+.day-meta { padding-left: 18px; margin: -4px 0 8px; font-size: var(--text-2); color: var(--mute); }
 .day.drop { background: var(--accent-soft); }
 .zone { font-size: var(--text-2); color: var(--mute); margin: 0 0 8px 18px; }
 
@@ -1059,7 +1060,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
 
 /* a note for the whole day, under its heading */
 .day-note { display: block; width: calc(100% - 18px); margin: 0 0 10px 18px; padding: 8px 10px; text-align: left; font: inherit; font-size: var(--text-2); line-height: 1.45; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--day-note-accent, var(--warn, #B45309)); border-radius: var(--r-sm); }
-button.day-note { cursor: text; }
+button.day-note { cursor: pointer; }
+.day-note-edit { position: absolute; right: 11px; bottom: 9px; font-size: var(--text-2); line-height: 1.45; }
+.day-note-wrap:has(.day-note-edit) p.day-note { padding-right: 52px; }
 .day-note-wrap { position: relative; margin: 0 0 10px 18px; }
 .day-note-wrap .day-note { width: 100%; margin: 0; }
 .day-note-text.two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -1072,9 +1075,7 @@ button.day-note { cursor: text; }
 .day-stay-row.stay { padding-block: 5px; }
 .day-stay-row + .day-stay-row { border-top: 1px solid var(--line); }
 /* a night in the same hotel is one line; the address and booking number show on the days you arrive and leave */
-.day-stay-row.stay .day-stay-main { flex-direction: row; align-items: baseline; gap: 6px; }
 .day-stay-row.stay .day-stay-what { flex: none; }
-.day-stay-row.stay b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-stay-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: var(--text-2); line-height: 1.4; overflow-wrap: anywhere; }
 .day-stay-what { font-size: var(--text-1); font-weight: 600; color: var(--mute); }
 .day-stay-what.out, .day-stay-what.in { color: var(--ok); }
@@ -1108,8 +1109,8 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 
 /* thumbs: small links and icon buttons in the day list get a bigger hit area without moving anything */
 @media (pointer: coarse) {
-  .day > h3 .linkbtn, .hud-pill, .stop .dir, .stop .acts button, .day-swap button, .dur-pick, .stop .tags button { position: relative; }
-  .day > h3 .linkbtn::after, .hud-pill::after, .stop .dir::after, .stop .acts button::after, .day-swap button::after, .stop .tags button::after { content: ''; position: absolute; inset: -8px -6px; }
+  .day-meta .linkbtn, .hud-pill, .stop .dir, .stop .acts button, .day-swap button, .dur-pick, .stop .tags button { position: relative; }
+  .day-meta .linkbtn::after, .hud-pill::after, .stop .dir::after, .stop .acts button::after, .day-swap button::after, .stop .tags button::after { content: ''; position: absolute; inset: -8px -6px; }
   .day > h3 { gap: 6px 8px; }
   .hud-pill { min-height: 32px; }
   /* touch screens: small icons and chips answer a full 44px thumb, not 40px */
@@ -1175,7 +1176,7 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .day > h3 { flex-wrap: wrap; }
 .day > h3 .day-toggle { flex: 1 1 0; min-width: 0; white-space: normal; }
 .day > h3 .day-swap { margin-left: auto; align-self: flex-start; }
-.day > h3 .meta .day-start { font-size: inherit; }
+.day-meta .day-start { font-size: inherit; }
 /* a stop's length: text the size of its line with a small chevron, the real picker invisible over it */
 .dur-wrap { position: relative; display: inline-flex; align-items: center; }
 .dur-shown { display: inline-flex; align-items: center; gap: 0; padding: 0; border-radius: var(--r-xs); }
@@ -1221,8 +1222,33 @@ button.day-note:hover, button.day-note:focus-visible { border-color: var(--mute)
 .next-up-late-acts { display: grid; grid-template-columns: repeat(3, 1fr) 1.25fr; gap: 6px; }
 .next-up-late .chip { min-height: 44px; justify-content: center; font-size: var(--text-3); font-variant-numeric: tabular-nums; touch-action: manipulation; }
 .next-up-late .next-up-left { background: var(--ink); border-color: var(--ink); color: var(--panel); font-weight: 600; }
-.next-up-tools { flex-basis: 100%; display: flex; gap: 20px; margin: -10px 0; }
-.next-up-tools .linkbtn { min-height: 44px; font-size: var(--text-3); touch-action: manipulation; }
+.next-up > .dir { width: 48px; height: 48px; min-width: 48px; padding: 0; justify-content: center; border-radius: var(--r-sm); background: var(--accent); border-color: var(--accent); }
+.next-up > .dir svg { width: 20px; height: 20px; color: var(--panel); }
+.next-up-tools { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.next-up-tools:empty { display: none; }
+.next-up-tools .chip { min-height: 36px; padding-inline: var(--spacing-2); font-size: var(--text-3); touch-action: manipulation; }
+.next-up-ask { display: flex; flex-direction: column; gap: var(--spacing-2); }
+.next-up-ask .chip { white-space: normal; text-align: center; }
+/* the one line that stays while the list is scrolled. It takes no room of its own, so the list never jumps */
+.next-bar { position: sticky; top: -1px; z-index: 4; height: 0; visibility: hidden; opacity: 0; transition: opacity var(--dur-hover) ease; display: flex; align-items: flex-start; }
+.next-bar[data-on] { visibility: visible; opacity: 1; }
+.next-bar::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 44px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.next-bar-main { position: relative; flex: 1; min-width: 0; height: 44px; border: 0; background: none; padding: 0 0 0 var(--gutter); text-align: left; font: inherit; font-size: var(--text-3); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.next-bar .dir { margin: 6px var(--gutter) 0 var(--spacing-2); }
+.pane:has(> .next-bar) { --next-up-h: 44px; }
+.day-done { display: block; min-height: 36px; }
+.day-stay-taxi { align-self: flex-start; }
+.resv-ref { font: inherit; font-size: var(--text-1); cursor: pointer; }
+/* where the phone is */
+.pin.me { width: 18px; height: 18px; border-width: 3px; box-shadow: 0 0 0 6px var(--accent-soft), 0 1px 4px var(--mute); }
+/* tonight's address, read by a driver at arm's length */
+.taxi-ask { margin: 0 0 var(--spacing-2); font-size: 20px; font-weight: 600; }
+.taxi-addr { margin: 0 0 var(--spacing-3); font-size: 30px; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
+.taxi-name { margin: 0; font-size: 18px; font-weight: 600; }
+.taxi-input { width: 100%; margin: 0 0 var(--spacing-2); font-size: 18px; }
+.taxi-facts { display: grid; grid-template-columns: auto 1fr; gap: var(--spacing-2) var(--spacing-4); margin: var(--spacing-4) 0 0; font-size: var(--text-3); }
+.taxi-facts dt { color: var(--mute); }
+.taxi-facts dd { margin: 0; overflow-wrap: anywhere; }
 .next-up-here { flex-basis: 100%; margin: 0; font-size: var(--text-3); line-height: 1.4; color: var(--ink); }
 /* phones: the trip's title block folds away via grid-template-rows (no max-height/padding reflow).
    App.tsx switches its buttons off while it is folded: the media query below must match HEAD_FOLDS there. */

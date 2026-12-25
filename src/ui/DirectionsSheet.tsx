@@ -14,14 +14,16 @@ interface Props {
   prev?: LatLng & { name: string };
   /** the ride back to the hotel at the end of the day: `prev` is the day's last stop */
   isBack?: boolean;
+  /** on the day itself: start from where the phone is, not from where the plan says you should be */
+  live?: boolean;
   onClose: () => void;
 }
 type From = { pos: LatLng; name: string; kind: 'prev' | 'hotel' | 'here' };
 
 /** From the stop before (where you will be), the hotel, or where you are now. Estimates here; real steps in Google Maps. */
-export function DirectionsSheet({ open = true, to, base, prev, isBack, onClose }: Props) {
+export function DirectionsSheet({ open = true, to, base, prev, isBack, live, onClose }: Props) {
   // with no start location and no hotel, there is nothing to start from until the browser shares a location
-  const [from, setFrom] = useState<From | null>(prev ? { pos: prev, name: prev.name, kind: 'prev' } : base ? { pos: base, name: base.name, kind: 'hotel' } : null);
+  const [from, setFrom] = useState<From | null>(live ? null : prev ? { pos: prev, name: prev.name, kind: 'prev' } : base ? { pos: base, name: base.name, kind: 'hotel' } : null);
   const [msg, setMsg] = useState('');
   const locate = () => {
     if (!('geolocation' in navigator)) { setMsg('This browser cannot share your location.'); return; }
@@ -54,7 +56,8 @@ export function DirectionsSheet({ open = true, to, base, prev, isBack, onClose }
         <div className="dir-from" role="group" aria-label="Start from">
           {prev && from?.kind !== 'prev' && <button className="linkbtn" onClick={() => { setFrom({ pos: prev, name: prev.name, kind: 'prev' }); setMsg(''); }}>From {prev.name}</button>}
           {base && !isBack && from?.kind !== 'hotel' && <button className="linkbtn" onClick={() => { setFrom({ pos: base, name: base.name, kind: 'hotel' }); setMsg(''); }}>From the hotel</button>}
-          {from?.kind !== 'here' && <button className="linkbtn" onClick={locate}>Use my location</button>}
+          {from && from.kind !== 'here' && live && <button className="linkbtn" onClick={() => { setFrom(null); setMsg(''); }}>From where I am</button>}
+          {from?.kind !== 'here' && !live && <button className="linkbtn" onClick={locate}>Use my location</button>}
         </div>
         {msg && <p className="note">{msg}</p>}
         {!from ? null : far ? <p className="note">You are {Math.round(crowKm(from.pos, to))} km away, too far for a city estimate. Google Maps will plan the whole trip.</p> : (

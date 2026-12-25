@@ -32,11 +32,11 @@ export function stayFromForm(f: HotelForm, old?: Booking): Booking {
   const pos = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : resolveHotelPos(name);
   const oldIn = old?.events.find((e) => e.type === 'checkin'), oldOut = old?.events.find((e) => e.type === 'checkout');
   const where = (e?: { where: string }) => (e && old?.title === name ? e.where : name);
-  const { ref: _r, address, ...rest } = old ?? { id: newId('b'), kind: 'hotel' as const }; void _r;
+  const { ref: _r, address, addressJa, ...rest } = old ?? { id: newId('b'), kind: 'hotel' as const }; void _r;
   // another hotel under the same booking: the old street address is not its address
   const moved = old && pos && oldIn?.pos && (oldIn.pos.lat !== pos.lat || oldIn.pos.lng !== pos.lng);
   return {
-    ...rest, kind: 'hotel', title: name, ...(address && !moved ? { address } : {}), ...(f.ref?.trim() ? { ref: f.ref.trim() } : {}),
+    ...rest, kind: 'hotel', title: name, ...(address && !moved ? { address } : {}), ...(addressJa && !moved ? { addressJa } : {}), ...(f.ref?.trim() ? { ref: f.ref.trim() } : {}),
     events: [
       { type: 'checkin', date: f.checkIn, time: validTime(f.inTime) ?? DEFAULT_IN, where: where(oldIn), ...(pos ? { pos } : {}) },
       { type: 'checkout', date: f.checkOut, time: validTime(f.outTime) ?? DEFAULT_OUT, where: where(oldOut), ...(pos ? { pos } : {}) },
@@ -46,6 +46,10 @@ export function stayFromForm(f: HotelForm, old?: Booking): Booking {
 
 interface Props {
   trip: Trip;
+  /** during the trip: the stay you sleep in tonight, shown first */
+  tonight?: string;
+  /** a stay's address, large, to show a driver */
+  onTaxi?: (bookingId: string) => void;
   googleKey: string;
   sync: SyncConfig | null;
   groupActive: boolean;
@@ -67,7 +71,7 @@ interface Props {
 }
 
 export function HotelsPane({
-  trip,
+  trip, tonight, onTaxi,
   googleKey,
   sync,
   groupActive,
@@ -298,19 +302,21 @@ export function HotelsPane({
         ) : null}
 
         <h2>Hotels and stays</h2>
-        {hotelList(trip).length ? hotelList(trip).map(({ b, ci, co, nights, placeholder }) => (
+        {hotelList(trip).length ? hotelList(trip).sort((x, y) => +(y.b.id === tonight) - +(x.b.id === tonight)).map(({ b, ci, co, nights, placeholder }) => (
           <div key={b.id} className="bk">
             <span className="ic" style={{ background: placeholder ? 'var(--mute)' : 'var(--ok)' }}><IBed /></span>
             <div>
-              <b>{b.title}</b> {placeholder ? <span className="tag warn">To book</span> : b.ref && <span className="code">{b.ref}</span>}
+              {b.id === tonight && <span className="tag resv-booked">Tonight</span>} <b>{b.title}</b> {placeholder ? <span className="tag warn">To book</span> : b.ref && <span className="code">{b.ref}</span>}
               <div className="d">
                 <div>{ci ? fmtDay(ci.date) : '?'} → {co ? fmtDay(co.date) : '?'} · <span className="num">{nights}</span> night{nights === 1 ? '' : 's'}</div>
                 <div>Check in from <span className="num">{ci?.time ?? '15:00'}</span> · check out by <span className="num">{co?.time ?? '11:00'}</span></div>
                 {b.address && <div>{b.address}</div>}
+                {b.addressJa && <div lang="ja">{b.addressJa}</div>}
                 {b.pin && <div>PIN <span className="num">{b.pin}</span></div>}
                 {b.price && <div>Total <span className="num">{fmtPrice(b.price)}</span></div>}
                 {b.detail && <div>{b.detail}</div>}
               </div>
+              {onTaxi && !placeholder && <button type="button" className="linkbtn" onClick={() => onTaxi(b.id)} aria-label={`${b.title}: address for a taxi`}>Address for a taxi</button>}
             </div>
             <div className="bk-acts">
               <button className="icon-btn" aria-label={`Change ${b.title}`} title="Change" onClick={() => { setHotelHits([]); setHotelFindMsg(''); setHotelForm(formOfStay(b)); setAddingHotel(true); }}><IPen /></button>

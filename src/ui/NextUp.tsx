@@ -1,19 +1,18 @@
 // "What's next" during the trip: one row at the top of the plan, so on a phone in Japan the next stop and the way
 // there are one glance and one tap away (ship test round 7: F4).
 import { useEffect, useRef, useState } from 'react';
-import type { DaySim, Row } from '../plan/schedule';
+import { leaveTime, type DaySim, type Row } from '../plan/schedule';
 import type { ISODate, LatLng } from '../types';
 import { addDays, clockHM as toHM, dur } from '../dates';
-import { modeLabel } from '../plan/geo';
 import { INav, Spinner } from './icons';
 import { Expander, useDelayedBusy } from './motion';
-import { countdownText, type Deadline, type Tone } from '../plan/onTheDay';
-import { clock } from './DayBlock';
+import { countdownRest, countdownText, shortName, type Deadline, type Tone } from '../plan/onTheDay';
+import type { CardText } from './cardText';
 
 export type Up =
   | { kind: 'now'; row: Row; dayIndex: number; date: ISODate; next?: Row }
   | { kind: 'next'; row: Row; dayIndex: number; date: ISODate }
-  | { kind: 'done'; dayIndex: number; date: ISODate; tomorrow?: { row: Row; date: ISODate } };
+  | { kind: 'done'; dayIndex: number; date: ISODate; tomorrow?: { row: Row; date: ISODate; /** when to set off that morning, when there is a way to go */ leave?: number } };
 
 /** The stop happening now, else the next one today, else today is done (and what tomorrow starts with). null outside the trip. */
 export function nextUp(sims: DaySim[], today: ISODate, nowMin: number): Up | null {
@@ -26,7 +25,7 @@ export function nextUp(sims: DaySim[], today: ISODate, nowMin: number): Up | nul
   const next = rows.find((r) => r.start > nowMin);
   if (next) return { kind: 'next', row: next, dayIndex: i, date: today };
   const after = sims.slice(i + 1).find((s) => s.rows.length);
-  return { kind: 'done', dayIndex: i, date: today, ...(after ? { tomorrow: { row: after.rows[0], date: after.date } } : {}) };
+  return { kind: 'done', dayIndex: i, date: today, ...(after ? { tomorrow: { row: after.rows[0], date: after.date, ...(after.rows[0].leg.none ? {} : { leave: after.pre ? after.window.start : leaveTime(after.rows, 0, after.date, after.window.start) }) } } : {}) };
 }
 
 /**
@@ -76,15 +75,46 @@ export function useNow(): { today: ISODate; nowMin: number } {
 
 /** Running late: the stop to push back from, and, when the clock says you should have left it, by how much. */
 export interface LateCheck { id: string; name: string; leaveAt?: number; lateBy?: number }
+/** A push that would miss a set time today: asked before anything changes. */
+export interface PushAsk { id: string; minutes: number; missed: string; /** stops that, left out, save it */ skip: { id: string; name: string }[] }
 
-export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLeft, onHere, hereBusy = false, hereMsg, flightLater }: {
-  /** after the last stop, a flight still to come today */
-  flightLater?: { name: string; time: string } | null;
-  up: Up; onDir: (to: LatLng & { name: string }) => void; onShowDay: (d: ISODate) => void;
+/** The card scrolls away with the list; this one line stays, so the next move is always in view. Tap it to come back. */
+export function NextBar({ text, onShow, onDir }: { text: string; onShow: () => void; onDir?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const pane = ref.current?.closest<HTMLElement>('.pane'), card = pane?.querySelector('.next-up');
+    if (!pane || !card || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setAway(!e.isIntersecting), { root: pane, rootMargin: '-44px 0px 0px 0px' });
+    io.observe(card);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className="next-bar" data-on={away || undefined} inert={!away}>
+      <button type="button" className="next-bar-main" onClick={onShow}>{text}</button>
+      {onDir && <button type="button" className="dir" onClick={onDir} aria-label="Directions to the next stop"><INav /></button>}
+    </div>
+  );
+}
+
+export function NextUp({ up, text, onDir, to, onShowDay, deadline, counted, late, onPushBack, pushAsk, onPushAnyway, onPushSkip, onPushCancel, onLeft, onHere, hereBusy = false, hereMsg, onHome, onTaxi, onTomorrow }: {
+  up: Up;
+  /** the card's words (cardText) */
+  text: CardText;
+  onDir: (to: LatLng & { name: string }) => void;
+  /** where Directions goes: the next stop, or the airport */
+  to?: (LatLng & { name: string }) | null;
+  onShowDay: (d: ISODate) => void;
   /** the next thing today that will not wait, with its countdown */
   deadline?: (Deadline & { left: number; tone: Tone; now: number }) | null;
+  /** the countdown is for the stop or flight the card names: do not name it twice */
+  counted?: boolean;
   late?: LateCheck | null;
   onPushBack?: (placeId: string, minutes: number) => void;
+  pushAsk?: PushAsk | null;
+  onPushAnyway?: () => void;
+  onPushSkip?: (placeId: string) => void;
+  onPushCancel?: () => void;
   /** "I've left": stop asking about this stop */
   onLeft?: (placeId: string) => void;
   /** "I'm here": check the phone's location once against today's stops */
@@ -93,9 +123,14 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
   hereBusy?: boolean;
   /** what the last "I'm here" found */
   hereMsg?: string;
+  /** directions to tonight's hotel, offered once the day's last stop has started */
+  onHome?: () => void;
+  /** tonight's address to show a taxi driver */
+  onTaxi?: () => void;
+  onTomorrow?: () => void;
 }) {
   const [askLate, setAskLate] = useState(false);
-  const asking = !!late && !!onPushBack && (late.lateBy !== undefined || askLate);
+  const asking = !!late && !!onPushBack && !pushAsk && (late.lateBy !== undefined || askLate);
   const [shownLate, setShownLate] = useState<LateCheck | null>(late ?? null);
   useEffect(() => {
     if (asking && late) { setShownLate(late); return; }
@@ -104,51 +139,32 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
     return () => window.clearTimeout(t);
   }, [asking, late]);
   const showHereSpin = useDelayedBusy(hereBusy);
-  const label = up.kind === 'now' ? 'Now' : up.kind === 'next' ? 'Next' : flightLater ? 'Still today' : 'Today is done';
-  const row = up.kind === 'done' ? up.tomorrow?.row : up.row;
-  // while you are at a stop, what matters is the next one: when to leave and how to get there
-  const then = up.kind === 'now' ? up.next : undefined;
-  const go = then ?? row;
-  // when the countdown below is for the next stop, it gives the time to leave (with time to find the entrance): one leave time, not two
-  const counted = !!deadline && !!then && deadline.name === then.place.name;
-  const detail = up.kind === 'now' ? (then ? `until ${clock(up.row.end)} · next ${then.place.name} ${toHM(then.start)}${counted ? '' : `, leave ${toHM(then.arrive - then.leg.min)}`} · ${modeLabel(then.leg.mode)} ${dur(then.leg.min)}` : `until ${clock(up.row.end)} · last stop today`)
-    : up.kind === 'next' ? `${toHM(up.row.start)}${up.row.leg.none ? '' : ` · ${modeLabel(up.row.leg.mode)} ${dur(up.row.leg.min)}`}`
-    : flightLater ? `${flightLater.name[0].toUpperCase()}${flightLater.name.slice(1)} at ${flightLater.time}`
-    : up.tomorrow ? `Next day starts with ${up.tomorrow.row.place.name} at ${toHM(up.tomorrow.row.start)}` : 'That was the last stop of the trip';
-  // the list's day headers stick just under this row: tell the list how tall it is
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const el = ref.current, pane = el?.parentElement;
-    if (!el || !pane || typeof ResizeObserver === 'undefined') return;
-    const set = () => pane.style.setProperty('--next-up-h', `${el.offsetHeight}px`);
-    set();
-    const ro = new ResizeObserver(set);
-    ro.observe(el);
-    return () => { ro.disconnect(); pane.style.removeProperty('--next-up-h'); };
-  }, []);
+  const canPush = !!late && !!onPushBack;
   return (
-    <section ref={ref} className="next-up" aria-label="What's next">
+    <section className="next-up" aria-label="What's next">
       <button type="button" className="next-up-main" onClick={() => onShowDay(up.kind === 'done' && up.tomorrow ? up.tomorrow.date : up.date)}>
-        <span className="next-up-label">{label} · Day {up.dayIndex + 1}</span>
-        <b>{up.kind === 'done' ? detail : row?.place.name}</b>
-        {up.kind !== 'done' && <small>{detail}</small>}
+        <span className="next-up-label">{text.label}</span>
+        <b>{text.title}</b>
+        {text.when && <span className="next-up-when num">{text.when}</span>}
+        {text.detail && <small className="num">{text.detail}</small>}
       </button>
-      {up.kind !== 'done' && go && (
-        <button type="button" className="dir" onClick={() => onDir({ ...go.place, name: go.place.name })} aria-label={`Directions to ${go.place.name}`}>
+      {to && (
+        <button type="button" className="dir" onClick={() => onDir(to)} aria-label={`Directions to ${to.name}`}>
           <INav /><span>Directions</span>
         </button>
       )}
+      {text.warn && <p className="next-up-due soon">{text.warn}</p>}
       {deadline && (
         <p className={`next-up-due ${deadline.tone}`} role={deadline.tone === 'late' || deadline.tone === 'now' ? 'alert' : undefined}>
-          <b>{deadline.kind === 'flight' ? 'Your flight' : deadline.name}</b> · {countdownText(deadline)}
+          {counted ? countdownRest(deadline) : <><b>{deadline.kind === 'flight' ? 'Your flight' : shortName(deadline.name)}</b> · {countdownText(deadline)}</>}
         </p>
       )}
       <Expander open={asking} className="next-up-exp">
         {shownLate && onPushBack && (
           <div className="next-up-late" role="group" aria-label="Running late">
             <span>{shownLate.lateBy !== undefined
-              ? <>Still at <b>{shownLate.name}</b>? You were due to leave at {toHM(shownLate.leaveAt!)}.</>
-              : <>Running late at <b>{shownLate.name}</b>? Push the rest of today back:</>}</span>
+              ? <>Still at <b>{shortName(shownLate.name)}</b>? You were due to leave at {toHM(shownLate.leaveAt!)}.</>
+              : <>Running late at <b>{shortName(shownLate.name)}</b>? Push the rest of today back:</>}</span>
             <span className="next-up-late-acts">
               {[15, 30, 60].map((m) => <button key={m} type="button" className="chip" onClick={() => { onPushBack(shownLate.id, m); setAskLate(false); }}>+{m} min</button>)}
               {shownLate.lateBy !== undefined
@@ -158,19 +174,29 @@ export function NextUp({ up, onDir, onShowDay, deadline, late, onPushBack, onLef
           </div>
         )}
       </Expander>
-      {/* the late question already says where you are and by how much */}
-      {hereMsg && !showHereSpin && !(asking && late?.lateBy !== undefined) && <p className="next-up-here" role="status">{hereMsg}</p>}
-      {up.kind !== 'done' && !asking && (onHere || (late && onPushBack)) && (
-        <span className="next-up-tools">
-          {onHere && (
-            <button type="button" className="linkbtn" disabled={hereBusy} onClick={onHere} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              {showHereSpin && <Spinner />}
-              {showHereSpin ? 'Finding you…' : "I'm here"}
-            </button>
-          )}
-          {late && onPushBack && <button type="button" className="linkbtn" onClick={() => setAskLate(true)}>Running late?</button>}
-        </span>
+      {pushAsk && (
+        <div className="next-up-late" role="alertdialog" aria-label="This would miss a set time">
+          <span><b>{dur(pushAsk.minutes)} later misses {pushAsk.missed}.</b> Nothing has changed yet.</span>
+          <span className="next-up-ask">
+            {pushAsk.skip.map((x) => <button key={x.id} type="button" className="chip next-up-left" onClick={() => onPushSkip?.(x.id)}>Skip {shortName(x.name)} to make it</button>)}
+            <button type="button" className="chip" onClick={onPushAnyway}>Push back anyway</button>
+            <button type="button" className="chip" onClick={onPushCancel}>Leave the plan as it is</button>
+          </span>
+        </div>
       )}
+      {hereMsg && !showHereSpin && <p className="next-up-here" role="status">{hereMsg}</p>}
+      <span className="next-up-tools">
+        {onHome && <button type="button" className="chip" onClick={onHome}>Go to the hotel</button>}
+        {canPush && !asking && !pushAsk && <button type="button" className="chip" onClick={() => setAskLate(true)}>Running late?</button>}
+        {onTaxi && <button type="button" className="chip" onClick={onTaxi}>Taxi address</button>}
+        {onHere && (
+          <button type="button" className="chip" disabled={hereBusy} onClick={onHere}>
+            {showHereSpin && <Spinner />}
+            {showHereSpin ? 'Finding you…' : "I'm here"}
+          </button>
+        )}
+        {onTomorrow && <button type="button" className="chip" onClick={onTomorrow}>Tomorrow</button>}
+      </span>
     </section>
   );
 }

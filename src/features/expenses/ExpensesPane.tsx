@@ -11,8 +11,17 @@ import { activeMembers, guestIds as roomFor, guestName } from '../../collab/chan
 import { GroupContext } from '../talk/PlaceTalk';
 
 const KEY = 'travel-planner.wallet.v1';
+/** A new cost half typed when the phone closes the app: kept on this device for a few hours, by who and which currency. */
+const DRAFT_KEY = 'travel-planner.cost-draft.v1', DRAFT_MS = 6 * 3600_000;
+interface CostDraft { at: number; what: string; amount: string; currency: Currency; date: string; paidBy?: string; split?: string[] }
+function readCostDraft(): CostDraft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as CostDraft | null;
+    return d && Date.now() - d.at < DRAFT_MS && typeof d.what === 'string' && typeof d.amount === 'string' && ['JPY', 'AUD', 'USD'].includes(d.currency) ? d : null;
+  } catch { return null; }
+}
 /** Called when the user starts a fresh trip, so old costs do not carry over. */
-export function clearWallet() { try { localStorage.removeItem(KEY); } catch { /* storage blocked */ } }
+export function clearWallet() { try { localStorage.removeItem(KEY); localStorage.removeItem(DRAFT_KEY); } catch { /* storage blocked */ } }
 function load(n: number): Wallet {
   try {
     const w = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Wallet | null;
@@ -71,7 +80,22 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const setWNow = useRef(setW); setWNow.current = setW;
   /** date '' means today; id is set while changing a cost already in the list */
   const blank = { what: '', amount: '', currency: 'JPY' as Currency, paidBy: 0, split: [] as number[], date: '', id: '' };
-  const [draft, setDraft] = useState(blank);
+  const [kept] = useState(readCostDraft);
+  const [draft, setDraft] = useState(() => {
+    if (!kept) return blank;
+    const at = (id?: string) => (g ? members.findIndex((m) => m.id === id) : Number(id));
+    const ok = (i: number) => i >= 0 && i < w.people.length;
+    const by = at(kept.paidBy);
+    return { ...blank, what: kept.what, amount: kept.amount, currency: kept.currency, date: kept.date, ...(ok(by) ? { paidBy: by } : {}), split: (kept.split ?? []).map(at).filter(ok) };
+  });
+  // a cost being changed is safe in the list already; only a new one is kept
+  useEffect(() => {
+    const idOf = (i: number) => (g ? members[i]?.id : String(i));
+    try {
+      if (draft.id || !(draft.what.trim() || draft.amount.trim())) localStorage.removeItem(DRAFT_KEY);
+      else localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), what: draft.what, amount: draft.amount, currency: draft.currency, date: draft.date, paidBy: idOf(draft.paidBy), split: draft.split.map(idOf) }));
+    } catch { /* storage blocked */ }
+  }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
   // people are picked by their place in the list; when someone joins mid-form, follow the person, not the place
   const idsKey = members.map((m) => m.id).join(',');
   const idsWere = useRef(idsKey);
@@ -114,7 +138,8 @@ export function ExpensesPane({ travellers, today }: { travellers: number; today:
   const orphans = w.expenses.filter((e) => e.paidBy >= w.people.length || e.split.some((i) => i >= w.people.length));
 
   const myIndex = g ? members.findIndex((m) => m.id === g.me.id) : -1;
-  useEffect(() => { if (myIndex >= 0) setDraft((d) => (d.id ? d : { ...d, paidBy: myIndex })); }, [myIndex]);
+  const keptPayer = useRef(!!kept?.paidBy);
+  useEffect(() => { if (keptPayer.current) { keptPayer.current = false; return; } if (myIndex >= 0) setDraft((d) => (d.id ? d : { ...d, paidBy: myIndex })); }, [myIndex]);
 
   // A cost logged with no signal used the fallback rate. Once the device is online, fetch that day's published rate
   // and correct it (in a group, for everyone), so settling up is never quietly 8% off.

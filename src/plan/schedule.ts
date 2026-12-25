@@ -21,6 +21,10 @@ export const AFTER_LANDING = 105;
 export const BEFORE_FLIGHT = 180;
 /** at the airport this long before a flight inside Japan: bag drop and security close about 20 min before */
 export const DOMESTIC_CHECKIN = 30;
+/** be at the airport this long before a flight: inside Japan, and abroad */
+export const AIRPORT_DOMESTIC = 90, AIRPORT_ABROAD = 120;
+/** Time to find the platform or the entrance on top of the ride itself. */
+export const LEAVE_BUFFER = 10;
 
 /** Someone in the group who is not part of a day's shared plan, and why. */
 export interface Away { id: string; why: 'not-yet' | 'gone' | 'lands-late' | 'leaves-early'; date?: ISODate; at?: string }
@@ -192,11 +196,13 @@ export function afterRide(raw: Leg, min: number): Leg {
   // the ride itself is the way there: keep its mode, so the map draws a train and not a walk, with no time or fare
   if (!min) return { ...raw, min: 0, yen: 0, none: true };
   const long = raw.mode === 'express' || raw.mode === 'shinkansen';
-  return { ...raw, min, mode: long ? 'train' : raw.mode, yen: long || raw.mode === 'road' ? 0 : Math.min(raw.yen, 400) };
+  return { ...raw, soft: true, min, mode: long ? 'train' : raw.mode, yen: long || raw.mode === 'road' ? 0 : Math.min(raw.yen, 400) };
 }
+/** "Ferry A → B (9:00, 50 min)": the arrow and the length say it is a ride even when it is not marked as one. */
+const isRide = (p: Place) => p.reservation?.kind === 'ride' || /→|->/.test(p.name);
 /** The stop as the day runs it: a booked journey lasts as long as its note says, never less than the stop's own time. */
 const asRun = (p: Place): Place => {
-  const ride = bookedRideMin(p.name, p.reservation?.kind === 'ride');
+  const ride = bookedRideMin(p.name, isRide(p));
   return ride && ride > p.dur ? { ...p, dur: ride } : p;
 };
 
@@ -232,6 +238,8 @@ function walkDay(date: ISODate, places: Place[], base: LatLng | null, w: Window,
   // a booked ride that runs longer than its stop already covers that much of the way to the next stop: the stop sits
   // where the ride leaves, so the leg from there would count the same journey twice
   let rideCredit = 0;
+  // a stop marked as taking you to the next one (a river boat, a ferry): you are let off there
+  let letOff = false;
   // the day's booked flights inside Japan: the first stop on the far side of one is reached by flying, not by a ride
   const hops = [...(w.hops ?? [])];
   for (const p of places) {
@@ -246,15 +254,17 @@ function walkDay(date: ISODate, places: Place[], base: LatLng | null, w: Window,
       moveMin += toAir.min; yen += toAir.yen;
       l = leg(h.to, p, weight, allTrain);
       arrive = Math.max(t + toAir.min, h.lands) + l.min;
-      rideCredit = 0;
+      rideCredit = 0; letOff = false;
     } else {
       const raw = at ? leg(at, p, weight, allTrain) : NO_LEG;
       // what is left after the ride is the hop from where it lands (a bus, a walk from the pier): never more than half an hour
-      l = rideCredit ? afterRide(raw, Math.min(LOCAL_HOP_MAX, Math.max(0, raw.min - rideCredit))) : raw;
+      l = letOff ? afterRide(raw, 0) : rideCredit ? afterRide(raw, Math.min(LOCAL_HOP_MAX, Math.max(0, raw.min - rideCredit))) : raw;
       const own = original.get(p.id);
-      rideCredit = own && p.dur > own ? p.dur - own : 0;
+      // the length may already be typed as the stop's own time: it is a ride all the same
+      rideCredit = own && p.dur > own ? p.dur - own : isRide(p) ? bookedRideMin(p.name, true) ?? 0 : 0;
       arrive = t + l.min;
     }
+    letOff = !!p.carries;
     const isFixedToday = !!(p.fixed && p.fixed.date === date);
     let start = isFixedToday ? Math.max(arrive, toMin(p.fixed!.time)) : Math.max(arrive, openMin(p));
     const problems: Problem[] = [];
@@ -279,6 +289,17 @@ function walkDay(date: ISODate, places: Place[], base: LatLng | null, w: Window,
   if (rows.length && flightCut(w) && backAt > w.end) rows[rows.length - 1].problems.push('over-time');
   if (rows.length && back && pastLastTrain(back, t)) { const last = rows[rows.length - 1]; if (!last.problems.includes('last-train')) last.problems.push('last-train'); }
   return { date, rows, back, backAt, moveMin, yen, window: w, ok: rows.every((r) => r.problems.every((x) => ALERTS.has(x))), ...(pre ? { pre } : {}) };
+}
+
+/** When to set off for stop `i`: the one answer the card, its countdown and the day's list all give. A set time is met
+ *  LEAVE_BUFFER minutes early, but never by leaving before the stop in front of it is over. The hop after a booked ride
+ *  is a guess and counts for nothing: you are already where you change. */
+export function leaveTime(rows: Row[], i: number, date: ISODate, dayStart: number): number {
+  const r = rows[i], f = r.place.fixed;
+  if (!f || f.date !== date) return r.arrive - (r.leg.none ? 0 : r.leg.min);
+  const by = toMin(f.time) - (r.leg.none || r.leg.soft ? 0 : r.leg.min);
+  const free = i ? rows[i - 1].end : dayStart;
+  return free <= by ? Math.max(by - LEAVE_BUFFER, free) : by - LEAVE_BUFFER;
 }
 
 /** A day's travel time split by how you move: walking, and everything else (train, subway, express, shinkansen).
