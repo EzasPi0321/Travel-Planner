@@ -97,7 +97,7 @@ export function NextBar({ text, onShow, onDir }: { text: string; onShow: () => v
   );
 }
 
-export function NextUp({ up, text, onDir, to, onShowDay, deadline, counted, late, onPushBack, pushAsk, onPushAnyway, onPushSkip, onPushCancel, onLeft, onHere, hereBusy = false, hereMsg, onHome, onTaxi, onTomorrow }: {
+export function NextUp({ up, text, onDir, to, onShowDay, deadline, counted, late, onPushBack, pushAsk, onPushAnyway, onPushSkip, onPushCancel, onLeft, onHere, hereBusy = false, hereMsg, onHome, onTaxi, onAdd, onTomorrow }: {
   up: Up;
   /** the card's words (cardText) */
   text: CardText;
@@ -127,6 +127,8 @@ export function NextUp({ up, text, onDir, to, onShowDay, deadline, counted, late
   onHome?: () => void;
   /** tonight's address to show a taxi driver */
   onTaxi?: () => void;
+  /** add a stop to today */
+  onAdd?: () => void;
   onTomorrow?: () => void;
 }) {
   const [askLate, setAskLate] = useState(false);
@@ -195,6 +197,7 @@ export function NextUp({ up, text, onDir, to, onShowDay, deadline, counted, late
             {showHereSpin ? 'Finding you…' : "I'm here"}
           </button>
         )}
+        {onAdd && <button type="button" className="chip" onClick={onAdd}>Add a stop</button>}
         {onTomorrow && <button type="button" className="chip" onClick={onTomorrow}>Tomorrow</button>}
       </span>
     </section>

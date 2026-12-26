@@ -36,11 +36,13 @@ import type { Booking, ISODate, LatLng, Place, Trip } from './types';
 import { FlightsPane } from './ui/FlightsPane';
 import { HotelsPane, type HotelForm } from './ui/HotelsPane';
 import { ReservationsPane } from './ui/ReservationsPane';
-import { cleanName, guessKind, setReservation } from './plan/reservations';
+import { bookingRows, cleanName, guessKind, setReservation } from './plan/reservations';
+import { openingSoon, openText } from './plan/opens';
+import { netText } from './netError';
 import { Bucket, DayBlock, dayRenderKeys, dayStays, EVENT_LABEL } from './ui/DayBlock';
 import { TaxiSheet } from './ui/TaxiSheet';
 import { HotelFinderDrawer } from './ui/HotelFinderDrawer';
-import { IGear, INav, IUsers, IX } from './ui/icons';
+import { IGear, INav, ISearch, IUsers, IX } from './ui/icons';
 import { MapErrorBoundary } from './ui/MapErrorBoundary';
 import { loadFailText, retryableLazy, SheetBoundary, SheetLoading } from './ui/lazySheet';
 import { Expander } from './ui/motion';
@@ -55,22 +57,23 @@ const AddPlaceSheet = retryableLazy(() => import('./ui/AddPlaceSheet'), (m) => m
 const LengthSheet = retryableLazy(() => import('./ui/LengthSheet'), (m) => m.LengthSheet);
 import { NoteSheet } from './ui/NoteSheet';
 const DirectionsSheet = retryableLazy(() => import('./ui/DirectionsSheet'), (m) => m.DirectionsSheet);
+const FindSheet = retryableLazy(() => import('./ui/FindSheet'), (m) => m.FindSheet);
 const SettingsSheet = retryableLazy(() => import('./ui/SettingsSheet'), (m) => m.SettingsSheet);
 const GroupSheet = retryableLazy(() => import('./collab/GroupSheet'), (m) => m.GroupSheet);
 const JoinSheet = retryableLazy(() => import('./collab/GroupSheet'), (m) => m.JoinSheet);
 const TalkSheet = retryableLazy(() => import('./features/talk/PlaceTalk'), (m) => m.TalkSheet);
 const FoodSheet = FEATURES.food ? retryableLazy(() => import('./features/food/FoodSheet'), (m) => m.FoodSheet) : null;
 /** every part loaded on first use: after one fails to load, all of them get a fresh try */
-const LAZY_PARTS = [MapView, ImportSheet, AddPlaceSheet, LengthSheet, DirectionsSheet, SettingsSheet, GroupSheet, JoinSheet, TalkSheet, ...(FoodSheet ? [FoodSheet] : [])];
+const LAZY_PARTS = [MapView, ImportSheet, AddPlaceSheet, FindSheet, LengthSheet, DirectionsSheet, SettingsSheet, GroupSheet, JoinSheet, TalkSheet, ...(FoodSheet ? [FoodSheet] : [])];
 /** Fetch every sheet once the app is idle, so the service worker has them for later with no signal (on the subway,
  *  a sheet never opened before used to fail to load). Only in a built app; errors are ignored (it is a bonus). */
 if (import.meta.env.PROD && typeof window !== 'undefined') {
-  const warm = () => { void Promise.allSettled([import('./ui/ImportSheet'), import('./ui/AddPlaceSheet'), import('./ui/LengthSheet'), import('./ui/DirectionsSheet'), import('./ui/SettingsSheet'), import('./collab/GroupSheet'), import('./features/talk/PlaceTalk'), ...(FEATURES.food ? [import('./features/food/FoodSheet')] : [])]); };
+  const warm = () => { void Promise.allSettled([import('./ui/ImportSheet'), import('./ui/AddPlaceSheet'), import('./ui/FindSheet'), import('./ui/LengthSheet'), import('./ui/DirectionsSheet'), import('./ui/SettingsSheet'), import('./collab/GroupSheet'), import('./features/talk/PlaceTalk'), ...(FEATURES.food ? [import('./features/food/FoodSheet')] : [])]); };
   window.addEventListener('load', () => { const idle = (window as Window & { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback; if (idle) idle(warm); else window.setTimeout(warm, 3000); }, { once: true });
 }
 
 type Modal =
-  | { kind: 'import' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
+  | { kind: 'import' } | { kind: 'find' } | { kind: 'add'; picked: LatLng | null; draft?: Partial<Place> } | { kind: 'edit'; place: Place; picked: LatLng | null } | { kind: 'settings' }
   | { kind: 'dir'; to: LatLng & { name: string }; base?: LatLng & { name: string }; prev?: LatLng & { name: string }; day?: true; back?: true; live?: true } | { kind: 'food'; place: Place; meal: 'lunch' | 'dinner'; at: number; date?: ISODate }
   | { kind: 'group' } | { kind: 'join'; session: Session } | { kind: 'talk'; placeId: string } | { kind: 'length'; placeId: string } | { kind: 'note'; date: ISODate } | { kind: 'taxi'; id: string } | null;
 
@@ -304,7 +307,7 @@ export function App() {
       setSync({ serverUrl: window.location.origin, tripId: r.id, inboundEmail: r.inboundEmail });
       update(() => r.trip);
       flash(`Opened ${r.trip.name}`);
-    } catch (e) { flash((e as Error).message); }
+    } catch (e) { flash(netText(e, "that trip can't open")); }
   }, [update, flash]);
 
   const runPlan = useCallback((weight: 0 | 1 | 2, t: Trip = trip) => {
@@ -338,7 +341,7 @@ export function App() {
     const lost = out.length ? ` ${out.length === 1 ? '1 stop' : `${out.length} stops`} would leave the plan for "Did not fit": ${out.slice(0, 5).join(', ')}${out.length > 5 ? ` and ${out.length - 5} more` : ''}.` : '';
     const nLocked = tripDays(trip.start, trip.end).filter((d) => trip.lockedDays?.[d]).length;
     const ask = nLocked ? `Re-plan the unlocked days? ${nLocked === 1 ? '1 locked day stays' : `${nLocked} locked days stay`} as ${nLocked === 1 ? 'it is' : 'they are'}.` : sharedPlan ? "Re-plan everyone's days?" : 'Re-plan your days?';
-    setBanner({ text: `${why}${ask}${lost}`, replan: w });
+    setBanner({ text: `${why}${ask} Stops can move to other days and times; set times and tickets stay.${lost} You can undo it.`, replan: w });
   }, [sharedPlan, trip, planAndSay]);
 
   // what Undo would give now; null when there is nothing of that plan left to take back
@@ -579,6 +582,8 @@ export function App() {
   // after midnight a night out still belongs to the day it started
   const { today, nowMin } = useMemo(() => dayNow(sims, wall.today, wall.nowMin), [sims, wall]);
   const nowMinRef = useRef(nowMin); nowMinRef.current = nowMin;
+  // before the trip: a booking that has just opened, or is about to, said where you will see it (looked at again every minute)
+  const opening = useMemo(() => openingSoon(bookingRows(displayTrip), Date.now()), [displayTrip, nowMin, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // The day's own "no longer works" note re-orders that day only: never the whole trip, never a stop dropped.
   // Today, the stops already over stay where they were. One stable callback, so the days do not redraw for it.
   const todayRef = useRef(today); todayRef.current = today;
@@ -748,6 +753,30 @@ export function App() {
    *  second tap on the same pin (the backup maps have no button on their labels) */
   const tappedPin = useRef<string | null>(null);
   const pinDirections = useCallback((id: string) => { if (id === '_me') return; const p = id.startsWith('_base_') ? allBases[+id.slice(6)] : byId.get(id); if (p) setModal({ kind: 'dir', to: p, ...(onTripRef.current && (id.startsWith('_base_') || live.current.trip.days[todayRef.current]?.includes(id)) ? { live: true as const } : {}) }); }, [allBases, byId]);
+  /** bring a stop into view in the list; false when it is not on screen to scroll to (folded away with the stops already done) */
+  const scrollToStop = useCallback((id: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-stop="${CSS.escape(id)}"]`), pane = el?.closest<HTMLElement>('.pane');
+    if (!el || !pane) return false;
+    const over = pane.getBoundingClientRect(), at = el.getBoundingClientRect();
+    const head = 96; // the day's heading and "what's next" stay at the top of the list
+    const bottom = Math.min(over.bottom, window.innerHeight); // on a phone the list runs on below the screen
+    if (at.top >= over.top + head && at.bottom <= bottom - 8) return true;
+    const far = at.top - over.top - Math.max(head, (bottom - over.top - at.height) / 3);
+    pane.scrollTo?.({ top: pane.scrollTop + far, behavior: Math.abs(far) > 3 * pane.clientHeight ? 'auto' : 'smooth' });
+    return true;
+  }, []);
+  /** from Find: the stop's day opens, its pin lights up and the list lands on it */
+  const goToStop = useCallback((id: string) => {
+    setModal(null);
+    const day = Object.keys(daysRef.current).find((d) => daysRef.current[d].includes(id));
+    if (!day) { showList(live.current.trip.unplaced.includes(id) ? 'unfit' : 'wish'); return; }
+    tappedPin.current = id;
+    setHotPlace(id);
+    setFocusDay(day);
+    setTab('plan');
+    // two frames: the sheet lets go of the page and the day opens first
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => { if (!scrollToStop(id)) showDay(day); }));
+  }, [scrollToStop, showDay, showList]);
   const onPin = useCallback((id: string) => {
     if (tappedPin.current === id && hotRef.current === id) { pinDirections(id); return; }
     if (id === '_me') return;
@@ -755,17 +784,8 @@ export function App() {
     setHotPlace(id);
     if (id.startsWith('_base_')) return;
     setTab('plan');
-    window.requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(`[data-stop="${CSS.escape(id)}"]`), pane = el?.closest<HTMLElement>('.pane');
-      if (!el || !pane) return;
-      const over = pane.getBoundingClientRect(), at = el.getBoundingClientRect();
-      const head = 96; // the day's heading and "what's next" stay at the top of the list
-      const bottom = Math.min(over.bottom, window.innerHeight); // on a phone the list runs on below the screen
-      if (at.top >= over.top + head && at.bottom <= bottom - 8) return;
-      const far = at.top - over.top - Math.max(head, (bottom - over.top - at.height) / 3);
-      pane.scrollTo?.({ top: pane.scrollTop + far, behavior: Math.abs(far) > 3 * pane.clientHeight ? 'auto' : 'smooth' });
-    });
-  }, [pinDirections]);
+    window.requestAnimationFrame(() => { scrollToStop(id); });
+  }, [pinDirections, scrollToStop]);
   const onMapBlank = useCallback(() => { tappedPin.current = null; setHotPlace(null); }, []);
 
   const onCopyItinerary = useMemo(() => (plainTripItinerary ? async () => {
@@ -790,6 +810,8 @@ export function App() {
   const dayDates = sims.map((x) => x.date).join(',');
   const simsRef = useRef(sims);
   simsRef.current = sims;
+  /** "Add a stop" on a day: the same sheet, already set to that day */
+  const onAddTo = useCallback((d: ISODate) => { setAddTo(d); setModal({ kind: 'add', picked: null }); }, []);
   const dayDir = useMemo(() => Object.fromEntries(dayDates.split(',').map((date) => [date, (to: LatLng & { name: string; id?: string }, from?: LatLng & { name: string }) => {
     // the first stop starts from the hotel you woke up in that day; the ride back comes with its start (the last stop)
     const base = dayEndpoints(viewTripRef.current, date).start ?? undefined;
@@ -799,6 +821,8 @@ export function App() {
     const rows = simsRef.current.find((x) => x.date === date)?.rows ?? [];
     const j = to.id ? rows.findIndex((r) => r.place.id === to.id) : -1;
     const prev = j > 0 ? rows[j - 1].place : undefined;
+    // to the hotel you start from: a way from its own door to its door helps nobody, so start from where you are
+    if (!prev && base && Math.abs(base.lat - to.lat) < 1e-4 && Math.abs(base.lng - to.lng) < 1e-4) { setModal({ kind: 'dir', to, day: true, live: true }); return; }
     setModal({ kind: 'dir', to, base, prev: prev ? { lat: prev.lat, lng: prev.lng, name: prev.name } : undefined, day: true, ...now });
   }])), [dayDates]);
   /** what each day shows, as text: a day redraws only when its own text changes, not on every edit to the trip */
@@ -1058,11 +1082,17 @@ export function App() {
                   </div>
                 ) : tools;
               })()}
+              {!up && !previewingJoin && opening.length > 0 && (
+                <div className="notes opening" role="note">
+                  <p><b>Time to book: {cleanName(opening[0].place.name)}{opening[0].date ? ` for ${fmtDay(opening[0].date)}` : ''}.</b> {openText(opening[0].opening, Date.now())}.{opening.length > 1 ? ` ${opening.length - 1} more to book now or in the next few days.` : ''} <button type="button" className="linkbtn" onClick={() => setTab('bookings')}>See bookings</button></p>
+                </div>
+              )}
               {card && <NextBar key={today} text={card.text.bar} onShow={() => showDay(today)} onDir={card.to ? () => goNow(card.to!) : card.home ? () => goNow(card.home!) : undefined} />}
               {/* a plan that no longer works (a new flight, a hotel, a moved stop): say which days, and offer the fix until
                   someone takes it, instead of a banner that can be missed */}
-              {/* the other days fade while one is in focus: done in CSS so picking a day does not redraw all of them */}
-              {focusDay && <style>{`.day[data-day]:not([data-day="${focusDay}"]) { opacity: 0.48; }`}</style>}
+              {/* the other days lose their colour while one is in focus, and stay easy to read (faded text fell to 2:1). In CSS,
+                  so picking a day does not redraw all of them */}
+              {focusDay && <style>{`.day[data-day]:not([data-day="${focusDay}"]) { --day-shown: var(--mute); }`}</style>}
               {sims.map((s, i) => (<Fragment key={s.date}>
                 {/* the card sits at the top of today, so opening the app shows it and the stops still ahead on one screen */}
                 {upShown && card && s.date === today && <NextUp up={upShown} text={card.text} to={card.to} onDir={goNow} onShowDay={showDay}
@@ -1073,6 +1103,7 @@ export function App() {
                   hereMsg={here && !(here.id && leftStops.has(here.id)) && (here.at === undefined || nowMin - here.at <= 10) ? here.msg : undefined}
                   onHome={card.home ? () => goNow(card.home!) : undefined}
                   onTaxi={tonight ? () => setModal({ kind: 'taxi', id: tonight.id }) : undefined}
+                  onAdd={previewingJoin ? undefined : () => onAddTo(today)}
                   onTomorrow={i + 1 < sims.length ? () => showDay(addDays(today, 1)) : undefined} />}
                 <DayBlock
                   sim={s}
@@ -1096,6 +1127,7 @@ export function App() {
                   done={s.date === today ? doneToday : 0}
                   onStay={onStay}
                   onFood={onFood}
+                  onAdd={previewingJoin ? undefined : onAddTo}
                   onLabel={previewingJoin ? undefined : onLabel}
                   onNote={previewingJoin ? undefined : onNote}
                   onNoteSheet={onNoteSheet}
@@ -1157,6 +1189,7 @@ export function App() {
               <div className="hud-pills" ref={pillsRef}
                 // a mouse wheel scrolls the row sideways (there is nothing to scroll up and down here)
                 onWheel={(e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
+                {!previewingJoin && <button type="button" className="hud-pill hud-find" onClick={() => setModal({ kind: 'find' })} aria-label="Find in this trip" title="Find in this trip"><ISearch /></button>}
                 <button type="button" className="hud-pill" aria-pressed={focusDay === null} onClick={() => setFocusDay(null)}>All days</button>
                 {/* during the trip, one tap to today: on a 25-day trip, Day 18 is far along the row */}
                 {(() => { const ti = sims.findIndex((s) => s.date === today && s.rows.length); return ti < 0 ? null : (
@@ -1166,7 +1199,7 @@ export function App() {
                 {/* during the trip: tomorrow next, then the days ahead by date, and the days behind you last */}
                 {sims.map((s, i) => ({ s, i })).sort((a, b) => (up ? +(a.s.date < today) - +(b.s.date < today) : 0)).map(({ s, i }) => (s.rows.length && s.date !== today ? (
                   <button key={s.date} type="button" className="hud-pill" aria-pressed={focusDay === s.date} onClick={() => { if (focusDay !== s.date) showDay(s.date); onToggleDay(s.date); }}>
-                    <i style={{ background: focusDay ? dayColor(i) : stayColors[s.date] }} />{!up ? `Day ${i + 1}` : s.date === addDays(today, 1) ? 'Tomorrow' : chipDay(s.date)}
+                    <i style={{ background: focusDay ? dayColor(i) : stayColors[s.date] }} />{up && s.date === addDays(today, 1) ? 'Tomorrow' : chipDay(s.date)}
                   </button>
                 ) : null))}
               </div>
@@ -1178,6 +1211,8 @@ export function App() {
         <SheetBoundary ref={sheetBoundary} onFail={onSheetFail}>
         <Suspense fallback={shownModal ? <SheetLoading /> : null}>
           {shownModal?.kind === 'import' && <ImportSheet open={modal?.kind === 'import'} onClose={(unsaved) => { setModal(null); if (unsaved) flash('Not added yet. Your email is kept in Paste confirmation.'); }} onAdd={onAddBookings} aiReader={reader} samples={!trip.bookings.length && !trip.places.length} viaGroup={!apiKey} googleKey={mapsKey || undefined} />}
+          {shownModal?.kind === 'find' && <FindSheet open={modal?.kind === 'find'} trip={viewTrip} sims={sims} today={up ? today : undefined} onStop={goToStop}
+            onDay={(d) => { setModal(null); showList(d); }} onAdd={onAddPlaceOpen} onClose={() => setModal(null)} />}
           {shownModal?.kind === 'add' && (
             <AddPlaceSheet
               key={`add-${shownModal.picked?.lat ?? 'n'}-${shownModal.picked?.lng ?? 'n'}`}
@@ -1287,6 +1322,7 @@ export function App() {
               onGoogleKey={setGoogleKey}
               sync={sync}
               groupServer={group ? group.session.serverUrl : undefined}
+              people={group ? groupMembers.length : 0}
               onSync={setSync}
               onSyncNow={syncNow}
               onReset={(kind) => { if (group && !group.leave()) return; reset(kind === 'empty' ? emptyTrip() : seedTrip()); resetFeatures(); clearDrafts(); saveSync(null); saveBase(null); setSync(null); setResets((n) => n + 1); setBanner(null); }}

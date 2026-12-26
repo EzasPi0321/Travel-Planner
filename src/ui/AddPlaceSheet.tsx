@@ -10,6 +10,7 @@ import { useDelayedBusy } from './motion';
 import { DOW, fmtDay, hoursText, isISO, tripDays } from '../dates';
 import { newId } from '../import/toBookings';
 import { NAME_MAX } from '../collab/schema';
+import { netText } from '../netError';
 import { searchJapan, type PlaceHit } from '../search/placesSearch';
 import { aiPlaceSuggestions, CityIdeas, suggestFromCatalogue } from '../features';
 
@@ -146,7 +147,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', 
       setSearchNote(note ?? '');
       if (!res.length) setNoneFor(query.trim());
     } catch (e) {
-      setSearchErr((e as Error).message);
+      setSearchErr(netText(e, "the search can't run"));
     } finally {
       setSearching(false);
     }
@@ -330,7 +331,7 @@ export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', 
               </div>
             ))}
             {!q.trim() && otherCities.length > 0 && <p className="note">Type a city to see places in {otherCities.slice(0, 2).join(', ')}{otherCities.length > 2 ? ` and ${otherCities.length - 2} more cities` : ''}.</p>}
-            {q.trim() && !hits.length && !liveHits.length && noneFor !== q.trim() && !searching && <div className="empty">“{q}” isn't in the built-in list. Press Search to look across Japan.</div>}
+            {q.trim() && !hits.length && !liveHits.length && noneFor !== q.trim() && !searching && !searchErr && <div className="empty">“{q}” isn't in the built-in list. Press Search to look across Japan.</div>}
           </div>
           <button className="ghost" data-wide="true" style={{ marginTop: 12, width: '100%' }} onClick={() => setMode('own')}>Custom place or map pin</button>
         </div>
@@ -394,7 +395,8 @@ export function AddPlaceSheet({ open = true, have, editing, draft, to = 'wish', 
             </div>
           </div>
           {(own.fixedDate || own.fixedTime) && <button type="button" className="linkbtn" style={{ margin: '0 0 6px 104px', fontSize: 'var(--text-2)' }} onClick={() => typed({ ...own, fixedDate: '', fixedTime: '', booked: false })}>Clear set time</button>}
-          {own.fixedDate && own.fixedTime && <label className="fr"><span>Booked ahead</span><input type="checkbox" aria-label="Booked ahead (shows as a ticket)" checked={own.booked} onChange={(e) => typed({ ...own, booked: e.target.checked })} /></label>}
+          {/* a stop on the Bookings list is booked or not there; asking again here let the two disagree */}
+          {own.fixedDate && own.fixedTime && !editing?.reservation && <label className="fr"><span>Booked ahead</span><input type="checkbox" aria-label="Booked ahead (shows as a ticket)" checked={own.booked} onChange={(e) => typed({ ...own, booked: e.target.checked })} /></label>}
           <label className="fr"><span>Lets you off at the next stop</span><input type="checkbox" aria-label="This ride or boat lets you off at the next stop, so no journey is added after it" checked={own.carries} onChange={(e) => typed({ ...own, carries: e.target.checked })} /></label>
           {!ownOk && own.name && <p className="note" role="status" style={{ color: 'var(--warn-ink)' }}>Still needs {ownProblems.join('; ')}.</p>}
         </div>

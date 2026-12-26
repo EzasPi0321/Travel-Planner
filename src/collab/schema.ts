@@ -45,6 +45,7 @@ const placeFields = {
     pin: text(20).optional(),
     opens: text(80).optional(),
     note: text(200).optional(),
+    url: text(400).regex(/^https?:\/\/\S+$/i).optional(),
   }).strict().optional(),
   carries: z.boolean().optional(),
   lat,

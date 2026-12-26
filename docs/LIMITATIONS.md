@@ -354,3 +354,12 @@ Add place → "From a post or screenshot". Code: `src/features/suggest/fromPost.
 - Pictures are shrunk on the phone to 1568 pixels on the long side. Small text in a very long scrolling screenshot may not be readable.
 - The trip server now lets members send JPEG pictures with the host's Claude key: 4 at most, about 500 KB each, inside the request only (never a web address).
 - **How it was tested:** simulated phone and desktop, with stand-ins for Claude and the map search. How well Claude reads real posts was not measured.
+
+## Ease of use: 14 fixes (26 Dec 2026)
+
+- **Opening dates are read from words.** "10 Feb 2027, 10:00", "Feb 10" and "4–6 weeks ahead" work (Japan time; a range counts from its earliest day). Anything else stays as text, under "No opening date given".
+- **The reminder is a line on the Plan tab**, from 3 days before a booking opens to 7 days after. The app cannot ring a phone. The calendar file can: a known opening date gets an entry with an alert, a worked-out one ("2 months ahead") does not.
+- **Two people with nearly the same name** (Kat, Kate) get "Are you Kate?" when joining. It only asks: two real people can still both join. People already in a trip twice have to be removed by an admin.
+- **Travellers cannot go below the number of people in a group trip.** More is fine (someone without the app).
+- **Find in this trip** looks at names, areas, cities, dates and booking numbers. It does not read day notes or comments.
+- **A stop on the Bookings list has no "Booked ahead" box** in its edit sheet: Bookings is the one place that says whether it is booked.

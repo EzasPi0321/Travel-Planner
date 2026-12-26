@@ -11,6 +11,8 @@ import { DatePoll } from '../features';
 import type { ISODate, Trip } from '../types';
 import { RestorePoints } from './RestorePoints';
 import { onHostedSite } from '../hosted';
+import { nameMatch } from './names';
+import { netText } from '../netError';
 
 /** One line per change for the activity list, in the words of the person who made it. */
 export function describe(e: Envelope, s: SharedState): string {
@@ -189,7 +191,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
         foot={<button className="btn" disabled={!name.trim() || busy || alive === false} onClick={async () => {
           setBusy(true); setErr('');
           try { await onStart(server, me && me.name === name.trim() && me.color === color ? me : { ...(me ?? newProfile(name, color)), name: name.trim(), color }); }
-          catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+          catch (e) { setErr(netText(e)); } finally { setBusy(false); }
         }}>{busy ? 'Starting…' : 'Start and get a link'}</button>}>
         <div className="pad">
           <ProfileFields name={name} color={color} taken={[]} onName={(n) => { setName(n); keepDraft('group-name', n || undefined); }} onColor={setColor} />
@@ -282,7 +284,7 @@ export function GroupSheet({ open = true, onClose, group, me, appUrl, defaultSer
                 <p className="note">The link above will stop working. Everyone in the trip moves to the new link on their own. People you removed, and anyone else with the old link, can't open the trip with it. Send the new link to anyone who hasn't joined yet.</p>
                 <button type="button" className="linkbtn" style={{ color: 'var(--err)' }} disabled={relink === 'busy'} onClick={async () => {
                   setRelink('busy'); setRelinkErr('');
-                  try { await group.newLink(); setRelink('done'); } catch (e) { setRelinkErr((e as Error).message); setRelink('ask'); }
+                  try { await group.newLink(); setRelink('done'); } catch (e) { setRelinkErr(netText(e)); setRelink('ask'); }
                 }}>{relink === 'busy' ? 'Making a new link…' : 'Make a new link'}</button>
                 <button type="button" className="linkbtn" disabled={relink === 'busy'} onClick={() => { setRelink(''); setRelinkErr(''); }}>Keep this link</button>
               </>
@@ -369,7 +371,10 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   // "Not you?" on a personal link: show the normal join form instead
   const [notMe, setNotMe] = useState(false);
   const self = asMember && !notMe ? people.find((m) => m.id === asMember) : undefined;
-  const twin = !self && name.trim() ? people.find((m) => (!canReuseMe || m.id !== me?.id) && m.name.trim().toLowerCase() === name.trim().toLowerCase()) : undefined;
+  const others = !self && name.trim() ? people.filter((m) => !canReuseMe || m.id !== me?.id) : [];
+  const twin = others.find((m) => nameMatch(m.name, name) === 'same');
+  /** "Kat" when Kate is already here: probably the same person on a second phone */
+  const near = twin ? undefined : others.find((m) => nameMatch(m.name, name) === 'close');
 
   if (!preview && error) {
     return (
@@ -381,7 +386,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   }
   const go = async (p: Profile) => {
     setBusy(true); setErr('');
-    try { await onJoin(p); onClose(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    try { await onJoin(p); onClose(); } catch (e) { setErr(netText(e, "you haven't joined yet")); } finally { setBusy(false); }
   };
   if (self) {
     return (
@@ -397,7 +402,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
   }
   return (
     <Sheet open={open} eyebrow="You're invited" title={preview ? `Join ${preview.trip.name}` : 'Opening the trip…'} onClose={onClose} dismissable={false}
-      foot={<><button className="ghost" disabled={busy} onClick={onClose}>Not now, open my own trip</button><button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(canReuseMe ? { ...me!, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joining…' : twin ? `Join as a second ${name.trim()}` : 'Join the trip'}</button></>}>
+      foot={<><button className="ghost" disabled={busy} onClick={onClose}>Not now, open my own trip</button><button className="btn" disabled={!preview || !name.trim() || busy} onClick={() => go(canReuseMe ? { ...me!, name: name.trim(), color } : newProfile(name, color))}>{busy ? 'Joining…' : twin ? `Join as a second ${name.trim()}` : near ? `I'm not ${near.name}: join` : 'Join the trip'}</button></>}>
       <div className="pad">
         {preview && (
           <div className="invite">
@@ -408,7 +413,7 @@ export function JoinSheet({ open = true, preview, me, onJoin, onClose, onRetry, 
         {removedSelf && <div className="notes"><p>This personal link belonged to a member who was removed from this trip. You can still join below as someone new.</p></div>}
         {(error || err) && <div className="notes"><p>{error || err}</p></div>}
         <ProfileFields name={name} color={color} taken={taken} onName={setName} onColor={setColor} />
-        {twin && <div className="notes" role="status"><p><b>{twin.name} is already in this trip.</b> If that's you, don't join again: you'd become two people, and costs and comments would split between you. On the phone or computer you joined from, open Plan with friends and copy your link for another device, then open it here. If you're someone else, use a name friends can tell apart.</p></div>}
+        {(twin || near) && <div className="notes" role="status"><p><b>{near ? `Are you ${near.name}? ${near.name}` : twin!.name} is already in this trip.</b> If that's you, don't join again: you'd become two people, and costs and comments would split between you. On the phone or computer you joined from, open Plan with friends and copy your link for another device, then open it here. If you're someone else, use a name friends can tell apart.</p></div>}
         <p className="note">Your name and colour show next to the places you add, your comments and your costs. The app keeps nothing else about you. Your own trip on this device is kept and comes back if you leave.</p>
       </div>
     </Sheet>

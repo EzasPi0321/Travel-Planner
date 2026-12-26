@@ -5,6 +5,8 @@ import { localEvents } from '../../import/toBookings';
 import { LUNCH_MIN } from '../../plan/schedule';
 import { modeLabel } from '../../plan/geo';
 import { addDays, toHM, toMin } from '../../dates';
+import { bookingRows, cleanName } from '../../plan/reservations';
+import { openingOf } from '../../plan/opens';
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 /** A stop that runs past midnight ends on the next date. */
@@ -35,6 +37,14 @@ export function tripToIcs(t: Trip, now = new Date()): string {
       const m = toMin(e.time);
       add(`${b.id}-${i}`, e.date, m, m + 30, `${b.kind === 'flight' ? 'Flight' : 'Hotel'}: ${e.where}`, e.where, b.ref ? `Reference ${b.ref}` : '', local.has(e));
     });
+  }
+  // the app cannot ring a phone, but its calendar can: a booking that opens on a known day gets an entry with an alert
+  for (const { place: p, date } of bookingRows(t)) {
+    const o = p.reservation!.status === 'todo' ? openingOf(p.reservation!.opens, date) : null;
+    if (!o || o.about) continue;
+    const m = toMin(o.time ?? '09:00');
+    add(`${p.id}-opens`, o.date, m, m + 15, `Book ${cleanName(p.name)}`, p.reservation!.url ?? '', `Booking opens${o.time ? ` at ${o.time} Japan time` : ' today'}. ${p.reservation!.note ?? ''}`.trim());
+    ev.splice(ev.length - 1, 0, 'BEGIN:VALARM', 'ACTION:DISPLAY', fold(`DESCRIPTION:${esc(`Book ${cleanName(p.name)}`)}`), 'TRIGGER:-PT10M', 'END:VALARM');
   }
   // Japan has no daylight saving, so one STANDARD block defines the zone every event names
   const tz = ['BEGIN:VTIMEZONE', 'TZID:Asia/Tokyo', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0900', 'TZOFFSETTO:+0900', 'TZNAME:JST', 'END:STANDARD', 'END:VTIMEZONE'];
